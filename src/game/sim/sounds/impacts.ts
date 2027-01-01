@@ -73,6 +73,11 @@ export interface Impact {
     crack?: { depth: Depth };
     /** how long it dies away (s), for a tick rather than a crunch: 0.15 when left out, 0.2 with a crumple */
     releaseS?: number;
+    /**
+     * one unbroken burst, with no gate: glass going all at once, where a gate's stutter reads as plastic cracking. Not
+     * with a crumple, which needs the gate
+     */
+    steady?: true;
   };
   /**
    * metal ringing as it is struck: up to four tones at a plate's uneven ratios, what makes a hit sound like metal
@@ -373,8 +378,10 @@ export function impact(i: Impact): Patch {
       last = PART.CRUNCH_GRIT;
     }
     const { crumple } = crunch;
-    b.stutter(PART.CRUMPLE, PART.CRUMPLE_LFO, last, crumple?.loHz ?? 23);
-    last = PART.CRUMPLE;
+    if (!crunch.steady || crumple) {
+      b.stutter(PART.CRUMPLE, PART.CRUMPLE_LFO, last, crumple?.loHz ?? 23);
+      last = PART.CRUMPLE;
+    }
     if (crumple) {
       // the first gate's rate: the hit sets it, and a sweep starts it faster, the bursts slowing as the metal settles
       b.hardness(PART.CRUMPLE_RATE, PART.CRUMPLE_LFO, KNOB.RATE_HZ, { from: crumple.loHz, to: crumple.hiHz });
@@ -721,7 +728,8 @@ export const IMPACTS = {
   // the fine grit tinkling down after, with little weight under it: a pane weighs a few kilos, and there is no metal in
   // it to ring. Not the car's glass (crash-glass), which cracks under a crash's crunch; this is the glass alone, longer
   [IMPACT.GLASS]: impact({
-    thud: { hz: 350, q: 1, colour: NOISE.PINK, releaseS: 0.06, depth: { from: 0.1, to: 0.3 } },
+    // brown and narrow, higher than a prop's: an RC toy's thud is pink at 380 Hz, and glass on it read as a toy breaking
+    thud: { hz: 550, q: 1.5, colour: NOISE.BROWN, releaseS: 0.06, depth: { from: 0.1, to: 0.3 } },
     chest: { hz: 250, depth: { from: 0.1, to: 0.4 } },
     crunch: {
       loHz: 3500,
@@ -730,6 +738,7 @@ export const IMPACTS = {
       drive: 0,
       depth: { from: 0.6, to: 1.6 },
       releaseS: 0.25,
+      steady: true,
     },
     debris: { depth: { from: 0.3, to: 1 }, hz: 5000 },
     glass: { level: { from: 0.3, to: 0.6 } },
@@ -805,9 +814,10 @@ export const toyHardness = (impactMs: number) => share(Math.abs(impactMs) / TOY_
 export const propHardness = (speedMs: number) => share(speedMs / PROP_FULL_MS);
 /**
  * How hard a pane bursting sounds (IMPACT.GLASS) when a shot or a swing broke it, 0 to 1; a car's is propHardness of its
- * speed. Panes one hit broke together sound once, MORE_PANES harder
+ * speed, and never under CAR_LEAST: a car through glass is no softer than a fist. Panes one hit broke together sound
+ * once, MORE_PANES harder
  */
-export const GLASS_HARDNESS = { SHOT: 0.7, SWING: 0.5, MORE_PANES: 0.2 } as const;
+export const GLASS_HARDNESS = { SHOT: 0.7, SWING: 0.5, CAR_LEAST: 0.5, MORE_PANES: 0.2 } as const;
 
 /**
  * The game reports a crash every step two cars touch, so a car scraping along a wall would sound a crash sixty times

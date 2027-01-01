@@ -111,6 +111,7 @@ export class Melee {
   private land(move: MeleeMove) {
     const { player, crowd, groundAt, collide } = this.g,
       spec = MELEE_MOVES[move],
+      blocked = (ax: number, az: number, bx: number, bz: number) => walledOff(collide, ax, az, bx, bz),
       n = swingTarget(
         crowd.npcs,
         player.x,
@@ -120,12 +121,13 @@ export class Melee {
         {
           y: groundAt(player.x, player.z) + player.y,
           feetY: (_p, x, z) => groundAt(x, z), // the crowd walks, and lies, on the ground
-          blocked: (ax, az, bx, bz) => walledOff(collide, ax, az, bx, bz),
+          blocked,
         },
         this.g.ragdolls,
       );
     if (!n) {
-      // no one there: a pane of a shelter's glass in reach breaks, with the short hit pause a shove gets
+      // no one there: a pane of a shelter's glass in reach breaks, with the short hit pause a shove gets, unless a wall
+      // stands between, as it would between you and a person
       const feetY = groundAt(player.x, player.z) + player.y;
       if (
         this.g.glass?.swing(
@@ -135,6 +137,7 @@ export class Melee {
           Math.sin(player.h),
           -Math.cos(player.h),
           spec.reachM,
+          blocked,
         )
       )
         this.g.holdPicture(GUN_FEEL.HITSTOP_S);

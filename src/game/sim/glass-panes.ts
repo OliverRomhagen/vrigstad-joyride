@@ -18,23 +18,33 @@ const CAR_GLASS_REACH_M = 0.15;
 const HIT_PAD_M = 0.05;
 /** how fast the shards fly off a pane a shot or a swing broke (m/s): a car's own speed throws them on a car's */
 const GLASS_SHARD_MS = { SHOT: 3, SWING: 2.5 } as const;
+/** a swing's wall check stops this far short of the pane (m), clear of the frame the glass sits in */
+const SWING_SHORT_M = 0.2;
 /** a swing reaches at this height over your feet (m): a fist, a kick and a shovel all meet the glass around the waist */
 export const SWING_UP_M = 0.9;
 
-/** One pane where it stands in the world: its middle, its turn about the vertical, and its half sizes (m). */
+/**
+ * One pane: where it is on its placement (its middle in model space, scaled, and its half sizes, m), and where that
+ * placement stands as built. A knocked-over shelter's panes go where its body lies (PaneFrame).
+ */
 export interface Pane {
   /** its id in the record: its placement's id and its number (paneId) */
   id: string;
-  /** its placement's index, in the list it was made from */
-  placement: number;
+  /** its placement's id: the same across a rebuild of the furniture, which makes new placement objects */
+  placementId: string;
   /** its number on its placement, in FURNITURE[kind].panes */
   k: number;
+  /** its middle, standing as built (m, world) */
   x: number;
   y: number;
   z: number;
   /** cos and sin of its placement's rotationY */
   cos: number;
   sin: number;
+  /** its middle on its placement, from the placement's foot (m, model space, scaled) */
+  lx: number;
+  ly: number;
+  lz: number;
   /** half its size along its own x (across), y and z (front to back) (m) */
   hx: number;
   hy: number;
@@ -56,9 +66,9 @@ export interface PanePlacement {
 /** Every pane of `placements`, in their order and each one's panes' order. */
 export function panesOf(placements: readonly PanePlacement[], groundAt: (x: number, z: number) => number): Pane[] {
   const out: Pane[] = [];
-  placements.forEach((p, placement) => {
+  for (const p of placements) {
     const boxes = FURNITURE[p.kind].panes;
-    if (!boxes) return;
+    if (!boxes) continue;
     const cos = Math.cos(p.rotationY),
       sin = Math.sin(p.rotationY),
       s = p.scale,
@@ -66,30 +76,129 @@ export function panesOf(placements: readonly PanePlacement[], groundAt: (x: numb
     boxes.forEach((b, k) => {
       const hx = (b.widthM * s) / 2,
         hy = (b.heightM * s) / 2,
-        hz = (b.depthM * s) / 2;
+        hz = (b.depthM * s) / 2,
+        lx = b.x * s,
+        ly = b.y * s,
+        lz = b.z * s;
       // turned about the vertical as three.js turns a placement: x' = x cos + z sin, z' = −x sin + z cos
       out.push({
         id: paneId(p.id, k),
-        placement,
+        placementId: p.id,
         k,
-        x: p.x + (b.x * cos + b.z * sin) * s,
-        y: y0 + b.y * s,
-        z: p.z + (-b.x * sin + b.z * cos) * s,
+        x: p.x + lx * cos + lz * sin,
+        y: y0 + ly,
+        z: p.z - lx * sin + lz * cos,
         cos,
         sin,
+        lx,
+        ly,
+        lz,
         hx,
         hy,
         hz,
         r: Math.hypot(hx, hy, hz),
       });
     });
-  });
+  }
   return out;
+}
+
+/** Where a placement's foot is and how it is turned (a unit quaternion), as a knocked-over prop lies (m, world). */
+export interface FootPose {
+  x: number;
+  y: number;
+  z: number;
+  qx: number;
+  qy: number;
+  qz: number;
+  qw: number;
+}
+
+/** Where a pane is now: its middle (m, world) and its turn, a unit quaternion. */
+type PaneFrame = FootPose;
+
+/** A pane standing as built: turned rotationY about the vertical. */
+function standingFrame(p: Pane, out: PaneFrame) {
+  // a turn of r about +y is (0, sin r/2, 0, cos r/2); cos r/2 and sin r/2 from cos r and sin r, signed by sin r
+  out.x = p.x;
+  out.y = p.y;
+  out.z = p.z;
+  out.qx = out.qz = 0;
+  out.qw = Math.sqrt(Math.max(0, (1 + p.cos) / 2));
+  out.qy = Math.sign(p.sin || 1) * Math.sqrt(Math.max(0, (1 - p.cos) / 2));
+  return out;
+}
+
+/** Pane p on its placement's foot at `foot`: its middle moved and turned with it. */
+function frameOnFoot(p: Pane, foot: FootPose, out: PaneFrame) {
+  rotate(foot.qx, foot.qy, foot.qz, foot.qw, p.lx, p.ly, p.lz, 1, _v);
+  out.x = foot.x + _v.x;
+  out.y = foot.y + _v.y;
+  out.z = foot.z + _v.z;
+  out.qx = foot.qx;
+  out.qy = foot.qy;
+  out.qz = foot.qz;
+  out.qw = foot.qw;
+  return out;
+}
+
+/** Where each pane is now, into `out`: standingFrame, or frameOnFoot for one on a shelter knocked off its stand. */
+type FrameOf = (p: Pane, out: PaneFrame) => PaneFrame;
+
+const _v = { x: 0, y: 0, z: 0 };
+const _a = { x: 0, y: 0, z: 0 };
+const _d = { x: 0, y: 0, z: 0 };
+const _frame: PaneFrame = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
+
+/** (vx, vy, vz) turned by the quaternion q, or by its inverse when `sign` is −1, into `out`. */
+function rotate(
+  qx: number,
+  qy: number,
+  qz: number,
+  qw: number,
+  vx: number,
+  vy: number,
+  vz: number,
+  sign: number,
+  out: { x: number; y: number; z: number },
+) {
+  const x = qx * sign,
+    y = qy * sign,
+    z = qz * sign,
+    // t = 2 q × v, then v + w t + q × t
+    tx = 2 * (y * vz - z * vy),
+    ty = 2 * (z * vx - x * vz),
+    tz = 2 * (x * vy - y * vx);
+  out.x = vx + qw * tx + (y * tz - z * ty);
+  out.y = vy + qw * ty + (z * tx - x * tz);
+  out.z = vz + qw * tz + (x * ty - y * tx);
+  return out;
+}
+
+/** Whether (x, y, z) is within pane p, where it is at `f`, padded by `padM` on every side. */
+function insidePane(p: Pane, f: PaneFrame, x: number, y: number, z: number, padM: number) {
+  rotate(f.qx, f.qy, f.qz, f.qw, x - f.x, y - f.y, z - f.z, -1, _v);
+  return Math.abs(_v.x) <= p.hx + padM && Math.abs(_v.y) <= p.hy + padM && Math.abs(_v.z) <= p.hz + padM;
+}
+
+/** Where a segment enters and leaves the slabs met so far (0 to 1 along it): scratch for paneOnSegment, which runs every shot. */
+const _slab = { enter: 0, leave: 1 };
+
+/** Narrows _slab to where a segment from `o` moving `d` is within `h` of a slab's middle, along one of its axes. */
+function slab(o: number, d: number, h: number) {
+  if (Math.abs(d) < 1e-12) {
+    if (Math.abs(o) > h) _slab.enter = Infinity; // alongside the slab, outside it
+    return;
+  }
+  const t1 = (-h - o) / d,
+    t2 = (h - o) / d;
+  _slab.enter = Math.max(_slab.enter, Math.min(t1, t2));
+  _slab.leave = Math.min(_slab.leave, Math.max(t1, t2));
 }
 
 /**
  * Of `panes`, the one the segment from a to b meets first, padded by `padM` on every side, or -1; where along it (0 at
- * a, 1 at b) goes into `at.t`. `skip` leaves a pane out: one broken, or on a shelter knocked off its stand.
+ * a, 1 at b) goes into `at.t`. `skip` leaves a pane out (one broken); `frameOf` says where each is now.
  */
 export function paneOnSegment(
   panes: readonly Pane[],
@@ -102,6 +211,7 @@ export function paneOnSegment(
   padM: number,
   skip: (pane: Pane) => boolean,
   at: { t: number } = { t: 0 },
+  frameOf: FrameOf = standingFrame,
 ): number {
   const dx = bx - ax,
     dy = by - ay,
@@ -111,81 +221,69 @@ export function paneOnSegment(
     bestT = Infinity;
   for (let i = 0; i < panes.length; i++) {
     const p = panes[i];
-    // the quick test: the segment's nearest point to the pane's middle, against the ball round it
-    const t0 = len2 > 0 ? Math.min(1, Math.max(0, ((p.x - ax) * dx + (p.y - ay) * dy + (p.z - az) * dz) / len2)) : 0,
-      r = p.r + padM;
-    if ((ax + dx * t0 - p.x) ** 2 + (ay + dy * t0 - p.y) ** 2 + (az + dz * t0 - p.z) ** 2 > r * r) continue;
     if (skip(p)) continue;
-    // into the pane's own frame (the other way round from panesOf's turn), then through its three slabs
-    const rx = ax - p.x,
-      rz = az - p.z,
-      lax = rx * p.cos - rz * p.sin,
-      laz = rx * p.sin + rz * p.cos,
-      ldx = dx * p.cos - dz * p.sin,
-      ldz = dx * p.sin + dz * p.cos;
-    let enter = 0,
-      leave = 1;
-    for (const [o, d, h] of [
-      [lax, ldx, p.hx + padM],
-      [ay - p.y, dy, p.hy + padM],
-      [laz, ldz, p.hz + padM],
-    ] as const) {
-      if (Math.abs(d) < 1e-12) {
-        if (Math.abs(o) > h) enter = Infinity; // alongside the slab, outside it
-        continue;
-      }
-      const t1 = (-h - o) / d,
-        t2 = (h - o) / d;
-      enter = Math.max(enter, Math.min(t1, t2));
-      leave = Math.min(leave, Math.max(t1, t2));
-    }
-    if (enter <= leave && enter < bestT) {
+    const f = frameOf(p, _frame);
+    // the quick test: the segment's nearest point to the pane's middle, against the ball round it
+    const t0 = len2 > 0 ? Math.min(1, Math.max(0, ((f.x - ax) * dx + (f.y - ay) * dy + (f.z - az) * dz) / len2)) : 0,
+      r = p.r + padM;
+    if ((ax + dx * t0 - f.x) ** 2 + (ay + dy * t0 - f.y) ** 2 + (az + dz * t0 - f.z) ** 2 > r * r) continue;
+    // into the pane's own frame, then through its three slabs
+    rotate(f.qx, f.qy, f.qz, f.qw, ax - f.x, ay - f.y, az - f.z, -1, _a);
+    rotate(f.qx, f.qy, f.qz, f.qw, dx, dy, dz, -1, _d);
+    _slab.enter = 0;
+    _slab.leave = 1;
+    slab(_a.x, _d.x, p.hx + padM);
+    slab(_a.y, _d.y, p.hy + padM);
+    slab(_a.z, _d.z, p.hz + padM);
+    if (_slab.enter <= _slab.leave && _slab.enter < bestT) {
       best = i;
-      bestT = enter;
+      bestT = _slab.enter;
     }
   }
   at.t = best >= 0 ? bestT : 0;
   return best;
 }
 
-const _spine = { x: 0, z: 0 };
+/** a car meets the glass at this height over the ground under it (m): its body's middle, below a shelter's waist */
+const CAR_MIDDLE_M = 0.6;
 
 /**
- * Adds to `out` the index of every pane of `panes` that `car`'s body comes within `marginM` of, along the ground, and
- * returns how many it added: the spine looked at every body radius along its length, as the cars' own contacts are.
- * A car `airM` over the ground clears a pane whose top is lower. `skip` leaves a pane out.
+ * Adds to `out` the index of every pane of `panes` that `car`'s body comes within `marginM` of, and returns how many it
+ * added: the spine looked at every body radius along its length at the body's middle height, `airM` over the ground,
+ * as the cars' own contacts are, and stretched `aheadM` on along the way the body points (back, when negative): where
+ * this step's move takes it, so only what lies ahead is reached further, not a pane beside a car driving past. `skip`
+ * leaves a pane out; `frameOf` says where each is now.
  */
 export function panesAtCar(
   panes: readonly Pane[],
   car: CarBody,
+  aheadM: number,
   airM: number,
   groundAt: (x: number, z: number) => number,
   marginM: number,
   skip: (pane: Pane) => boolean,
   out: number[],
+  frameOf: FrameOf = standingFrame,
 ) {
   const radius = bodyRadius(car),
     half = spineHalf(car),
     fx = Math.sin(car.h),
     fz = -Math.cos(car.h),
-    mid = spineAhead(car),
-    n = Math.max(1, Math.ceil((2 * half) / Math.max(radius, 0.1))),
-    reach = half + radius + marginM;
+    from = spineAhead(car) - half + Math.min(0, aheadM),
+    to = spineAhead(car) + half + Math.max(0, aheadM),
+    mid = (from + to) / 2,
+    n = Math.max(1, Math.ceil((to - from) / Math.max(radius, 0.1))),
+    reach = (to - from) / 2 + radius + marginM,
+    y = groundAt(car.x, car.z) + airM + CAR_MIDDLE_M;
   let added = 0;
   for (let i = 0; i < panes.length; i++) {
     const p = panes[i];
-    if (Math.hypot(p.x - car.x - fx * mid, p.z - car.z - fz * mid) > reach + p.r) continue;
-    if (airM > 0 && groundAt(car.x, car.z) + airM > p.y + p.hy) continue; // over it
     if (skip(p)) continue;
-    const ex = p.hx + radius + marginM,
-      ez = p.hz + radius + marginM;
+    const f = frameOf(p, _frame);
+    if (Math.hypot(f.x - car.x - fx * mid, f.z - car.z - fz * mid) > reach + p.r) continue;
     for (let k = 0; k <= n; k++) {
-      const along = mid - half + (2 * half * k) / n;
-      _spine.x = car.x + fx * along - p.x;
-      _spine.z = car.z + fz * along - p.z;
-      const lx = _spine.x * p.cos - _spine.z * p.sin,
-        lz = _spine.x * p.sin + _spine.z * p.cos;
-      if (Math.abs(lx) <= ex && Math.abs(lz) <= ez) {
+      const along = from + ((to - from) * k) / n;
+      if (insidePane(p, f, car.x + fx * along, y, car.z + fz * along, radius + marginM)) {
         out.push(i);
         added++;
         break;
@@ -207,13 +305,15 @@ export interface PaneBreak {
 }
 
 export interface GlassDeps {
-  readonly panes: readonly Pane[];
   readonly breakables: Breakables;
   /** the game's clock (s) */
   nowS(): number;
   groundAt(x: number, z: number): number;
-  /** whether the placement a pane is on stands where it was built: a shelter knocked over is tested nowhere */
-  standing(placement: number): boolean;
+  /**
+   * where the placement with this id lies once it has been knocked off its stand, its foot into `out`; false while it
+   * stands where it was built. Its panes are hit where it lies, and break there as standing
+   */
+  knockedPose(placementId: string, out: FootPose): boolean;
   /** pane broke: hide it and burst its shards */
   broke(pane: Pane, at: Readonly<PaneBreak>): void;
   /** pane came back */
@@ -231,17 +331,44 @@ export type GlassCar = CarBody & {
   readonly air: number;
 };
 
+/** What a swing needs from the world: whether something you'd walk into stands between (ax, az) and (bx, bz) (walledOff). */
+export type SwingBlocked = (ax: number, az: number, bx: number, bz: number) => boolean;
+
 export class Glass {
-  private readonly byId: Map<string, Pane>;
+  private list: readonly Pane[];
+  private byId: Map<string, Pane>;
   private readonly touched: number[] = [];
   private readonly mendedIds: string[] = [];
   private readonly at: PaneBreak = { x: 0, y: 0, z: 0, dx: 0, dz: 0, speedMs: 0 };
   private readonly along = { t: 0 };
-  /** a pane tested: broken already, or on a shelter knocked over */
-  private readonly skip = (p: Pane) => this.g.breakables.isBroken(p.id) || !this.g.standing(p.placement);
+  /** a pane left out of the tests: broken already */
+  private readonly skip = (p: Pane) => this.g.breakables.isBroken(p.id);
+  private readonly foot: FootPose = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
+  /** where a pane is now: as built, or where its shelter lies once knocked over, so a pane still breaks there */
+  private readonly frameOf: FrameOf = (p, out) =>
+    this.g.knockedPose(p.placementId, this.foot) ? frameOnFoot(p, this.foot, out) : standingFrame(p, out);
+  private readonly hitFrame: PaneFrame = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
 
-  constructor(private readonly g: GlassDeps) {
-    this.byId = new Map(g.panes.map(p => [p.id, p]));
+  constructor(
+    private readonly g: GlassDeps,
+    panes: readonly Pane[],
+  ) {
+    this.list = panes;
+    this.byId = new Map(panes.map(p => [p.id, p]));
+  }
+
+  /** The panes where they stand now. */
+  get panes(): readonly Pane[] {
+    return this.list;
+  }
+
+  /**
+   * Puts the panes where the furniture now stands, after a rebuild (the builder's preview): the record is kept, by id,
+   * so a pane broken before is still broken, and a shelter moved is hit where it is drawn.
+   */
+  setPanes(panes: readonly Pane[]) {
+    this.list = panes;
+    this.byId = new Map(panes.map(p => [p.id, p]));
   }
 
   /** On each of the game's steps, after the cars have moved: the panes that are due come back. */
@@ -253,54 +380,87 @@ export class Glass {
     }
   }
 
-  /** Your car this step, `dt` long: the panes it is about to drive into at CAR_BREAKS_GLASS_MS or more break. */
+  /** Your car this step, `dt` long: the panes it drives into this step at CAR_BREAKS_GLASS_MS or more break. */
   drive(car: GlassCar, dt: number) {
     const speedMs = Math.abs(car.v);
-    if (speedMs < CAR_BREAKS_GLASS_MS || !this.g.panes.length) return 0;
+    if (speedMs < CAR_BREAKS_GLASS_MS || !this.list.length) return 0;
     const { touched } = this;
     touched.length = 0;
-    // reached within this step's move, so a pane breaks as the car meets the frame, not a step after it stopped
+    // its body where this step's move takes it, so a pane breaks as the car meets the frame, not a step after it stopped
     const n = panesAtCar(
-      this.g.panes,
+      this.list,
       car,
+      car.v * dt,
       car.air,
       this.g.groundAt,
-      speedMs * dt + CAR_GLASS_REACH_M,
+      CAR_GLASS_REACH_M,
       this.skip,
       touched,
+      this.frameOf,
     );
     if (!n) return 0;
     const way = car.v < 0 ? car.vh + Math.PI : car.vh;
-    this.breakAll(touched, Math.sin(way), -Math.cos(way), speedMs, propHardness(speedMs));
+    this.breakAll(
+      touched,
+      Math.sin(way),
+      -Math.cos(way),
+      speedMs,
+      Math.max(GLASS_HARDNESS.CAR_LEAST, propHardness(speedMs)),
+    );
     return n;
   }
 
-  /** A shot of yours flew from a to b this step: the first pane on its way breaks. True when one did. */
+  /**
+   * A shot of yours flew from a to b this step: the first pane on its way breaks. Returns the id of the placement whose
+   * pane broke, or null.
+   */
   shot(ax: number, ay: number, az: number, bx: number, by: number, bz: number) {
-    const i = paneOnSegment(this.g.panes, ax, ay, az, bx, by, bz, HIT_PAD_M, this.skip, this.along);
-    if (i < 0) return false;
+    const i = paneOnSegment(this.list, ax, ay, az, bx, by, bz, HIT_PAD_M, this.skip, this.along, this.frameOf);
+    if (i < 0) return null;
     const d = Math.hypot(bx - ax, bz - az) || 1;
     this.touched.length = 0;
     this.touched.push(i);
     this.breakAll(this.touched, (bx - ax) / d, (bz - az) / d, GLASS_SHARD_MS.SHOT, GLASS_HARDNESS.SHOT);
-    return true;
+    return this.list[i].placementId;
   }
 
-  /** Your swing from (x, y, z), facing along (fx, fz), reaching `reachM`: the first pane in its reach breaks. True when one did. */
-  swing(x: number, y: number, z: number, fx: number, fz: number, reachM: number) {
-    const i = paneOnSegment(
-      this.g.panes,
-      x,
-      y,
-      z,
-      x + fx * reachM,
-      y,
-      z + fz * reachM,
-      HIT_PAD_M,
-      this.skip,
-      this.along,
-    );
+  /**
+   * The id of the placement with a broken pane at (x, y, z), padded as a shot meets one, where the shelter is now; null
+   * when none is there. A shot that meets a shelter's frame where a pane is missing went through the opening.
+   */
+  brokenPaneAt(x: number, y: number, z: number) {
+    for (const p of this.list) {
+      if (!this.g.breakables.isBroken(p.id)) continue;
+      const f = this.frameOf(p, this.hitFrame);
+      if ((x - f.x) ** 2 + (y - f.y) ** 2 + (z - f.z) ** 2 > (p.r + HIT_PAD_M) ** 2) continue;
+      if (insidePane(p, f, x, y, z, HIT_PAD_M)) return p.placementId;
+    }
+    return null;
+  }
+
+  /**
+   * Your swing from (x, y, z), facing along (fx, fz), reaching `reachM`: the first pane in its reach breaks, unless
+   * `blocked` finds a wall between you and it, as a swing at a person is stopped. True when one did.
+   */
+  swing(x: number, y: number, z: number, fx: number, fz: number, reachM: number, blocked?: SwingBlocked) {
+    const { along } = this,
+      i = paneOnSegment(
+        this.list,
+        x,
+        y,
+        z,
+        x + fx * reachM,
+        y,
+        z + fz * reachM,
+        HIT_PAD_M,
+        this.skip,
+        along,
+        this.frameOf,
+      );
     if (i < 0) return false;
+    // up to just short of where it meets the pane: the shelter's own frame, where the glass sits, doesn't stop it
+    const toM = Math.max(0, along.t * reachM - SWING_SHORT_M);
+    if (blocked?.(x, z, x + fx * toM, z + fz * toM)) return false;
     this.touched.length = 0;
     this.touched.push(i);
     this.breakAll(this.touched, fx, fz, GLASS_SHARD_MS.SWING, GLASS_HARDNESS.SWING);
@@ -315,18 +475,19 @@ export class Glass {
       sz = 0,
       n = 0;
     for (const i of indices) {
-      const p = g.panes[i];
+      const p = this.list[i];
       if (!g.breakables.break(p.id, nowS)) continue;
-      at.x = p.x;
-      at.y = p.y;
-      at.z = p.z;
+      const f = this.frameOf(p, this.hitFrame);
+      at.x = f.x;
+      at.y = f.y;
+      at.z = f.z;
       at.dx = dx;
       at.dz = dz;
       at.speedMs = speedMs;
       g.broke(p, at);
-      sx += p.x;
-      sy += p.y;
-      sz += p.z;
+      sx += f.x;
+      sy += f.y;
+      sz += f.z;
       n++;
     }
     if (n) g.sounded(sx / n, sy / n, sz / n, Math.min(1, hardness + (n > 1 ? GLASS_HARDNESS.MORE_PANES : 0)));

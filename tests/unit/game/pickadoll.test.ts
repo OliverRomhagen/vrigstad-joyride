@@ -816,3 +816,75 @@ describe('your body and your shots on foot', () => {
     expect(driving.recoilBody).not.toHaveBeenCalled();
   });
 });
+
+describe('a shot at a bus shelter whose glass is out (#3057)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('document', { createElement: element });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // a gegga landing on prop `target`: prop 0 is the shelter 'osm:1', whose pane at the hit is out, prop 1 a bin.
+  // Returns how many times it knocked the prop it landed on
+  function landOnProp(target: number, brokeOnTheWay: string | null = null) {
+    const knockProp = vi.fn(),
+      { p } = weapons({
+        physics: { knockProp, isTarget: () => false, isLoose: () => false },
+        glass: { shot: () => null, brokenPaneAt: () => (target === 0 ? 'osm:1' : null) },
+        propPlacementId: (i: number) => (i === 0 ? 'osm:1' : 'osm:bin'),
+      });
+    const shot = {
+        x: 0,
+        y: 1,
+        z: -10,
+        vx: 0,
+        vy: 0,
+        vz: -60,
+        ageS: 0.2,
+        bounced: 0,
+        lifeS: 0.2,
+        lying: false,
+        weapon: WEAPONS.findIndex(w => w.id === WeaponId.PICKADOLL),
+        ammo: AMMOS.findIndex(a => a.id === AmmoId.GEGGA),
+        seed: 1,
+        from: null,
+        sizeK: 1,
+        isMine: true,
+        isCrime: true,
+        fromToy: false,
+        hitsPlanes: false,
+        isTracer: false,
+      },
+      hit = {
+        kind: HitKind.PROP,
+        x: 0,
+        y: 1,
+        z: -10,
+        nx: 0,
+        ny: 0,
+        nz: 1,
+        dx: 0,
+        dz: -1,
+        target,
+        fliesOn: false,
+        wentOff: false,
+        reLocked: false,
+      };
+    // what the frame's flight found on its way this step: the shelter whose pane it broke, or none
+    (p as unknown as { glassPlacement: string | null }).glassPlacement = brokeOnTheWay;
+    // land is private: what a shot does once it meets something, which only a whole frame of flying shots would reach
+    (p as unknown as { land(s: typeof shot, h: typeof hit): void }).land(shot, hit);
+    return knockProp.mock.calls.length;
+  }
+
+  it('goes through the opening where a pane is out: the shelter stays standing', () => {
+    expect(landOnProp(0)).toBe(0);
+  });
+
+  it('leaves the shelter whose pane it broke on its way standing, and knocks anything else it lands on', () => {
+    expect(landOnProp(0, 'osm:1')).toBe(0);
+    expect(landOnProp(1)).toBe(1);
+    expect(landOnProp(1, 'osm:1')).toBe(1); // the pane it broke was the shelter's, not the bin's
+  });
+});

@@ -4,6 +4,7 @@ import type { Npc } from '#game/pedestrians';
 import { JoltBy, Ragdolls } from '#game/ragdolls';
 import { ARENA_STAGES } from '#game/sim/arena-stages';
 import { FIGHTER, isUtslagen, newFighter, Team } from '#game/sim/fighter';
+import { SWING_UP_M } from '#game/sim/glass-panes';
 import { DOWN_PUSH_SHARE, MELEE_MOVES, MeleeMove, SHOVE_AGAIN_S } from '#game/sim/melee';
 import { HIT_MIN_MS } from '#game/sim/ragdoll';
 import { SHOVEL } from '#game/sim/shovel';
@@ -21,6 +22,7 @@ function rig(held: string | null = null) {
       pauses: 0,
       thuds: 0,
       knockedOut: [] as boolean[],
+      glass: [] as { y: number; fx: number; fz: number; reachM: number; broke: boolean }[],
     },
     // where the body lies once down, as Ragdolls.hipsOf has it: a body's length on from where they stood
     hips = { x: 0, z: -1.8 },
@@ -64,6 +66,14 @@ function rig(held: string | null = null) {
       },
       holdPicture: () => t.pauses++,
       thud: () => t.thuds++,
+      // a pane of glass right in front of you, broken unless a wall stands between
+      glass: {
+        swing: (x, y, z, fx, fz, reachM, blocked) => {
+          const broke = !blocked?.(x, z, x + fx * reachM, z + fz * reachM);
+          t.glass.push({ y, fx, fz, reachM, broke });
+          return broke;
+        },
+      },
     });
   const run = (s: number) => {
     for (let i = 0; i <= Math.round(s / STEP_S); i++) melee.step(STEP_S); // a step past, so a swing of exactly s is over
@@ -72,6 +82,26 @@ function rig(held: string | null = null) {
 }
 
 describe('melee', () => {
+  it('breaks the glass in front of you when no one is there, not through a wall, and never before a person', () => {
+    const { n, t, melee, run, world } = rig();
+    melee.press(MeleeButton.HIT);
+    run(MELEE_MOVES[MeleeMove.SHOVE].swingS);
+    expect(t.glass).toEqual([]); // someone there: the swing is theirs
+    expect(t.staggers).toBe(1);
+    n.x = 10; // gone
+    melee.press(MeleeButton.HIT);
+    run(MELEE_MOVES[MeleeMove.SHOVE].swingS);
+    expect(t.glass).toEqual([
+      { y: SWING_UP_M, fx: 0, fz: -1, reachM: MELEE_MOVES[MeleeMove.SHOVE].reachM, broke: true },
+    ]);
+    expect(t.pauses).toBe(2);
+    world.walled = true;
+    melee.press(MeleeButton.HIT);
+    run(MELEE_MOVES[MeleeMove.SHOVE].swingS);
+    expect(t.glass.at(-1)?.broke).toBe(false);
+    expect(t.pauses).toBe(2);
+  });
+
   it("takes a fighter's health with the shovel, and floors one at the blow that empties it, without a star", () => {
     const { n, t, melee, run } = rig(SHOVEL.id),
       hp = MELEE_MOVES[MeleeMove.SHOVEL].hp;

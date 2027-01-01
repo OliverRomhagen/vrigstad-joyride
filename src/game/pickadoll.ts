@@ -526,10 +526,12 @@ export interface PickadollDeps {
    */
   readonly melee?: Pick<Melee, 'press'> | null;
   /**
-   * a bus shelter's glass (#3057): a shot of yours breaks the first pane on its way this step, and true when it did. Left
-   * out, shots break no glass
+   * a bus shelter's glass (#3057): a shot of yours breaks the first pane on its way this step, and the shelter it broke
+   * on stays standing, as does one whose frame a shot meets where a pane is already out. Left out, shots break no glass
    */
-  readonly glass?: Pick<Glass, 'shot'> | null;
+  readonly glass?: Pick<Glass, 'shot' | 'brokenPaneAt'> | null;
+  /** the id of the street furniture that prop i is, null for any other prop: which shelter a shot met (RapierLabState) */
+  propPlacementId?(i: number): string | null;
   /** each weapon's picture for the weapon plate and the wheel (render/weapon-icons.ts); left out, they show icons */
   pictures?: Pick<WeaponIcons, 'now' | 'want' | 'missing'>;
 }
@@ -599,7 +601,7 @@ export class Pickadoll {
   private headshots = 0; // for the test hook
   private punctures = 0; // tyres a shot burst, for the test hook
   private readonly hit = newHit();
-  private hitGlass = false; // the shot landing now broke a pane on its way: the shelter it hit stays standing
+  private glassPlacement: string | null = null; // the shelter whose pane the shot landing now broke on its way, by id
   private readonly lying: LyingBody[] = []; // those on the ground, as the shots meet them (syncLying)
   private readonly lyingPart: SplatBox = { box: null, halfX: 0, halfY: 0, halfZ: 0, topY: 0, isHead: false }; // what a shot paints on one
   private readonly from3: Point3 = { x: 0, y: 0, z: 0 }; // a toy's shot's way this frame, reused
@@ -1874,8 +1876,8 @@ export class Pickadoll {
       // your shot through a shelter's glass breaks the pane, along its way this step to where it is or what it hit
       if (s.isMine && step !== ShotStep.GONE && this.g.glass) {
         const to = step === ShotStep.HIT ? this.hit : s;
-        this.hitGlass = this.g.glass.shot(x, y, z, to.x, to.y, to.z);
-      } else this.hitGlass = false;
+        this.glassPlacement = this.g.glass.shot(x, y, z, to.x, to.y, to.z);
+      } else this.glassPlacement = null;
       // an RC toy's missile's motor, heard while it burns; a bounce cuts it for good, as the motor tumbles
       if (s.burnS !== undefined && !s.isShard)
         this.g.sounds.missile(s, step === ShotStep.FLYING && s.lifeS <= s.burnS && !s.bounced);
@@ -2943,9 +2945,14 @@ export class Pickadoll {
       // only the pickadoll as it comes sets a best: a bench build of it fires from a row of its own (countsForBest)
       const scored = isTarget && s.isMine && this.g.hitTarget(hit.target, hit.x, hit.y, hit.z, countsForBest(s.weapon)),
         pushNs = scored ? Math.max(knockbackNs, TARGET_FALL_NS) : knockbackNs;
-      // a shelter whose pane this shot broke stays standing: the glass took the shot (#3057)
+      // a shelter whose pane this shot broke stays standing: the glass took the shot. So does one it met where a pane is
+      // out, whether a shot before broke it or this one did a frame ago: it went through the opening (#3057)
+      const placementId = this.g.propPlacementId?.(hit.target) ?? null,
+        throughGlass =
+          placementId !== null &&
+          (placementId === this.glassPlacement || this.g.glass?.brokenPaneAt(hit.x, hit.y, hit.z) === placementId);
       movedProp =
-        !this.hitGlass && (!isTarget || scored || fellsTarget(knockbackNs) || !!this.g.physics?.isLoose(hit.target));
+        !throughGlass && (!isTarget || scored || fellsTarget(knockbackNs) || !!this.g.physics?.isLoose(hit.target));
       if (movedProp)
         this.g.physics?.knockProp(
           hit.target,

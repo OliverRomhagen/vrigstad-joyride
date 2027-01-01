@@ -288,15 +288,15 @@ describe('StreetFurniture', () => {
         return scale.setFromMatrixScale(m).length();
       };
     expect(panes.count).toBe(3); // the back and the two ends
-    expect(f.setPaneBroken(shelter, 0, true)).toBe(true);
+    expect(f.setPaneBroken(shelter.id, 0, true)).toBe(true);
     expect([size(0), size(1) > 0, size(2) > 0]).toEqual([0, true, true]);
-    expect(f.setPaneBroken(shelter, 3, true)).toBe(false); // it has no fourth
+    expect(f.setPaneBroken(shelter.id, 3, true)).toBe(false); // it has no fourth
     const knocked = f.detach(shelter)!;
     expect(knocked.children).toHaveLength(3); // its body and the two ends left
     expect([size(1), size(2)]).toEqual([0, 0]); // gone from the batch with it
-    f.setPaneBroken(shelter, 1, true); // broken while it lies there: gone from it too
+    f.setPaneBroken(shelter.id, 1, true); // broken while it lies there: gone from it too
     expect(knocked.children).toHaveLength(2);
-    f.setPaneBroken(shelter, 0, false); // mended while it lies there: back once it stands again
+    f.setPaneBroken(shelter.id, 0, false); // mended while it lies there: back once it stands again
     f.reattach(shelter);
     expect([size(0) > 0, size(1), size(2) > 0]).toEqual([true, 0, true]);
     f.dispose();

@@ -58,6 +58,7 @@ export class GlassShards {
   private readonly mesh: THREE.InstancedMesh;
   private readonly shards: Shard[] = [];
   private next = 0; // the slot the next shard takes once they're all out
+  private hasBurst = false; // until the first burst, the warm-up shard stays drawn: update leaves it alone
   private readonly rnd = makeRnd(3057); // own stream: the shards don't shift the world's rolls
 
   constructor(
@@ -80,7 +81,8 @@ export class GlassShards {
     this.mesh.name = 'glass-shards';
     this.mesh.frustumCulled = false;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    // one shard of no size drawn at the start, so the first burst doesn't wait for its material to compile
+    // one shard of no size drawn from the start until the first burst, so that burst doesn't wait for its material to
+    // compile: a draw call of nothing until then
     this.mesh.setMatrixAt(0, _m.makeScale(0, 0, 0));
     this.mesh.count = 1;
     scene.add(this.mesh);
@@ -103,9 +105,9 @@ export class GlassShards {
       const lx = (rnd() * 2 - 1) * pane.hx,
         lz = (rnd() * 2 - 1) * pane.hz,
         k = rnd();
-      s.x = pane.x + lx * pane.cos + lz * pane.sin;
-      s.y = pane.y + (rnd() * 2 - 1) * pane.hy;
-      s.z = pane.z - lx * pane.sin + lz * pane.cos;
+      s.x = at.x + lx * pane.cos + lz * pane.sin; // from where it broke: on a knocked-over shelter, where it lies
+      s.y = at.y + (rnd() * 2 - 1) * pane.hy;
+      s.z = at.z - lx * pane.sin + lz * pane.cos;
       s.vx = at.dx * carry * k + (rnd() * 2 - 1) * SCATTER_MS;
       s.vz = at.dz * carry * k + (rnd() * 2 - 1) * SCATTER_MS;
       s.vy = rnd() * UP_MS;
@@ -118,12 +120,13 @@ export class GlassShards {
       s.lyingS = -1;
       s.lieS = LIE_S.MIN + rnd() * (LIE_S.MAX - LIE_S.MIN);
     }
+    this.hasBurst = true;
     this.mesh.visible = true;
   }
 
   /** Each frame, `dt` long (s): the shards in the air fly and fall, those on the ground lie, then shrink away. */
   update(dt: number) {
-    if (!this.mesh.visible || dt <= 0) return;
+    if (!this.hasBurst || !this.mesh.visible || dt <= 0) return;
     let n = 0;
     for (let i = this.shards.length - 1; i >= 0; i--) {
       const s = this.shards[i];

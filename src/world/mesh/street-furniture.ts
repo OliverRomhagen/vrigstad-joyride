@@ -635,7 +635,7 @@ const NO_SIZE = new THREE.Matrix4().makeScale(0, 0, 0);
 /**
  * Where one placement's panes are drawn: panes.length instances from `first` in `mesh`, each at `base` (the placement's
  * own matrix) times its `local` box, and which of them are broken. A pane of a detached placement is a child of its
- * object, in `children`, until it goes back.
+ * object, in `children`, until it goes back; `isDetached` says whether it is.
  */
 interface PaneSlots {
   mesh: THREE.InstancedMesh;
@@ -644,6 +644,7 @@ interface PaneSlots {
   local: readonly THREE.Matrix4[];
   broken: boolean[];
   children: (THREE.Mesh | null)[];
+  isDetached: boolean;
 }
 
 /**
@@ -661,8 +662,8 @@ export class StreetFurniture {
   private readonly ownsLuminaire: boolean;
   /** the panes' glass, one material for each colour: opaque, as sorting see-through instances goes wrong */
   private readonly paneMaterials = new Map<number, THREE.MeshLambertMaterial>();
-  /** each placement with panes, where they are drawn */
-  private readonly paneSlots = new Map<FurniturePlacement, PaneSlots>();
+  /** each placement with panes, by its id, where they are drawn: the id outlives the placement objects a rebuild makes */
+  private readonly paneSlots = new Map<string, PaneSlots>();
   /** each cell's placements and the InstancedMeshes that draw them, in the same order */
   private readonly batches: { list: readonly FurniturePlacement[]; meshes: THREE.InstancedMesh[] }[] = [];
   /** where each placement is drawn, built by the first `detach`: only Rapier's world asks, once a prop is knocked */
@@ -785,13 +786,14 @@ export class StreetFurniture {
         if (debugSources)
           mesh.setColorAt(i * n + k, tint.set(SOURCE_TINTS[SOURCE_INDEX[p.source]]).convertSRGBToLinear());
       }
-      this.paneSlots.set(p, {
+      this.paneSlots.set(p.id, {
         mesh,
         first: i * n,
         base,
         local,
         broken: local.map(() => false),
         children: local.map(() => null),
+        isDetached: false,
       });
     });
     mesh.castShadow = mesh.receiveShadow = true;
@@ -802,15 +804,15 @@ export class StreetFurniture {
   }
 
   /**
-   * Hides pane k of placement p while it is broken, and shows it again once it is mended; a knocked placement's object
-   * (detach) loses a broken pane at once and gets a mended one back when it goes back on its stand. False when p has no
-   * pane k drawn here.
+   * Hides pane k of the placement with id `placementId` while it is broken, and shows it again once it is mended; a
+   * knocked placement's object (detach) loses a broken pane at once and gets a mended one back when it goes back on its
+   * stand. False when it has no pane k drawn here.
    */
-  setPaneBroken(p: FurniturePlacement, k: number, broken: boolean) {
-    const slots = this.paneSlots.get(p);
+  setPaneBroken(placementId: string, k: number, broken: boolean) {
+    const slots = this.paneSlots.get(placementId);
     if (!slots || k < 0 || k >= slots.local.length) return false;
     slots.broken[k] = broken;
-    if (this.detached.has(p)) {
+    if (slots.isDetached) {
       if (broken) {
         slots.children[k]?.removeFromParent();
         slots.children[k] = null;
@@ -874,7 +876,8 @@ export class StreetFurniture {
       mesh.instanceMatrix.needsUpdate = true;
     }
     // its unbroken panes go with it, where they stand on it
-    const panes = this.paneSlots.get(p);
+    const panes = this.paneSlots.get(p.id);
+    if (panes) panes.isDetached = true;
     if (panes)
       panes.local.forEach((local, k) => {
         panes.mesh.setMatrixAt(panes.first + k, NO_SIZE);
@@ -900,8 +903,9 @@ export class StreetFurniture {
       mesh.instanceMatrix.needsUpdate = true;
     });
     this.slots?.set(p, d.slots);
-    const panes = this.paneSlots.get(p);
+    const panes = this.paneSlots.get(p.id);
     if (panes) {
+      panes.isDetached = false;
       // the unbroken ones, a pane mended while it lay on its side included
       panes.local.forEach((local, k) => {
         panes.children[k] = null;
