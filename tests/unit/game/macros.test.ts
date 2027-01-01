@@ -447,8 +447,7 @@ describe('built-in macros', () => {
     new Sniper({
       commands,
       crowd: { addFighter: (x, z, h, look, fighter) => ({ x, z, h, look, fighter }) as never, removeFighter: () => {} },
-      player: { x: 0, z: 0, y: 0 },
-      you: { x: 0, z: 0 },
+      you: out => Object.assign(out, { x: 0, z: 0, baseY: 0 }),
       groundAt: () => 0,
       onPerch: false,
       standOnPerch: () => {},

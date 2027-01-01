@@ -24,6 +24,7 @@ import {
   newHeardNoise,
   newSightTarget,
   SightPose,
+  type SightTarget,
   visibleShare,
 } from './sim/senses';
 import {
@@ -144,10 +145,8 @@ const SNIPER_OFF = 'off',
 export interface SniperDeps {
   commands: Pick<Commands, 'register'>;
   crowd: Pick<Crowd, 'addFighter' | 'removeFighter'>;
-  /** where you stand, and your feet's height over the ground there (m) */
-  player: { readonly x: number; readonly z: number; readonly y: number };
-  /** where you are: the car you drive, else you on foot, whose `player` stays where you got in */
-  readonly you: { readonly x: number; readonly z: number };
+  /** you as those who look at you see you: the car you drive, else you on foot (whose spot stays where you got in) */
+  you(out: SightTarget): SightTarget;
   groundAt(x: number, z: number): number;
   /** whether you stand on the scaffold's planks, up in the sky's light */
   readonly onPerch: boolean;
@@ -304,7 +303,8 @@ export class Sniper {
     const { g } = this;
     if (!this.isOn) return;
     const { perch } = this.mission;
-    if (Math.hypot(g.you.x - perch.x, g.you.z - perch.z) > LEAVE_M) {
+    const you = g.you(this.target);
+    if (Math.hypot(you.x - perch.x, you.z - perch.z) > LEAVE_M) {
       this.end();
       if (g.game.titleCardT <= 0) g.toast(END_LINE, LINE_S);
       return;
@@ -661,10 +661,7 @@ export class Sniper {
     // nobody looks for a marksman up the church tower until something he heard turned him: a shot turns him up here,
     // a fall to the gubbe lying there, past which he sees you only if the tower is in his view
     if (isGuard && !isHidden && p.watch.state === WatchState.SUSPICIOUS) {
-      target.x = g.player.x;
-      target.z = g.player.z;
-      target.baseY = g.groundAt(g.player.x, g.player.z) + g.player.y;
-      target.pose = SightPose.STANDING;
+      g.you(target); // the car you drive, if you climbed down and drove: not the spot you got in at
       const light = g.lightAt(target.x, target.z);
       sensed.youShare = visibleShare(
         eye,

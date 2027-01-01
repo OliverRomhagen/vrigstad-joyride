@@ -7,10 +7,11 @@ import { Commands } from '#game/commands';
 import type { Npc } from '#game/pedestrians';
 import { damageFighter, type Fighter } from '#game/sim/fighter';
 import type { ModeSetup } from '#game/sim/mode-setup';
+import { SightPose } from '#game/sim/senses';
 import { ALARM_FREEZE_S, MissionRating, MissionState, PartyRole, VARDSHUSET } from '#game/sim/sniper-mission';
 import { Sniper } from '#game/sniper';
 
-/** `seen`: the funktionärer's sight is clear to you; `heard()`: whether a shot from the perch is heard now */
+/** `seen`: the funktionärer's sight is clear to you, or only to the spots it says yes to; `heard()`: whether a shot from the perch is heard now */
 function setup({
   seen = false,
   heard = (): boolean => false,
@@ -18,7 +19,7 @@ function setup({
   hasArrived = true,
   wasFirstPerson = false,
 }: {
-  seen?: boolean;
+  seen?: boolean | ((x: number, z: number) => boolean);
   heard?: () => boolean;
   panelOpen?: () => boolean;
   /** run until Målgubben's car has parked and he is out */
@@ -33,7 +34,7 @@ function setup({
     screens: ModeSetup[] = [],
     perch = VARDSHUSET.perch,
     arena = { on: false },
-    you = { x: perch.x, z: perch.z }, // where you are: moved alone, as a car you drive moves while `player` stays
+    you = { x: perch.x, z: perch.z, inCar: false }, // where you are: moved alone, as a car you drive moves while you on foot stay where you got in
     firstPerson = {
       chosen: wasFirstPerson,
       choose(on: boolean) {
@@ -50,8 +51,13 @@ function setup({
       },
       removeFighter: () => {},
     },
-    player: { x: perch.x, z: perch.z, y: 0 },
-    you,
+    you: out => {
+      out.x = you.x;
+      out.z = you.z;
+      out.baseY = 0;
+      out.pose = you.inCar ? SightPose.IN_CAR : SightPose.STANDING;
+      return out;
+    },
     groundAt: () => 0,
     onPerch: true,
     standOnPerch: () => {},
@@ -65,7 +71,8 @@ function setup({
       raise: () => {},
       newestSerial: 0,
     },
-    clearLineFrom: () => (seen ? () => true : () => false), // unseen: walls everywhere
+    clearLineFrom: () =>
+      typeof seen === 'function' ? (_ax, _ay, _az, bx, _by, bz) => seen(bx, bz) : seen ? () => true : () => false, // unseen: walls everywhere
     lightAt: () => 1,
     game: { started: true, titleCardT: 0 },
     cars: [],
@@ -140,6 +147,20 @@ describe('Sniper', () => {
     you.x += 300;
     sniper.step(1 / 60);
     expect(sniper.on).toBe(false);
+  });
+
+  it('looks for you in the car you drive, not on the tower you climbed down from', () => {
+    let shot = false;
+    const { perch } = VARDSHUSET,
+      { sniper, run, you } = setup({ seen: (x, z) => Math.hypot(x - perch.x, z - perch.z) < 1, heard: () => shot });
+    run(6); // past the start's grace
+    shot = true;
+    run(0.1);
+    shot = false;
+    Object.assign(you, { x: perch.x + 60, z: perch.z, inCar: true }); // down the tower and off in a car, still near
+    run(8);
+    expect(sniper.on).toBe(true);
+    expect(sniper.report?.state).not.toBe(MissionState.ALARM);
   });
 
   it('isn’t seen standing in plain view while nobody has heard anything: nobody watches the tower', () => {
