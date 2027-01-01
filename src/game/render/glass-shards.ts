@@ -1,5 +1,5 @@
 // A pane's shards (#3057): when a bus shelter's glass breaks, it bursts into small flat bits that fly off the way what
-// broke it was going and fall. Most lie a while and shrink away; LASTING_PER_PANE of them, a little smaller, stay where
+// broke it was going and fall. Most lie a while and shrink away; LASTING_PER_PANE of them, bigger pieces, stay where
 // they landed until the pane is mended, and go as it comes back. Drawing only: which pane is broken is the sim's
 // (sim/breakables.ts), and the shards touch nothing. One InstancedMesh of SHARDS_MAX fixed slots for every shard in the
 // village: a shard keeps its slot from its burst until it goes, so one lying for good is written once when it lands and
@@ -18,8 +18,11 @@ export const LASTING_PER_PANE = 8;
 const SHARDS_MAX = 256;
 /** a shard's size (m): a triangle this long at most, toughened glass's little cubes drawn as flakes */
 const SHARD_M = { MIN: 0.03, MAX: 0.08 } as const;
-/** a lasting shard is this much of a fading one's size: the small grit left after the sweep-up that never came */
-const LASTING_SIZE_K = 0.7;
+/**
+ * a lasting shard's size (m): the pieces still lying about, big enough to read from the car or a few steps away (a
+ * piece of toughened glass that held together), where a fading one's flakes would be lost on the ground
+ */
+const LASTING_M = { MIN: 0.08, MAX: 0.15 } as const;
 /** how fast a shard falls (m/s²), and how far up it is thrown at most (m/s) */
 const FALL_MS2 = 9.81;
 const UP_MS = 2;
@@ -33,10 +36,17 @@ const LIE_S = { MIN: 6, MAX: 10 } as const;
 const SHRINK_S = 1;
 /** a shard spins this fast in the air at most (rad/s) */
 const SPIN_RAD_S = 14;
-/** a shard lies this far above the ground (m), so it doesn't flicker into it */
-const LIE_UP_M = 0.01;
-/** the glass's colour (sRGB): a little lighter than the pane, as its broken edges catch the light */
-const SHARD_COLOUR = 0xcfe0e4;
+/** a shard lies this far above the ground (m): the ribbons of road and paving are drawn pulled towards the camera
+ * (road-ribbons.ts), and would hide one lying a centimetre over them from a few metres away */
+const LIE_UP_M = 0.025;
+/** and is drawn pulled towards the camera past them (the road paint's -40 units, world-meshes.ts), as car-neon.ts is */
+const SHARD_OFFSET = { FACTOR: -2, UNITS: -42 } as const;
+/** a shard lies tipped this much at most each way (rad), not dead flat, so some catch the sun while others don't */
+const LIE_TILT_RAD = 0.25;
+/** the glass's colour (sRGB): near white with a cool tint, lighter than the pane, as its broken edges catch the light,
+ * so it reads on asphalt and grass alike; and a little of its own light, so it still reads in the shelter's shade */
+const SHARD_COLOUR = 0xeef6fa;
+const SHARD_GLOW = 0x2a3438;
 
 /** What a slot holds. */
 const Slot = { FREE: 0, FLYING: 1, FADING: 2, LASTING: 3 } as const;
@@ -85,7 +95,11 @@ export class GlassShards {
       g,
       new THREE.MeshLambertMaterial({
         color: new THREE.Color(SHARD_COLOUR).convertSRGBToLinear(),
+        emissive: new THREE.Color(SHARD_GLOW).convertSRGBToLinear(),
         side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: SHARD_OFFSET.FACTOR,
+        polygonOffsetUnits: SHARD_OFFSET.UNITS,
       }),
       SHARDS_MAX,
     );
@@ -129,7 +143,8 @@ export class GlassShards {
       turn[i * 3 + 2] = rnd() * Math.PI * 2;
       spin[i * 2] = (rnd() * 2 - 1) * SPIN_RAD_S;
       spin[i * 2 + 1] = (rnd() * 2 - 1) * SPIN_RAD_S;
-      this.sizeM[i] = (SHARD_M.MIN + rnd() * (SHARD_M.MAX - SHARD_M.MIN)) * (lasts ? LASTING_SIZE_K : 1);
+      const size = lasts ? LASTING_M : SHARD_M;
+      this.sizeM[i] = size.MIN + rnd() * (size.MAX - size.MIN);
       this.lyingS[i] = -1;
       this.lieS[i] = LIE_S.MIN + rnd() * (LIE_S.MAX - LIE_S.MIN);
       this.lasts[i] = lasts ? 1 : 0;
@@ -191,7 +206,9 @@ export class GlassShards {
         const ground = this.groundAt(pos[i * 3], pos[i * 3 + 2]) + LIE_UP_M; // only while it flies
         if (pos[i * 3 + 1] <= ground) {
           pos[i * 3 + 1] = ground;
-          turn[i * 3] = turn[i * 3 + 2] = 0; // flat on the ground
+          // on the ground, tipped a little at random
+          turn[i * 3] = (this.rnd() * 2 - 1) * LIE_TILT_RAD;
+          turn[i * 3 + 2] = (this.rnd() * 2 - 1) * LIE_TILT_RAD;
           this.lyingS[i] = 0;
           if (this.lasts[i]) {
             this.state[i] = Slot.LASTING;
