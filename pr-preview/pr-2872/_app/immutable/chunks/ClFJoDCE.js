@@ -1,1 +1,0 @@
-var e={OK:`ok`,NO:`no`};export{e as t};
