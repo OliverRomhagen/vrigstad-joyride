@@ -789,6 +789,12 @@ export const HEALTH_CENTRE = landmark({
     // the walk along the street, round the wing's corner rather than under it
     { sf: Surface.ASPHALT, p: [27, -1.6, 60, -1.6, 60, 0, 47.3, 0, 47.3, 3, 27, 3] },
   ],
+  // the row along Jönköpingsvägen at the forecourt's edge, off the aerial photo (#3057): about 6.5 m apart, with a gap
+  // where the shelter stands (u 35 to 40), and on past the forecourt's east end along the verge
+  trees: [
+    ...[-1, 5, 11, 17, 23, 29].flatMap(u => [u, -23.5]),
+    ...[46, 52.5, 59, 65.5, 72, 78.5, 85, 91.5, 98].flatMap(u => [u, -23.5]),
+  ],
   signs: [
     {
       text: 'Krya På Dig',
