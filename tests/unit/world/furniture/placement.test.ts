@@ -381,6 +381,43 @@ describe('placeFurniture: Torget, bus stops and the church', () => {
     expect(sign.x).toBeCloseTo(40 + signPast, 6);
   });
 
+  it("puts a shelter's sign at its own front corner when it is mapped at an angle to the road", () => {
+    const placements = place({
+      world: {
+        r: [road(RoadClass.STREET, [-100, 0, 100, 0])],
+        fu: [
+          { i: 51, k: FurnitureCode.BUS_STOP, x: 40, z: 6 },
+          { i: 52, k: FurnitureCode.BUS_SHELTER, x: 40, z: 8, e: 'w', d: 60 },
+        ],
+      },
+    }).placements;
+    const shelter = placements.find(p => p.id === 'osm:w52')!;
+    const [fx, fz] = facing(shelter.rotationY),
+      [ax, az] = [fz, -fx];
+    const [sign] = kinds(placements, 'bus-stop-sign');
+    const corners = [1, -1].map(side => [
+      40 + fx * (BUS_SHELTER.depthM / 2) + side * ax * signPast,
+      8 + fz * (BUS_SHELTER.depthM / 2) + side * az * signPast,
+    ]);
+    expect(Math.min(...corners.map(([x, z]) => Math.hypot(sign.x - x, sign.z - z)))).toBeLessThan(1e-6);
+  });
+
+  it('keeps a stop by its street when a driveway or parking aisle runs nearer it', () => {
+    const fu: FurniturePoint[] = [{ i: 54, k: FurnitureCode.BUS_STOP, x: 40, z: 8 }];
+    const aisle = road(RoadClass.SERVICE, [20, 10.5, 60, 10.5]); // 2.5 m from the stop, the street 8 m
+    const { placements } = place({ world: { r: [road(RoadClass.STREET, [-100, 0, 100, 0]), aisle], fu } });
+    const sign = placements.find(p => p.id === 'gen:bus-stop-sign:n54')!;
+    expect(sign.z).toBeCloseTo(ROAD_WIDTH_M[RoadClass.STREET] / 2 + 0.8, 6); // at the street's kerb, not the aisle's
+  });
+
+  it("puts a stop mapped on a service road, as a station's bus loop, by that road rather than a street nearby", () => {
+    const fu: FurniturePoint[] = [{ i: 55, k: FurnitureCode.BUS_STOP, x: 40, z: 20 }];
+    const loop = road(RoadClass.SERVICE, [-100, 20, 100, 20]);
+    const { placements } = place({ world: { r: [road(RoadClass.STREET, [-100, 0, 100, 0]), loop], fu } });
+    const sign = placements.find(p => p.id === 'gen:bus-stop-sign:n55')!;
+    expect(Math.abs(sign.z - 20)).toBeCloseTo(ROAD_WIDTH_M[RoadClass.SERVICE] / 2 + 0.8, 6);
+  });
+
   it('puts the sign of a stop without a shelter at the kerb, beside its bench', () => {
     const fu: FurniturePoint[] = [{ i: 53, k: FurnitureCode.BUS_STOP, x: 40, z: 8 }];
     const { placements } = place({ world: { r: [road(RoadClass.STREET, [-100, 0, 100, 0])], fu } });

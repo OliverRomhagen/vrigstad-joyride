@@ -21,8 +21,8 @@ import { groundsBlocks, moverSpecs, rangeBlocks, targetSpecs } from './sim/shoot
 import { FURNITURE_IMPACT, type ImpactMember, PANEL_IMPACT } from './sim/sounds/impacts';
 import type { YardLayout } from './skroten-yard';
 
-/** what a car can knock over, and what each weighs (kg) */
-const PROP_MASS_KG: Partial<Record<FurnitureKind, number>> = {
+/** what a car can knock over, and what each weighs (kg): a kind with `solids` and no mass here has no body, and a car drives through it */
+export const PROP_MASS_KG: Partial<Record<FurnitureKind, number>> = {
   mailbox: 12,
   'mailbox-stand': 40,
   'wheelie-bin': 25,
@@ -40,6 +40,8 @@ const PROP_MASS_KG: Partial<Record<FurnitureKind, number>> = {
   'court-fence': 35,
   'ad-board': 18,
   'bus-stop-sign': 25, // a steel pole in a foot cast in the ground
+  'bus-shelter': 300, // a steel frame and glass
+  'palm-planter': 600, // a concrete planter full of soil: it barely moves
 };
 /** a fence's panel between two posts, by its kind (kg): pickets on two rails, close boards, or chain-link and its top rail */
 const PANEL_MASS_KG: Partial<Record<BoundaryKind, number>> = {

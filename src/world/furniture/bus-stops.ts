@@ -12,9 +12,10 @@ export const BUSSTATION_STOP_OSM = 12750311012;
 const PALM_ALONG_M = 3.7; // the fans clear the sign at the shelter's front corner
 const PALM_BACK_M = 0.15;
 
-/** a bus stop finds its road within this (m): a service road too, as a station's bus loop is one */
-export const BUS_ROAD_REACH_M = 30;
-export const BUS_ROAD_CLASS = RoadClass.SERVICE;
+/** a bus stop finds its street within this (m) */
+const BUS_ROAD_REACH_M = 30;
+/** a stop mapped this near a service road is on it (m): a station's bus loop, which it then takes over any street */
+const ON_SERVICE_ROAD_M = 2;
 /** a mapped shelter this close to a stop, and nearer it than to any other stop, is that stop's (m) */
 const SHELTER_REACH_M = 25;
 /** without a shelter, the sign stands this far out from the carriageway's edge; by one, this far past the shelter's end (m) */
@@ -26,6 +27,16 @@ const SIGN_PATH_CLEAR_M = 0.5;
 const SIGN_FROM_BENCH_M = 1.5;
 
 type RoadPoint = NonNullable<ReturnType<Placer['nearestRoadPoint']>>;
+
+/**
+ * The road a bus stops on by (x, z): a service road only when the point is on one, as a station's stop is on its bus
+ * loop, else the nearest street within reach, so a driveway or a parking aisle nearer a stop than its street isn't taken.
+ */
+export function busRoadPoint(placer: Placer, x: number, z: number): RoadPoint | null {
+  const on = placer.nearestRoadPoint(x, z, RoadClass.SERVICE, ON_SERVICE_ROAD_M);
+  if (on && placer.input.roads.lines[on.ri].c === RoadClass.SERVICE) return on;
+  return placer.nearestRoadPoint(x, z, RoadClass.STREET, BUS_ROAD_REACH_M);
+}
 
 const stops = (data: Placer['data']) => (data.fu ?? []).filter(f => f.k === FurnitureCode.BUS_STOP);
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -97,13 +108,16 @@ function edgeGap(placer: Placer, x: number, z: number) {
 }
 
 /**
- * Where a shelter's sign stands: at its front corner on the `(vx, vz)` end, out of the way of the bench and of anyone
- * walking in, or at the other end when a footpath (or a road) runs past the first and the other is clearer.
+ * Where a shelter's sign stands: at its front corner on one end, out of the way of the bench and of anyone walking in,
+ * or at the other end when a footpath (or a road) runs past the first and the other is clearer. The ends are the
+ * shelter's own, as it is turned by `rotationY` (its open front is +z), which needn't be square to the road.
  */
-function shelterSignSpot(placer: Placer, shelter: FurniturePoint, [ux, uz]: [number, number]) {
+function shelterSignSpot(placer: Placer, shelter: FurniturePoint, rotationY: number) {
+  const [fx, fz] = [Math.sin(rotationY), Math.cos(rotationY)], // out of the open front
+    [ax, az] = [fz, -fx]; // along it
   const end = (side: number) => ({
-    x: shelter.x - ux * (BUS_SHELTER.depthM / 2) - side * uz * (BUS_SHELTER.widthM / 2 + SIGN_PAST_SHELTER_M),
-    z: shelter.z - uz * (BUS_SHELTER.depthM / 2) + side * ux * (BUS_SHELTER.widthM / 2 + SIGN_PAST_SHELTER_M),
+    x: shelter.x + fx * (BUS_SHELTER.depthM / 2) + side * ax * (BUS_SHELTER.widthM / 2 + SIGN_PAST_SHELTER_M),
+    z: shelter.z + fz * (BUS_SHELTER.depthM / 2) + side * az * (BUS_SHELTER.widthM / 2 + SIGN_PAST_SHELTER_M),
   });
   const first = end(1),
     other = end(-1),
@@ -124,6 +138,12 @@ function shelterFacing(f: FurniturePoint, road: RoadPoint | null): number {
   return towards >= 0 ? heading(-az, ax) : heading(az, -ax);
 }
 
+/** The turn a mapped shelter stands at: open towards its stop's road, else towards the nearest road a bus drives on. */
+function shelterTurn(placer: Placer, f: FurniturePoint, stop: FurniturePoint | null): number {
+  const stopRoad = stop && busRoadPoint(placer, stop.x, stop.z);
+  return shelterFacing(f, stopRoad ? onStopRoad(placer, stopRoad, f.x, f.z) : busRoadPoint(placer, f.x, f.z));
+}
+
 /**
  * Places every mapped shelter where it is mapped (authoritative, as mapped furniture is) and each stop's sign as generated
  * furniture: at its shelter's front corner, or at the kerb beside its bench.
@@ -133,19 +153,13 @@ export function placeBusStops(placer: Placer) {
   for (const f of placer.data.fu ?? []) {
     if (f.k !== FurnitureCode.BUS_SHELTER) continue;
     const stop = shelterStop(placer.data, f);
-    const stopRoad = stop && placer.nearestRoadPoint(stop.x, stop.z, BUS_ROAD_CLASS, BUS_ROAD_REACH_M);
     const placed = {
       id: `osm:${osmKey(f)}`,
       kind: 'bus-shelter',
       modelId: FURNITURE['bus-shelter'].modelId,
       x: f.x,
       z: f.z,
-      rotationY: shelterFacing(
-        f,
-        stopRoad
-          ? onStopRoad(placer, stopRoad, f.x, f.z)
-          : placer.nearestRoadPoint(f.x, f.z, BUS_ROAD_CLASS, BUS_ROAD_REACH_M),
-      ),
+      rotationY: shelterTurn(placer, f, stop),
       scale: 1,
       source: 'osm',
     } as const;
@@ -153,14 +167,14 @@ export function placeBusStops(placer: Placer) {
     if (stop?.i === BUSSTATION_STOP_OSM && !stop.e) placePalms(placer, f, placed.rotationY);
   }
   for (const stop of stops(placer.data)) {
-    const nearest = placer.nearestRoadPoint(stop.x, stop.z, BUS_ROAD_CLASS, BUS_ROAD_REACH_M);
+    const nearest = busRoadPoint(placer, stop.x, stop.z);
     if (!nearest) continue;
     const shelter = stopShelter(placer.data, stop);
     const at = shelter ? onStopRoad(placer, nearest, shelter.x, shelter.z) : nearest;
     const [ux, uz] = stopSide(placer, stop, at);
     const [vx, vz] = [-uz, ux]; // along the kerb, the other way from where seats.ts puts the bench's bin, (uz, -ux)
     const spot = shelter
-      ? shelterSignSpot(placer, shelter, [ux, uz])
+      ? shelterSignSpot(placer, shelter, shelterTurn(placer, shelter, stop))
       : {
           x:
             at.px +

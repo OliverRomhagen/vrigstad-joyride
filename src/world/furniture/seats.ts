@@ -3,7 +3,7 @@
 import { FurnitureCode, LandUse, ROAD_WIDTH_M, RoadClass, torgetDistance } from '#world/data';
 import { pointInPolygon, vertexCentre } from '#world/polygon';
 import { fnv1a, hash01 } from '#world/random';
-import { BUS_ROAD_CLASS, BUS_ROAD_REACH_M, stopShelter, stopSide } from './bus-stops';
+import { busRoadPoint, stopShelter, stopSide } from './bus-stops';
 import { FURNITURE } from './definitions';
 import {
   byOrder,
@@ -116,7 +116,7 @@ function busStopCandidates(placer: Placer) {
     if (f.k !== FurnitureCode.BUS_STOP) continue;
     if (stopShelter(placer.data, f)) continue;
     const key = osmKey(f);
-    const nearest = placer.nearestRoadPoint(f.x, f.z, BUS_ROAD_CLASS, BUS_ROAD_REACH_M);
+    const nearest = busRoadPoint(placer, f.x, f.z);
     if (!nearest) continue;
     const road = placer.input.roads.lines[nearest.ri];
     const [ux, uz] = stopSide(placer, f, nearest);
