@@ -6,7 +6,15 @@ import { OUT_OF_REACH_M, type PlayerState } from '#game/player';
 import { TREAD_FEET_M } from '#game/render/player-pose';
 import { bodyRadius, nearestOnSpine, PERSON_RADIUS_M } from '#game/sim/car-body';
 import { MAX_STEPS_PER_FRAME, STEP_S } from '#game/sim/fixed-step';
-import { bumpHorse, HORSE_R_M, newRein, RIDE_GALLOP_MS, type RideWorld, rideHorse } from '#game/sim/horse-ride';
+import {
+  bumpHorse,
+  HORSE_R_M,
+  newRein,
+  PACE_TROT,
+  RIDE_GALLOP_MS,
+  type RideWorld,
+  rideHorse,
+} from '#game/sim/horse-ride';
 import { downShare, knockDown, newKnockdown } from '#game/sim/knockdown';
 import { MELEE_MOVES, MeleeMove } from '#game/sim/melee';
 import { Perf } from '#game/sim/perf';
@@ -625,6 +633,50 @@ describe('GameLoop', () => {
       for (let i = 0; i < 4 * 60; i++) step(STEP_S, 0, 1);
       expect(horse.z).toBeGreaterThan(-30); // held off by the car
       expect(horse.v).toBeLessThan(RIDE_GALLOP_MS / 2); // not galloping against it: at most a step back up to a walk
+    });
+
+    it('asks the horse for a walk on W, for all it has with Shift, and on a stick as far as it is pushed', () => {
+      const keys: Record<string, boolean> = { up: true },
+        joy = { x: 0, y: 0, on: false },
+        { asked, step } = onHorse([], { input: { keys, joy } });
+      step(STEP_S, 0, 1);
+      expect(asked.at(-1)).toMatchObject({ ahead: 1, steer: 0 });
+      expect(asked.at(-1)!.pace).toBeGreaterThan(0);
+      expect(asked.at(-1)!.pace).toBeLessThan(PACE_TROT); // a walk
+      keys.run = true;
+      step(STEP_S, 1, 1);
+      expect(asked.at(-1)).toMatchObject({ ahead: 1, steer: 1, pace: 1 });
+      joy.on = true; // a touch stick, pushed half way, forward and to the right: Shift means nothing to it
+      step(STEP_S, 0.3, 0.4);
+      expect(asked.at(-1)!.pace).toBeCloseTo(0.5);
+    });
+
+    /** What a car driving south at `ms`, its nose just into the horse you ride, does: pushes it, or throws you off it. */
+    function hitAt(ms: number) {
+      const car = newCar('volvo', 0, -100, Math.PI, CarMode.REMOTE, specFor('volvo'), '#ffffff'),
+        nose = { x: 0, z: 0 },
+        throwOffRide = vi.fn(),
+        runOver = vi.fn();
+      nearestOnSpine(car, 0, 0, nose);
+      car.z -= nose.z + 0.5 * (bodyRadius(car) + HORSE_R_M); // its nose half way into the horse
+      car.v = ms;
+      const { horse, step } = onHorse([car], { throwOffRide, runOver });
+      step(STEP_S, 0, 0);
+      return { pushedM: horse.z, throwOffRide, runOver };
+    }
+
+    it('is pushed aside by a car that hits it softly, and throws you off it when one hits it hard', () => {
+      const soft = hitAt(2); // under what hurts you on foot
+      expect(soft.pushedM).toBeGreaterThan(0.1); // south, out of its way
+      expect(soft.throwOffRide).not.toHaveBeenCalled();
+      expect(soft.runOver).not.toHaveBeenCalled();
+      const hard = hitAt(20);
+      expect(hard.throwOffRide).toHaveBeenCalledOnce();
+      const [dx, dz, hp] = hard.throwOffRide.mock.calls[0]!;
+      expect(dx).toBeCloseTo(0);
+      expect(dz).toBeGreaterThan(0); // thrown south, away from the car
+      expect(hp).toBeGreaterThan(0);
+      expect(hard.runOver).toHaveBeenCalledOnce();
     });
   });
   describe('swimming (#92)', () => {
