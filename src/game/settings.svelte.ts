@@ -293,7 +293,7 @@ export const SETTINGS = {
     id: 'text-size',
     kind: SettingKind.RANGE,
     label: 'Text size',
-    help: 'Makes what people say over their heads larger.', // the whole HUD's text follows later (#343), under this id
+    help: 'Makes what people say over their heads, and the text of their menus, larger.', // the whole HUD's text follows later (#343), under this id
     group: SETTING_GROUPS.ACCESSIBILITY,
     default: 1, // × the text's own size: never smaller, so nothing falls under 12 px
     min: 1,

@@ -18,4 +18,8 @@ describe('menu plate text follows the Text size setting', () => {
   it('scales the title', () => {
     expect(rule('#kmenu p')).toMatch(/font:\s*600 calc\(17px \* var\(--text-scale, 1\)\)/);
   });
+
+  it('scales the lab notice under the title', () => {
+    expect(rule('#kmenu p.kmenu-note')).toMatch(/font:\s*400 calc\(14px \* var\(--text-scale, 1\)\) \/ 1\.35/);
+  });
 });
