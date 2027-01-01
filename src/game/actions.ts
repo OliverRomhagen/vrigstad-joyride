@@ -81,7 +81,7 @@ export interface ActionsDeps extends Omit<ActionOffersDeps, 'game' | 'places'> {
   pickLine(lines: readonly string[]): string;
   settleMoves(): void; // you are put down (a respawn, into a car): a lab character's move under way in the air ends there, not landed
   /**
-   * You took a parked car, and sit in it: whether anyone saw (lab witnesses, witness-lab.ts), who then calls the police.
+   * You took a parked car, and sit in it: whether anyone saw (witness-lab.ts), who then calls the police.
    * Unset, a neighbour may have seen, as before: a star while any police car is out, else a roll.
    */
   readonly tookParked?: ((c: Car) => boolean) | null;
@@ -276,7 +276,7 @@ export class Actions {
     if (c.saleKr) return refuse(ACTION_REFUSAL.CAR_FOR_SALE, 'The ' + carName(c) + ' is for sale at Skroten.');
     // as fast as you could get out of a car, and no faster, you can still pull open the door of one someone drives
     if (tooFastToTake(c)) return refuse(ACTION_REFUSAL.CAR_MOVING, 'The ' + carName(c) + ' is moving too fast.');
-    // with witnesses (lab), whether anyone saw you take a parked car is asked once you sit in it, below: before, the car's
+    // with witnesses, whether anyone saw you take a parked car is asked once you sit in it, below: before, the car's
     // own body would hide you from anyone across it
     const { tookParked } = this.g,
       askWitnesses = c.mode !== CarMode.AI && c.mode !== CarMode.CREW && !c.owned ? tookParked : null;

@@ -495,6 +495,8 @@ export interface ArenaDeps {
   wanted: { readonly stars: number; clear(): void };
   /** puts you at (x, z) on foot, facing h: out of any car first */
   standAt(x: number, z: number, h: number): void;
+  /** lays n, a Halmgubbe with his health, down along (dx, dz), to lie until a hit takes some (Ragdolls.layDown) */
+  layDown?(n: Npc, dx: number, dz: number): void;
   /** where you can walk: a track's fence in the training room, or null for the world's own edge again */
   setWalkBounds(bounds: WorldBounds | null): void;
   /**
@@ -1889,6 +1891,10 @@ export class Arena {
       side: count % 2 ? 1 : -1,
     });
     this.placeBots();
+    // one laid lying (#2909) goes over where he stands, on his back, away from where you start, with all his health:
+    // there for you to take it where he lies, and knock him out with the hit that takes the last of it
+    const b = this.bots[this.bots.length - 1]!;
+    if (spec.lying) this.g.layDown?.(b.n, 0, 1);
   }
 
   /** how many Halmgubbar on the grounds have no place of their own, and stand in the rows */
