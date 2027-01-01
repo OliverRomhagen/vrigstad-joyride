@@ -15,7 +15,8 @@ const STROKES = 3,
   STROKE_DOWN_SHARE = 0.6, // of a stroke, the share the hand is on the back; the rest it is lifted back to the neck
   LIFT_OFF_S = 0.3; // the hand lifted off at the end (s)
 const SCRATCH_HZ = 3, // the fingers working behind the ears (per s)
-  SCRATCH_M = 0.02; // and how far (m)
+  SCRATCH_M = 0.02, // and how far (m)
+  SCRATCH_IN_S = 0.15; // the scratch grows to that over this long from the beat (s)
 const SWIPE_HIT_S = 0.1, // your hand stays out until the first swat lands on it (s, cat-pose.ts's swipe),
   SWIPE_BACK_S = 0.12; // then is snatched back this quickly (s)
 // the hug: lifted to your chest, held, and put down (s into its move)
@@ -117,10 +118,12 @@ export function petDrawn(p: Petting, size: number, groundY: number, out: PetDraw
     case PetMove.HEAD_SCRATCH: {
       point = EARS;
       if (s > 0) {
+        // round EARS, growing from where the reach put the hand, so it doesn't jump at the beat
+        const r = SCRATCH_M * ramp(s, 0, SCRATCH_IN_S);
         point = at(
-          SCRATCH_M * Math.sin(Math.PI * 2 * SCRATCH_HZ * s),
+          r * Math.sin(Math.PI * 2 * SCRATCH_HZ * s),
           EARS[1],
-          EARS[2] + SCRATCH_M * Math.cos(Math.PI * 2 * SCRATCH_HZ * s),
+          EARS[2] + r * Math.cos(Math.PI * 2 * SCRATCH_HZ * s),
         );
         reach = 1 - ramp(s, end - LIFT_OFF_S, end);
       }
