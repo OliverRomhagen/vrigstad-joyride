@@ -1251,7 +1251,9 @@ test.describe('game (index.html)', () => {
     await bench.locator('[data-act="try"]').click();
     await expect.poll(async () => (await state(page)).gunBench).toMatchObject({ open: false, tried: 1 });
     expect((await state(page)).held).toBe('hagelbossa');
+    expect((await state(page)).gateway.on).toBe('bossmakarn');
     await typeLine('go torget');
+    await expect.poll(async () => (await state(page)).gateway.on).toBeNull(); // walked away from the bench (#2738)
     await expect.poll(async () => (await state(page)).pickadoll.owned, { timeout: 30_000 }).toEqual([]);
     expect(await state(page)).toMatchObject({ owned: { shovel: 1 }, held: 'shovel' }); // what you held before is back
     expect(errors).toEqual([]);
