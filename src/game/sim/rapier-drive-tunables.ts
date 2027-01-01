@@ -343,10 +343,12 @@ export function registerRapierDriveTunables(t: Tunables): void {
     max: 1,
     help: 'the wall of a held slide at donut speeds (under drift-donut-full), in place of drift-slip; never wider than driving.drift-max-slip',
   });
+  // no higher than 13.5: the fade to drift-donut-to runs over at least 0.5 m/s (FADE_LEAST_MS, rapier-drive.ts), so
+  // at 14 the donut's wall reached 14.5 m/s, past drift-donut-to's ceiling below
   add('drift-donut-full', 'DRIFT_DONUT_FULL_MS', {
     unit: 'm/s',
     min: 6,
-    max: 14,
+    max: 13.5,
     help: 'under this a held slide spins a donut: its wall opens to drift-donut-slip, and steered into at full throttle it keeps its speed there',
   });
   // no higher than 14: a donut's wall has no pull cap, so with it at 18 a slide held round a bend at 54 km/h opened

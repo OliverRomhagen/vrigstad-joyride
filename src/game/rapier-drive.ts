@@ -136,9 +136,14 @@ const COUNTER_OVER_OVERSTEER_RAD_S = 0.5;
 /** What a full lock adds to or takes off a held slide's opening (rad/s): DRIFT_STEER_RATE, held so a full countersteer closes it. */
 const steerRateOf = () =>
   Math.max(RAPIER_DRIVE.DRIFT_STEER_RATE, RAPIER_DRIVE.DRIFT_OVERSTEER + COUNTER_OVER_OVERSTEER_RAD_S);
-/** 1 at or under `full`, 0 at or over `to` (m/s), eased between; `to` is held at least 0.5 over `full` */
+// the least a fade runs over (m/s): `to` is held at least this far over `full`, so a tuned `to` at or under `full`
+// can't divide by nothing
+const FADE_LEAST_MS = 0.5;
+// how much of a donut a held slide must be (donutHeld, 0–1) to charge a turbo at its wall
+const DONUT_CHARGE_FROM = 0.5;
+/** 1 at or under `full`, 0 at or over `to` (m/s), eased between; `to` is held at least FADE_LEAST_MS over `full` */
 const fadeBelow = (v: number, full: number, to: number) => {
-  const t = Math.min(1, Math.max(0, (v - full) / Math.max(0.5, to - full)));
+  const t = Math.min(1, Math.max(0, (v - full) / Math.max(FADE_LEAST_MS, to - full)));
   return 1 - t * t * (3 - 2 * t);
 };
 /** How much of a donut's a held slide at speed `v` (m/s) is (0–1): its wide wall, and its speed kept there (DRIFT_DONUT_*). */
@@ -663,7 +668,8 @@ export class RapierDrive {
         wall = this.slideWidest(c, now),
         open = this.slideOpen(body),
         band = slideChargeBand(wall);
-      if (open > band.from && (this.slideAim < band.to || this.donutHeld(now, steer, thr) > 0.5)) this.charge += STEP_S;
+      if (open > band.from && (this.slideAim < band.to || this.donutHeld(now, steer, thr) > DONUT_CHARGE_FROM))
+        this.charge += STEP_S;
     }
     this.boost = c.wet ? 0 : Math.max(0, this.boost - STEP_S);
     this.loose = Math.max(0, this.loose - STEP_S);
@@ -937,8 +943,8 @@ export class RapierDrive {
 
   /**
    * How much a held slide at speed `v` (m/s) is held as a donut (0–1): its donutShare, times how far it is steered into
-   * (`steer`, of 1) and the throttle. At its wall it loses that much less of DRIFT_WALL_DRAG, and at over a half it
-   * charges there. Left alone or off the throttle it is 0, so a slide doesn't hold by itself.
+   * (`steer`, of 1) and the throttle. At its wall it loses that much less of DRIFT_WALL_DRAG, and over DONUT_CHARGE_FROM
+   * it charges there. Left alone or off the throttle it is 0, so a slide doesn't hold by itself.
    */
   private donutHeld(v: number, steer: number, thr: number) {
     return donutShare(v) * Math.min(1, Math.max(0, steer * this.drift)) * Math.min(1, Math.max(0, thr));
