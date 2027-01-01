@@ -180,7 +180,11 @@ export class HorseMeshes {
       }
     }
     // off the horse, your own shadow again; nothing else of yours needs putting back, as the loop poses you each frame
-    if (this.seated && !seated) this.g.rider.person.blob.visible = true;
+    if (this.seated && !seated) {
+      const m = this.g.rider.person;
+      m.blob.visible = true;
+      castShadows(m, true);
+    }
     this.seated = seated;
   };
 
@@ -198,6 +202,9 @@ export class HorseMeshes {
     m.position.set(at.x - lx * s, ly, at.z + lx * c);
     m.rotation.set(lean, -at.h, 0, 'YXZ');
     m.blob.visible = false; // the horse's covers you
+    // and your sun shadow, which would lie person-shaped metres off a horse that has only its blob (a real one on each
+    // horse costs about 3 draw calls in the shadow pass)
+    castShadows(m, false);
   }
 
   // swings its legs through its gaits for moving at `ms` (m/s), `dt` s after the last frame; gives how far its steps lift
@@ -298,4 +305,12 @@ export class HorseMeshes {
     trough.castShadow = true;
     g.scene.add(trough);
   }
+}
+
+// whether your body casts the sun's shadow: it does on foot and in a car (render/models.ts makes you the one person that does)
+function castShadows(m: Person, on: boolean) {
+  m.body.castShadow = on;
+  for (const leg of m.legs) leg.castShadow = on;
+  for (const arm of m.arms ?? []) arm.castShadow = on;
+  for (const forearm of m.forearms ?? []) forearm.castShadow = on;
 }

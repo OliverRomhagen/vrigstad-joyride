@@ -13,23 +13,33 @@ const { blob, boxGeo, paintMat } = await import('#game/render/models');
 
 const GROUND_M = 2;
 // you, as the horses seat you: only what seating reads and writes
-const rider = () => Object.assign(new THREE.Group(), { body: new THREE.Mesh(), legs: [], blob: new THREE.Mesh() });
+const rider = () => {
+  const shadowed = () => Object.assign(new THREE.Mesh(), { castShadow: true }); // you cast the sun's shadow (models.ts)
+  return Object.assign(new THREE.Group(), {
+    body: shadowed(),
+    legs: [shadowed(), shadowed()],
+    arms: [shadowed(), shadowed()],
+    forearms: [shadowed(), shadowed()],
+    blob: new THREE.Mesh(),
+  });
+};
 
 function setUp() {
   const scene = new THREE.Scene(),
     herd = new HorseHerd({ you: () => null, where: () => ({ x: -470, z: 420 }) });
   let now = 0;
-  const meshes = new HorseMeshes({
-    scene,
-    groundAt: () => GROUND_M,
-    geoCache: {},
-    boxGeo,
-    paintMat,
-    blob,
-    horses: herd.horses,
-    now: () => now,
-    rider: { person: rider(), pose: () => ({ lean: 0 }) },
-  });
+  const you = rider(),
+    meshes = new HorseMeshes({
+      scene,
+      groundAt: () => GROUND_M,
+      geoCache: {},
+      boxGeo,
+      paintMat,
+      blob,
+      horses: herd.horses,
+      now: () => now,
+      rider: { person: you, pose: () => ({ lean: 0 }) },
+    });
   const frames = (s: number) => {
     for (let i = 0; i < s * 60; i++) {
       now += 1 / 60;
@@ -41,7 +51,7 @@ function setUp() {
     scene.updateMatrixWorld(true); // nothing renders here to do it
     return new THREE.Box3().setFromObject(scene.children[i].children[0]).min.y; // the first child is the neck's pivot
   };
-  return { scene, herd, meshes, frames, headLowY };
+  return { scene, herd, meshes, frames, headLowY, you };
 }
 
 describe('the horse meshes', () => {
@@ -57,6 +67,20 @@ describe('the horse meshes', () => {
       expect(m.position.y).toBeCloseTo(GROUND_M, 5);
       expect(m.rotation.y).toBeCloseTo(-k.h, 5);
     });
+  });
+
+  it('take your blob and your sun shadow off you while you ride, and give them back once you are off', () => {
+    const { herd, frames, you } = setUp(),
+      k = herd.horses[0],
+      parts = [you.body, ...you.legs, ...you.arms, ...you.forearms];
+    k.state = HorseState.RIDDEN;
+    frames(0.1);
+    expect(you.blob.visible).toBe(false);
+    expect(parts.every(p => !p.castShadow)).toBe(true);
+    k.state = HorseState.WATCH;
+    frames(0.1);
+    expect(you.blob.visible).toBe(true);
+    expect(parts.every(p => p.castShadow)).toBe(true);
   });
 
   it('lower a grazing horse’s head to the grass, and lift it to look at you', () => {
