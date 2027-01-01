@@ -475,15 +475,12 @@ export const CEILING_RANGE_M: Readonly<
  * stays low; a helicopter by the square root of the pull it has to spare over its weight. 0 for a car.
  */
 export function ceilingM(n: ToyNumbers): number {
-  const tw = (m: ToyNumbers) => m.thrustN / (m.massKg * RC_PLANE.GRAVITY_MS2);
   if (n.motion === ToyMotion.FLIES) {
-    const stock = builtNumbers(DEFAULT_BUILDS.RC_PLANE),
-      k = Math.sqrt((n.wingM2 / n.massKg / (stock.wingM2 / stock.massKg)) * (tw(n) / tw(stock)));
+    const k = Math.sqrt((n.wingM2 / n.massKg / STOCK_PLANE_WING_PER_KG) * (thrustToWeight(n) / STOCK_PLANE_TW));
     return clamp(RC_PLANE.CEILING_M * k, ...CEILING_RANGE_M[ToyMotion.FLIES]);
   }
   if (n.motion === ToyMotion.HOVERS) {
-    const stock = builtNumbers(DEFAULT_BUILDS.RC_HELI),
-      k = Math.sqrt(Math.max(0, tw(n) - 1) / (tw(stock) - 1));
+    const k = Math.sqrt(Math.max(0, thrustToWeight(n) - 1) / STOCK_HELI_SPARE_TW);
     return clamp(RC_HELI.CEILING_M * k, ...CEILING_RANGE_M[ToyMotion.HOVERS]);
   }
   return 0;
@@ -495,6 +492,14 @@ function builtNumbers(b: ToyBuild): ToyNumbers {
   if (!n) throw new Error('A stock build must build');
   return n;
 }
+
+const thrustToWeight = (m: ToyNumbers) => m.thrustN / (m.massKg * RC_PLANE.GRAVITY_MS2);
+// what ceilingM scales a build's ceiling against: the stock plane's wing per kg (m²/kg) and pull over its weight, and
+// the stock helicopter's pull to spare over its weight, worked out once
+const STOCK_PLANE = builtNumbers(DEFAULT_BUILDS.RC_PLANE),
+  STOCK_PLANE_WING_PER_KG = STOCK_PLANE.wingM2 / STOCK_PLANE.massKg,
+  STOCK_PLANE_TW = thrustToWeight(STOCK_PLANE),
+  STOCK_HELI_SPARE_TW = thrustToWeight(builtNumbers(DEFAULT_BUILDS.RC_HELI)) - 1;
 
 /** A flying build's numbers for the flight model: its thrust, drag, stall and ceiling, and the trainer's handling for the rest. */
 export function planeSpecOf(n: ToyNumbers): PlaneSpec {
