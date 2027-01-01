@@ -1741,6 +1741,27 @@ describe('rapier drive', () => {
     }
   });
 
+  it('with physics.drive.drift-wall-drag at its least, a slide left alone still washes out at its wall', () => {
+    const t = new Tunables();
+    registerRapierDriveTunables(t);
+    const wallDrag = RAPIER_DRIVE.DRIFT_WALL_DRAG;
+    RAPIER_DRIVE.DRIFT_WALL_DRAG = t.entry('physics.drive.drift-wall-drag')?.min ?? 0;
+    try {
+      const { c, steps } = slide(10, 12, tapThenLetGo),
+        reach = steps.findIndex(s => Math.abs(Math.abs(s.slip) - wallAt(s.speed)) < 0.05),
+        end = steps.findIndex(s => s.speed < DRIVING.DRIFT_KEEP_V);
+      // measured: at its wall at 2.8 s, washed out by 7.1 (4.4 at the default 3; 18.2 at a floor of 0.5, too long to
+      // read as washing out)
+      expect(reach).toBeGreaterThan(0);
+      expect(end).toBeGreaterThan(reach);
+      expect(end * STEP_S).toBeLessThan(8);
+      expect(c.drift).toBe(0);
+      expect(c.boost).toBe(0);
+    } finally {
+      RAPIER_DRIVE.DRIFT_WALL_DRAG = wallDrag;
+    }
+  });
+
   it('a slide that runs out of speed with Space held starts again once the car is back up to speed, as in drive()', () => {
     const { rig, c } = slide(10, 1, () => 1);
     expect(c.drift).toBe(1);
