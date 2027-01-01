@@ -17,6 +17,8 @@ export const TABLE_WEAPONS = [
   WeaponId.ALGSTUDSARE,
   WeaponId.MINIGUN,
 ] as const;
+/** one of the guns on the table */
+export type TableWeapon = (typeof TABLE_WEAPONS)[number];
 
 /** from one gun's middle to the next along the bench (m): 9 fit its 7 m, the long ones lying aslant (render/weapon-table.ts) */
 const TABLE_SPACING_M = 0.75;

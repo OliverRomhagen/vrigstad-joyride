@@ -8,20 +8,24 @@ import {
   BOARD_COUNT,
   COUNT_WORDS,
   GALLERY_SPOT,
+  GalleryProgramId,
   gallerySequence,
   HURRY_S,
-  PROGRAM_1_SEED,
-  ROUND_S,
+  PROGRAMS,
   VOID_LINE,
 } from '#game/sim/shooting-gallery';
 import { MOOSE_RINGS, ringsOf, TARGET_DISTANCES_M } from '#game/sim/shooting-range';
+import { WEAPONS, WeaponId } from '#game/sim/shots';
 import { newGameState } from '#game/state';
 import { makeRnd } from '#world/random';
 import { ridden } from './ridden';
 
 const COUNT_S = COUNT_WORDS.length - 1; // a word a second, from Tre to Eld!
-const IS_FOR_BEST = true, // a shot from the pickadoll as it comes (countsForBest)
-  OTHER_GUN = false; // from any other, a bench build of the pickadoll too
+const PISTOLSERIEN = PROGRAMS[GalleryProgramId.PISTOLSERIEN],
+  ROUND_S = PISTOLSERIEN.roundS;
+const rowOf = (id: WeaponId) => WEAPONS.findIndex(w => w.id === id); // a gun's stock row (gunAt)
+const IS_FOR_BEST = rowOf(WeaponId.PICKADOLL), // a shot from the pickadoll as it comes, in a round begun with it
+  OTHER_GUN = rowOf(WeaponId.MINIGUN); // from another gun
 
 /** every element the stub document made, in order: a lit board's "×2" marks among them */
 let made: FakeElement[] = [];
@@ -58,7 +62,7 @@ const MOOSE_PROP = TARGET_DISTANCES_M.length;
 // A gallery at the firing line, its range built, with a music dep that writes down what it's asked, in order. Every
 // board's body stands at BOARD_AT, facing the firing line, but the moose's, turned about to run west; the props in
 // `loose` are down.
-function gallery(o: { isRecord?: boolean } = {}) {
+function gallery(o: { isRecord?: boolean; best?: (id: string) => number | null } = {}) {
   made = [];
   const loose = new Set<number>(),
     shown: boolean[] = new Array(BOARD_COUNT).fill(false); // each board's gold face, as the range was last told
@@ -81,7 +85,8 @@ function gallery(o: { isRecord?: boolean } = {}) {
     lent: string[] = [], // what the weapons were asked, in order
     wanted = { stars: 0 },
     flags: boolean[] = [], // what the range's flag was told, in order
-    toasts: string[] = []; // what the toast said, in order
+    toasts: string[] = [], // what the toast said, in order
+    hands = { held: null as string | null }; // what is in your hands: what the table lent you, or the round's pickadoll
   const g = new ShootingGallery({
     $: () => new FakeElement() as unknown as HTMLElement,
     game,
@@ -101,17 +106,29 @@ function gallery(o: { isRecord?: boolean } = {}) {
       raiseFlag: (up: boolean) => void flags.push(up),
     }),
     weapons: {
-      lend: () => void lent.push('lend'),
-      giveBack: () => void lent.push('give back'),
+      lend: () => {
+        lent.push('lend');
+        hands.held = WeaponId.PICKADOLL;
+      },
+      giveBack: () => {
+        lent.push('give back');
+        hands.held = null;
+      },
       borrow: (weapon: string) => {
         lent.push('borrow ' + weapon);
-        return weapon !== 'banana';
+        if (weapon === 'banana') return false;
+        hands.held = weapon;
+        return true;
       },
-      putBack: () => void lent.push('put back'),
+      putBack: () => {
+        lent.push('put back');
+        hands.held = null;
+      },
+      held: () => hands.held,
     },
     practiceEnded: () => void lent.push('practice ended'),
     records: {
-      best: () => null,
+      best: o.best ?? (() => null),
       offer: (_id, value) => ({ isRecord: !!o.isRecord, best: value, kept: true }),
     },
     rnd: makeRnd(1),
@@ -127,10 +144,10 @@ function gallery(o: { isRecord?: boolean } = {}) {
   };
   // the "×2" over each board, in board order: the HUD's marks
   const marks = made.filter(el => el.className === 'gallery-mark');
-  return { g, commands, heard, game, player, runTo, loose, shown, marks, lent, wanted, flags, toasts };
+  return { g, commands, heard, game, player, runTo, loose, shown, marks, lent, wanted, flags, toasts, hands };
 }
 
-const SEQ = gallerySequence(PROGRAM_1_SEED);
+const SEQ = gallerySequence(PISTOLSERIEN);
 
 /** the boards drawn gold now, the boards whose "×2" shows, and the count the test hook gives, after a frame's draw */
 function lights(t: ReturnType<typeof gallery>) {
@@ -178,7 +195,7 @@ describe('the shooting gallery', () => {
   it('stings a record when the round set one', () => {
     const { g, commands, heard, runTo } = gallery({ isRecord: true });
     commands.run('gallery');
-    const first = gallerySequence(PROGRAM_1_SEED).reduce((a, b) => (b.fromS < a.fromS ? b : a));
+    const first = gallerySequence(PISTOLSERIEN).reduce((a, b) => (b.fromS < a.fromS ? b : a));
     runTo(COUNT_S + first.fromS + 0.1);
     expect(g.hit(first.board, 0, 0, 10, IS_FOR_BEST)).toBe(true); // behind the camera, so no "+N" is drawn
     runTo(COUNT_S + ROUND_S + 0.1);
@@ -273,7 +290,7 @@ describe('the shooting gallery', () => {
       }
       t.runTo(COUNT_S + ROUND_S + 0.1);
       expect(t.g.state.running).toBe(false);
-      expect(gallerySequence(PROGRAM_1_SEED)).toEqual(SEQ); // skipped turns move no other board's
+      expect(gallerySequence(PISTOLSERIEN)).toEqual(SEQ); // skipped turns move no other board's
     });
 
     it('stays out once hit while lit, though it stands again inside its turn', () => {
@@ -476,5 +493,79 @@ describe('the shooting gallery', () => {
       runTo(STEP_S);
       expect(lent).toEqual(['borrow minigun', 'put back', 'lend', 'practice ended']);
     });
+  });
+});
+
+describe('each gun’s round at the range (#2303)', () => {
+  const LANGHALLET = PROGRAMS[GalleryProgramId.LANGHALLET],
+    NARKAMPEN = PROGRAMS[GalleryProgramId.NARKAMPEN];
+
+  it('offers Pistolserien with the pickadoll lent when no gun from the table is in your hands, as before', () => {
+    const { g, commands, lent } = gallery();
+    expect(g.offers()).toBe(PISTOLSERIEN);
+    expect(g.state.program).toBe(GalleryProgramId.PISTOLSERIEN);
+    commands.run('gallery');
+    expect(lent).toEqual(['lend']);
+    expect(g.state.program).toBe(GalleryProgramId.PISTOLSERIEN);
+    expect(g.offers()).toBeNull(); // one round at a time
+  });
+
+  it('offers and starts the round of the gun from the table in your hands, lending nothing', () => {
+    const { g, commands, lent } = gallery();
+    commands.run('practice algstudsare');
+    expect(g.offers()).toBe(LANGHALLET);
+    commands.run('gallery');
+    expect(lent).toEqual(['borrow algstudsare']);
+    expect(g.state.program).toBe(GalleryProgramId.LANGHALLET);
+    expect(g.state.timeLeftS).toBe(LANGHALLET.roundS);
+  });
+
+  it('borrows the gun named with gallery, and refuses one that isn’t on the table', () => {
+    const { g, commands, lent } = gallery();
+    expect(commands.execute('gallery tysta-tora').ok).toBe(false);
+    expect(g.state.running).toBe(false);
+    expect(commands.execute('gallery minigun').ok).toBe(true);
+    expect(lent).toEqual(['borrow minigun']);
+    expect(g.state.program).toBe(GalleryProgramId.NARKAMPEN);
+    expect(g.state.timeLeftS).toBe(NARKAMPEN.roundS);
+  });
+
+  it('knocks down a board the round doesn’t count, but scores nothing on it', () => {
+    const { g, commands, runTo } = gallery();
+    commands.run('gallery algstudsare');
+    runTo(COUNT_S + 0.1);
+    expect(g.hit(0, BOARD_AT.x, BOARD_AT.y + ringsOf(0).yM, BOARD_AT.z, rowOf(WeaponId.ALGSTUDSARE))).toBe(true);
+    expect(g.state.score).toBe(0);
+    expect(g.hit(5, BOARD_AT.x, BOARD_AT.y + ringsOf(5).yM, BOARD_AT.z, rowOf(WeaponId.ALGSTUDSARE))).toBe(true);
+    expect(g.state.score).toBeGreaterThan(0);
+  });
+
+  it('marks a lit board with the round’s own multiplier', () => {
+    gallery().commands.run('gallery minigun');
+    // each mark's label, written as the round starts: Närkampen's lit boards count three times
+    expect(made.filter(el => el.textContent === '×3')).toHaveLength(BOARD_COUNT);
+  });
+
+  it('says which boards count just after Eld!, once, in a round where only some do', () => {
+    const far = gallery();
+    far.commands.run('gallery algstudsare');
+    far.runTo(COUNT_S + 0.5);
+    expect(far.toasts).not.toContain(LANGHALLET.rulesLine);
+    far.runTo(COUNT_S + 5);
+    expect(far.toasts.filter(t => t === LANGHALLET.rulesLine)).toHaveLength(1);
+    const all = gallery();
+    all.commands.run('gallery');
+    all.runTo(COUNT_S + 5);
+    expect(all.toasts.at(-1)).toBe(COUNT_WORDS.at(-1)); // Pistolserien's boards all count: nothing to say
+  });
+
+  it('shows the best of the gun in your hands', () => {
+    const bests: Record<string, number> = { 'range.program-1-v3': 250, 'range.algstudsare-v1': 90 },
+      { g, commands } = gallery({ best: id => bests[id] ?? null });
+    expect(g.state.best).toBe(250);
+    commands.run('practice algstudsare');
+    expect(g.state.best).toBe(90);
+    commands.run('practice minigun');
+    expect(g.state.best).toBeNull();
   });
 });

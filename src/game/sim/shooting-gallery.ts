@@ -1,14 +1,16 @@
-// The shooting range's first timed program (#545): a shooting-gallery round. A count of three, then
-// 45 s of free fire: a shot on any standing board scores by the ring it meets times how far it was fired from, and knocks
-// the board down until it stands again. Meanwhile the boards light up one or two at a time, each for a few seconds, in a
-// fixed order, so the best score can be learned; a hit on a lit one scores double, and puts it out. A board that lies down
-// in its turn stays dark until it stands, and the turn isn't passed on (../shooting-gallery.ts, #2223). Pure: no three.js, no
-// DOM. The page wiring is ../shooting-gallery.ts, the lit boards are drawn by ../render/shooting-range.ts.
+// The shooting range's timed rounds (#545): a shooting-gallery round. A count of three, then
+// free fire against the clock: a shot on a standing board of the round's scores by the ring it meets times how far it was
+// fired from, and knocks the board down until it stands again. Meanwhile its boards light up one or two at a time, each
+// for a few seconds, in a fixed order, so the best score can be learned; a hit on a lit one scores more, and puts it out.
+// A board that lies down in its turn stays dark until it stands, and the turn isn't passed on (../shooting-gallery.ts,
+// #2223). Each gun on the weapon table has a round that suits it, a row of PROGRAMS, and a best of its own (#2303). Pure:
+// no three.js, no DOM. The page wiring is ../shooting-gallery.ts, the lit boards are drawn by ../render/shooting-range.ts.
 
 import { RecordOrder, type RecordsStore } from '#game/records-store';
 import { makeRnd, type Rnd } from '#world/random';
 import {
   FIRING_LINE_HALF_M,
+  MOVERS,
   MOVING_TARGETS,
   outsideClearingM,
   RANGE_HEADING,
@@ -18,21 +20,15 @@ import {
   TARGET_DISTANCES_M,
 } from './shooting-range';
 import { WEAPONS, WeaponId } from './shots';
+import { TABLE_WEAPONS, type TableWeapon } from './weapon-table';
 
 /** the count before the round, one word a second; the last one starts it */
 export const COUNT_WORDS = ['Tre…', 'Två…', 'Ett…', 'Eld!'] as const;
 /** how long each word of the count stands (s) */
 const COUNT_STEP_S = 1;
-/** how long the round runs from Eld! (s) */
-export const ROUND_S = 45;
 /** the last seconds, when the time left turns gold (s) */
 export const HURRY_S = 10;
 
-/** how many times a board lights up in a round: every board at least once, some twice */
-const LIGHTINGS = 14;
-/** how long a board stays lit, at the shortest and the longest (s) */
-const LIT_MIN_S = 1.5,
-  LIT_MAX_S = 4;
 /** the first board lights this long after Eld! (s), and the last one is out this long before time runs out */
 const FIRST_LIT_S = 1,
   LAST_OUT_S = 1;
@@ -41,14 +37,12 @@ const FIRST_LIT_S = 1,
  * board lit 2.75 s on average, two are now and then lit at once
  */
 const JITTER_S = 0.8;
-/** the seed of program 1's order: the same every round, so a best score can be learned */
-export const PROGRAM_1_SEED = 545;
 /**
- * where the best score of program 1 is kept (RecordsStore). Not `range.program-1`, its first id: that one held scores
- * from when only a lit board scored, 1 to 3 points a hit, which a round now passes in a few shots, so its best would
- * crown the first round under these rules. Nor `range.program-1-v2`, from when the boards stood 10 to 100 m out, on the
- * old site, and scored ×1 to ×5: a best from there can't be set against one shot at these boards. Nor `range.program-2`,
- * which is for the range's second program
+ * where the pickadoll's best score is kept (RecordsStore), from when Pistolserien was the range's only round, program 1,
+ * and only the pickadoll set a best: kept, so those bests stand. Not `range.program-1`, its first id: that one held
+ * scores from when only a lit board scored, 1 to 3 points a hit, which a round now passes in a few shots, so its best
+ * would crown the first round under these rules. Nor `range.program-1-v2`, from when the boards stood 10 to 100 m out, on
+ * the old site, and scored ×1 to ×5: a best from there can't be set against one shot at these boards
  */
 export const PROGRAM_1_RECORD = 'range.program-1-v3';
 
@@ -63,8 +57,170 @@ const OFF_RINGS_POINTS = 1;
  * worth seven of the 20 m one
  */
 const RANGE_STEPS_M = [30, 55, 80, 105, 125, 145] as const;
-/** a hit on a lit board scores this many times as much */
-const LIT_TIMES = 2;
+
+/** The kinds of gun on the range's table, each with a round that suits it (PROGRAMS). */
+export const GunGroup = { HANDGUN: 'handgun', LONG_GUN: 'long-gun', CLOSE_UP: 'close-up' } as const;
+export type GunGroup = (typeof GunGroup)[keyof typeof GunGroup];
+
+/** which group each gun on the table is in: the minigun counts with the hagelbössa as a close-up gun */
+export const GUN_GROUP_BY_WEAPON: Readonly<Record<TableWeapon, GunGroup>> = {
+  [WeaponId.ARTPUFFRA]: GunGroup.HANDGUN,
+  [WeaponId.PICKADOLL]: GunGroup.HANDGUN,
+  [WeaponId.KPISTEN]: GunGroup.HANDGUN,
+  [WeaponId.GULDARTPUFFRA]: GunGroup.HANDGUN,
+  [WeaponId.REPAN]: GunGroup.LONG_GUN,
+  [WeaponId.LUFTGEVAR]: GunGroup.LONG_GUN,
+  [WeaponId.ALGSTUDSARE]: GunGroup.LONG_GUN,
+  [WeaponId.MINIGUN]: GunGroup.CLOSE_UP,
+  [WeaponId.HAGELBOSSA]: GunGroup.CLOSE_UP,
+};
+
+/** The range's rounds, one for each group of guns. */
+export const GalleryProgramId = {
+  PISTOLSERIEN: 'pistolserien',
+  LANGHALLET: 'langhallet',
+  NARKAMPEN: 'narkampen',
+} as const;
+export type GalleryProgramId = (typeof GalleryProgramId)[keyof typeof GalleryProgramId];
+
+/** A round at the range, as a row of data: which boards count, for how long, and how the lit ones come and go. */
+export interface GalleryProgram {
+  readonly id: GalleryProgramId;
+  /** its name on the plate and the E prompt */
+  readonly name: string;
+  /** the guns it is shot with */
+  readonly group: GunGroup;
+  /** the seed of its order: the same every round, so a best score can be learned */
+  readonly seed: number;
+  /** the boards that count, by their number (BOARD_COUNT): a hit on any other scores nothing */
+  readonly boards: readonly number[];
+  /** how long the round runs from Eld! (s) */
+  readonly roundS: number;
+  /** how many times a board lights up in a round: every one of its boards at least once, some again */
+  readonly lightings: number;
+  /** how long a board stays lit, at the shortest and the longest (s) */
+  readonly litMinS: number;
+  readonly litMaxS: number;
+  /** a hit on a lit board scores this many times as much */
+  readonly litTimes: number;
+  /** whether a hit counts for how far it was fired from (rangeMultiplier); without, every hit is ×1 */
+  readonly scoresDistance: boolean;
+  /** under this score a round's line is a poor one; from goodFrom, a good one */
+  readonly poorBelow: number;
+  readonly goodFrom: number;
+  /** what the club's man says after Eld!, when only some of the boards count; null when they all do */
+  readonly rulesLine: string | null;
+}
+
+/**
+ * the boards, by their number: the standing ones as TARGET_DISTANCES_M (20, 70, 95, 115, 135, 150 and 45 m), then the
+ * movers as MOVERS (the moose at 92 m, the sliders at 27 and 52 m)
+ */
+const ALL_BOARDS = Array.from({ length: TARGET_DISTANCES_M.length + MOVING_TARGETS.length }, (_b, k) => k);
+const MOOSE_BOARD = TARGET_DISTANCES_M.length + MOVING_TARGETS.indexOf(MOVERS.RUNNING_MOOSE),
+  NEAR_SLIDER_BOARD = TARGET_DISTANCES_M.length + MOVING_TARGETS.indexOf(MOVERS.NEAR_SLIDER),
+  FAR_SLIDER_BOARD = TARGET_DISTANCES_M.length + MOVING_TARGETS.indexOf(MOVERS.FAR_SLIDER);
+/** the standing boards at least this far out, for the long guns (m): the 95 to 150 m ones */
+const LONG_FROM_M = 90;
+/** and at most this far, for the close-up guns (m): the 20 and 45 m ones */
+const CLOSE_TO_M = 50;
+const standingBoards = (keep: (distanceM: number) => boolean) =>
+  TARGET_DISTANCES_M.flatMap((distanceM, k) => (keep(distanceM) ? [k] : []));
+
+/**
+ * The rounds. Pistolserien is the range's first program, as it was before the guns had rounds of their own, so its
+ * order and its bests stand. The other two's numbers are first guesses, not yet played: a decent shooter should land
+ * between poor and good, as in Pistolserien, where one hits a board about every 2.5 s, 18 in a round, at about 3 for the
+ * ring times 4 for the range, some 200 a round. Långhållet has fewer, harder hits at ×4 to ×7, Närkampen more, easier
+ * ones at ×1
+ */
+export const PROGRAMS: Readonly<Record<GalleryProgramId, GalleryProgram>> = {
+  [GalleryProgramId.PISTOLSERIEN]: {
+    id: GalleryProgramId.PISTOLSERIEN,
+    name: 'Pistolserien',
+    group: GunGroup.HANDGUN,
+    seed: 545,
+    boards: ALL_BOARDS,
+    roundS: 45,
+    lightings: 14,
+    litMinS: 1.5,
+    litMaxS: 4,
+    litTimes: 2,
+    scoresDistance: true,
+    poorBelow: 120,
+    goodFrom: 300,
+    rulesLine: null,
+  },
+  [GalleryProgramId.LANGHALLET]: {
+    id: GalleryProgramId.LANGHALLET,
+    name: 'Långhållet',
+    group: GunGroup.LONG_GUN,
+    seed: 1500,
+    boards: [...standingBoards(d => d >= LONG_FROM_M), MOOSE_BOARD],
+    roundS: 45,
+    lightings: 8,
+    litMinS: 1.5,
+    litMaxS: 4,
+    litTimes: 3,
+    scoresDistance: true,
+    poorBelow: 100,
+    goodFrom: 260,
+    rulesLine: '”Bara tavlorna bortom nittio meter räknas, å älgen.”',
+  },
+  [GalleryProgramId.NARKAMPEN]: {
+    id: GalleryProgramId.NARKAMPEN,
+    name: 'Närkampen',
+    group: GunGroup.CLOSE_UP,
+    seed: 2045,
+    boards: [...standingBoards(d => d <= CLOSE_TO_M), NEAR_SLIDER_BOARD, FAR_SLIDER_BOARD],
+    roundS: 30,
+    lightings: 16,
+    litMinS: 1,
+    litMaxS: 2,
+    litTimes: 3,
+    scoresDistance: false,
+    poorBelow: 60,
+    goodFrom: 160,
+    rulesLine: '”Bara dom nära tavlorna å dom som åker räknas. Hur långt ifrån gör detsamma.”',
+  },
+};
+
+/** The round shot with `weapon`: its group's. Pistolserien for a weapon that isn't on the table. */
+export function programFor(weapon: string): GalleryProgram {
+  const group = isTableWeapon(weapon) ? GUN_GROUP_BY_WEAPON[weapon] : GunGroup.HANDGUN;
+  for (const p of Object.values(PROGRAMS)) if (p.group === group) return p;
+  return PROGRAMS[GalleryProgramId.PISTOLSERIEN];
+}
+
+/** Whether `weapon` is one of the guns on the range's table. */
+export function isTableWeapon(weapon: string | null): weapon is TableWeapon {
+  return weapon !== null && (TABLE_WEAPONS as readonly string[]).includes(weapon);
+}
+
+/**
+ * where the best score of a round shot with `weapon` is kept (RecordsStore): one best for each gun, as a gun's score
+ * isn't comparable with another's. The pickadoll's is the id its best had before the other guns had rounds, so it stands
+ */
+export function galleryRecordId(weapon: WeaponId): string {
+  return weapon === WeaponId.PICKADOLL ? PROGRAM_1_RECORD : `range.${weapon}-v1`;
+}
+
+/**
+ * a saved best past this many points a second of the round can't be a round's: edited into the save, or broken. A round
+ * scores a few hundred; even every pellet of every shot on the red at 150 m, lit, is far under it
+ */
+const BEST_MAX_POINTS_PER_S = 2000;
+
+/** Whether `best` could be a round's score in `program`: a whole number of points, none below 0 and none past the most. */
+export function couldBeBest(program: GalleryProgram, best: number): boolean {
+  return Number.isInteger(best) && best >= 0 && best <= program.roundS * BEST_MAX_POINTS_PER_S;
+}
+
+/** The best score kept for rounds shot with `weapon`, or null: none yet, or one no round could score (couldBeBest). */
+export function galleryBest(records: Pick<RecordsStore, 'best'>, weapon: WeaponId): number | null {
+  const best = records.best(galleryRecordId(weapon));
+  return best !== null && couldBeBest(programFor(weapon), best) ? best : null;
+}
 
 /**
  * The round is void if you go further than this from the painted firing line (m): the pavilion, 7 m past its right-hand end,
@@ -83,15 +239,6 @@ const GROUNDS_LEAVE_M = 15;
 export const GALLERY_SPOT = { ...rangeAt(-FIRING_LINE_HALF_M - 1, -1), h: RANGE_HEADING };
 /** how close to GALLERY_SPOT the E prompt offers a round (m) */
 export const GALLERY_REACH_M = 2.5;
-
-/**
- * under this score a round's line is a poor one; from GOOD_FROM, a good one. A decent shooter hits a board about every
- * 2.5 s, 18 in a round, at about 3 for the ring times 4 for the range (the boards' multipliers, ×1 at 20 m to ×7 at
- * 150 m, average 4), about 12 a hit: some 200 a round, more with the lit boards' double. Poor is well short of that,
- * good well past it: the far boards' rings, or most of the lit ones
- */
-const POOR_BELOW = 120,
-  GOOD_FROM = 300;
 
 /** How a round went, for the line at its end. */
 export const GalleryVerdict = { POOR: 'poor', DECENT: 'decent', GOOD: 'good', RECORD: 'record' } as const;
@@ -117,11 +264,10 @@ const GALLERY_LINES: Record<GalleryVerdict, readonly string[]> = {
 /** said when the round is void: you walked off the range, or got into a car */
 export const VOID_LINE = '”Hallå! Man går inte från skjutvallen mitt i serien!”';
 /**
- * added to the end of a round that another gun than the pickadoll as it comes scored in, a bench build of it too: such
- * a round sets no best, as each gun's score isn't comparable with the pickadoll's until it has a challenge of its own
- * (#2303)
+ * added to the end of a round that another gun than the one it began with scored in, or a bench build of that one: such a
+ * round sets no best, as each gun's best is for that gun as it comes from the table
  */
-const OFF_RECORD_LINE = 'Only a round with the pickadoll as it comes counts for the best.';
+const offRecordLine = (gun: string) => `Only a round with the ${gun} as it comes counts.`;
 /** added to the end of a round when the browser won't keep the best */
 const NOT_KEPT_LINE = "This browser won't keep your best past this visit.";
 
@@ -158,24 +304,25 @@ export interface Lighting {
 }
 
 /**
- * The order the boards light up in, from `seed`: LIGHTINGS of them spread evenly over the round, each a little early or
- * late, every board at least once, the movers included, and never one that is still lit.
+ * The order `program`'s boards light up in, from its seed: its lightings spread evenly over the round, each a little
+ * early or late, every one of its boards at least once, and never one that is still lit. A board outside it never lights.
  */
-export function gallerySequence(seed: number): Lighting[] {
-  const rnd = makeRnd(seed),
-    deck = Array.from({ length: BOARD_COUNT }, (_b, k) => k);
-  while (deck.length < LIGHTINGS) deck.push(Math.floor(rnd() * BOARD_COUNT));
+export function gallerySequence(program: GalleryProgram): Lighting[] {
+  const { boards, lightings, litMinS, litMaxS } = program,
+    rnd = makeRnd(program.seed),
+    deck = [...boards];
+  while (deck.length < lightings) deck.push(boards[Math.floor(rnd() * boards.length)]);
   for (let i = deck.length - 1; i > 0; i--) {
     const j = Math.floor(rnd() * (i + 1));
     [deck[i], deck[j]] = [deck[j], deck[i]];
   }
-  const endS = ROUND_S - LAST_OUT_S,
-    spacingS = (endS - FIRST_LIT_S - LIT_MAX_S - JITTER_S) / (LIGHTINGS - 1),
+  const endS = program.roundS - LAST_OUT_S,
+    spacingS = (endS - FIRST_LIT_S - litMaxS - JITTER_S) / (lightings - 1),
     out: Lighting[] = [],
     litUntilByBoard: number[] = new Array(BOARD_COUNT).fill(-Infinity);
-  for (let i = 0; i < LIGHTINGS; i++) {
+  for (let i = 0; i < lightings; i++) {
     let fromS = Math.max(FIRST_LIT_S, FIRST_LIT_S + i * spacingS + (rnd() * 2 - 1) * JITTER_S);
-    const litS = LIT_MIN_S + rnd() * (LIT_MAX_S - LIT_MIN_S);
+    const litS = litMinS + rnd() * (litMaxS - litMinS);
     // a board still lit from before trades places with a later one in the deck that isn't
     const free = deck.findIndex((k, j) => j >= i && litUntilByBoard[k] <= fromS);
     if (free > i) [deck[i], deck[free]] = [deck[free], deck[i]];
@@ -198,23 +345,31 @@ export interface GalleryRound {
   /** s since the count began; it runs on through the round */
   clockS: number;
   score: number;
+  /** the round being shot, from the gun it began with */
+  program: GalleryProgram;
+  /** the gun it began with, whose best it is shot for */
+  weapon: TableWeapon;
   lightings: readonly Lighting[];
   hitByLighting: boolean[];
   /**
-   * whether a gun other than the pickadoll as it comes scored in this round, a bench build of it too: then it sets no
-   * best (finishRound)
+   * whether a gun other than `weapon` as it comes from the table scored in this round, a bench build of it too: then it
+   * sets no best (finishRound)
    */
   hasOtherGunScored: boolean;
 }
 
 const COUNT_S = (COUNT_WORDS.length - 1) * COUNT_STEP_S; // from Tre to Eld!
 
-/** A new round, at the start of its count. */
-export function newRound(lightings: readonly Lighting[]): GalleryRound {
+/** A new round shot with `weapon`, at the start of its count: the round that suits it (programFor). */
+export function newRound(weapon: TableWeapon): GalleryRound {
+  const program = programFor(weapon),
+    lightings = gallerySequence(program);
   return {
     phase: GalleryPhase.COUNT,
     clockS: 0,
     score: 0,
+    program,
+    weapon,
     lightings,
     hitByLighting: lightings.map(() => false),
     hasOtherGunScored: false,
@@ -229,7 +384,7 @@ export function stepRound(r: GalleryRound, dt: number): boolean {
   if (r.phase === GalleryPhase.OVER) return false;
   r.clockS += dt;
   if (r.phase === GalleryPhase.COUNT && shotS(r) >= 0) r.phase = GalleryPhase.SHOOTING;
-  if (r.phase === GalleryPhase.SHOOTING && shotS(r) >= ROUND_S) {
+  if (r.phase === GalleryPhase.SHOOTING && shotS(r) >= r.program.roundS) {
     r.phase = GalleryPhase.OVER;
     return true;
   }
@@ -243,7 +398,8 @@ export function countBeat(r: GalleryRound): number {
 
 /** The time left to shoot (s): all of it during the count. */
 export function timeLeftS(r: GalleryRound): number {
-  return r.phase === GalleryPhase.OVER ? 0 : Math.min(ROUND_S, Math.max(0, ROUND_S - shotS(r)));
+  const { roundS } = r.program;
+  return r.phase === GalleryPhase.OVER ? 0 : Math.min(roundS, Math.max(0, roundS - shotS(r)));
 }
 
 // the lighting of `board` that is lit now and not hit yet, -1 for none
@@ -262,22 +418,26 @@ export function isLit(r: GalleryRound, board: number): boolean {
   return litLighting(r, board) >= 0;
 }
 
-/** the stock pickadoll's row (gunAt): a bench build of it fires from a row of its own (fitWeapon) */
-const STOCK_PICKADOLL = WEAPONS.findIndex(w => w.id === WeaponId.PICKADOLL);
-
 /**
- * Whether a shot fired from the row at `weaponIndex` (gunAt) can set a best: only the pickadoll as it comes. A bench
- * build of it, fitted from other parts, scores with other numbers, so it counts as another gun.
+ * Whether a shot fired from the row at `weaponIndex` (gunAt) can set the best of a round begun with `weapon`: only that
+ * gun as it comes, its stock row in WEAPONS. A bench build of it, fitted from other parts, fires from a row of its own
+ * (fitWeapon) and scores with other numbers, so it counts as another gun.
  */
-export function countsForBest(weaponIndex: number): boolean {
-  return weaponIndex === STOCK_PICKADOLL;
+export function countsForBest(weapon: WeaponId, weaponIndex: number): boolean {
+  return WEAPONS[weaponIndex]?.id === weapon;
+}
+
+/** Whether `board` counts in the round: one of its program's boards. */
+export function countsIn(r: GalleryRound, board: number): boolean {
+  return r.program.boards.includes(board);
 }
 
 /**
  * A shot met standing `board` while the round's time runs: it scores `ringPoints` (ringPoints) times the range
- * multiplier for `distanceM`, the distance it was fired from (m), and twice that if the board is lit, which puts it out.
- * `isForBest` when the gun that fired it can set a best (countsForBest): another gun scores as well, but keeps the round
- * from setting one. What it scored, 0 outside the shooting. Whether the board was standing is the caller's to know.
+ * multiplier for `distanceM`, the distance it was fired from (m), when the program scores distance, and its litTimes
+ * that if the board is lit, which puts it out. A board outside the program scores nothing. `isForBest` when the gun
+ * that fired it can set a best (countsForBest): another gun scores as well, but keeps the round from setting one. What
+ * it scored, 0 outside the shooting. Whether the board was standing is the caller's to know.
  */
 export function hitBoard(
   r: GalleryRound,
@@ -286,22 +446,26 @@ export function hitBoard(
   distanceM: number,
   isForBest: boolean,
 ): number {
-  if (r.phase !== GalleryPhase.SHOOTING) return 0;
+  if (r.phase !== GalleryPhase.SHOOTING || !countsIn(r, board)) return 0;
   if (!isForBest) r.hasOtherGunScored = true;
-  let points = ringPoints * rangeMultiplier(distanceM);
+  let points = ringPoints * (r.program.scoresDistance ? rangeMultiplier(distanceM) : 1);
   const i = litLighting(r, board);
   if (i >= 0) {
     r.hitByLighting[i] = true;
-    points *= LIT_TIMES;
+    points *= r.program.litTimes;
   }
   r.score += points;
   return points;
 }
 
-/** How a round of `score` went. */
-export function verdictOf(score: number, isRecord: boolean): GalleryVerdict {
+/** How a round of `program` that scored `score` went. */
+export function verdictOf(program: GalleryProgram, score: number, isRecord: boolean): GalleryVerdict {
   if (isRecord && score > 0) return GalleryVerdict.RECORD;
-  return score < POOR_BELOW ? GalleryVerdict.POOR : score < GOOD_FROM ? GalleryVerdict.DECENT : GalleryVerdict.GOOD;
+  return score < program.poorBelow
+    ? GalleryVerdict.POOR
+    : score < program.goodFrom
+      ? GalleryVerdict.DECENT
+      : GalleryVerdict.GOOD;
 }
 
 /** What a finished round leaves: the end toast's text, and whether it was a new best. */
@@ -311,9 +475,9 @@ export interface GalleryResult {
 }
 
 /**
- * Ends a round that ran its time: offers its score to the records, and says how it went, with the best score and a line
- * picked from `rnd`. A round another gun than the pickadoll scored in isn't offered: it shows the best as it stands, and
- * says why it didn't count.
+ * Ends a round that ran its time: offers its score to the records as the best of the gun it began with, and says how it
+ * went, with that best and a line picked from `rnd`. A round another gun scored in, or a bench build of it, isn't
+ * offered: it shows the best as it stands, and says why it didn't count.
  */
 export function finishRound(r: GalleryRound, records: Pick<RecordsStore, 'offer' | 'best'>, rnd: Rnd): GalleryResult {
   const pick = (verdict: GalleryVerdict) => {
@@ -321,12 +485,15 @@ export function finishRound(r: GalleryRound, records: Pick<RecordsStore, 'offer'
     return lines[Math.floor(rnd() * lines.length)];
   };
   if (r.hasOtherGunScored) {
-    const best = records.best(PROGRAM_1_RECORD),
-      score = best === null ? `${r.score} p` : `${r.score} p · best ${best}`;
-    return { text: `${score}\n${pick(verdictOf(r.score, false))}\n${OFF_RECORD_LINE}`, isRecord: false };
+    const best = galleryBest(records, r.weapon),
+      score = best === null ? `${r.score} p` : `${r.score} p · best ${best}`,
+      gun = WEAPONS.find(w => w.id === r.weapon)?.name ?? r.weapon;
+    return { text: `${score}\n${pick(verdictOf(r.program, r.score, false))}\n${offRecordLine(gun)}`, isRecord: false };
   }
-  const outcome = records.offer(PROGRAM_1_RECORD, r.score, RecordOrder.HIGHER),
-    verdict = verdictOf(r.score, outcome.isRecord),
+  const outcome = records.offer(galleryRecordId(r.weapon), r.score, RecordOrder.HIGHER, best =>
+      couldBeBest(r.program, best),
+    ),
+    verdict = verdictOf(r.program, r.score, outcome.isRecord),
     line = pick(verdict);
   const isRecord = verdict === GalleryVerdict.RECORD;
   return {

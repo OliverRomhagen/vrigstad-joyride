@@ -137,6 +137,7 @@ body { isolation: isolate; }
 #gallery, #arena { padding: 3px 10px 5px; display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
 #gallery .time, #arena .time { font: 600 26px/1.05 var(--display); }
 #gallery .time.hurry { color: var(--gold); }
+#gallery .name { font: 600 11px var(--body); opacity: .8; }   /* the round's name, over its time (#2303) */
 /* a lit board's marker: "×2" over an arrow pointing down at it, the same size at any distance, gold on a dark edge so it
    reads against sky, trees and sand alike; a slow pulse where motion is welcome */
 .gallery-mark { position: absolute; transform: translate(-50%, -100%); pointer-events: none; display: flex; flex-direction: column;
