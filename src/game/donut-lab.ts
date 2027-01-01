@@ -3,7 +3,7 @@
 // hint on the car park (in a multiplayer room, the room's). Page code: it uses the DOM.
 import { TURBO_S } from './cars';
 import { couldBeDonuts, DONUT_RECORD_ID } from './record-ids';
-import { RecordOrder, type RecordsStore, standingLines } from './records-store';
+import { isShownRecord, RecordOrder, type RecordsStore, standingLines } from './records-store';
 import { DONUT, type DonutCar, DonutEnd, newDonutRun, onDonutLot, stepDonuts } from './sim/donuts';
 
 const ENDED: Record<DonutEnd, string> = {
@@ -93,8 +93,10 @@ export class DonutLab {
 
   private finish(why: DonutEnd) {
     const { score } = this.run,
-      { isRecord, at } = this.g.records.offer(DONUT_RECORD_ID, score, RecordOrder.HIGHER, couldBeDonuts);
-    this.latestAt = at ?? null;
+      outcome = this.g.records.offer(DONUT_RECORD_ID, score, RecordOrder.HIGHER, couldBeDonuts),
+      // the first place of the top ten shown, the room's in a room
+      isRecord = isShownRecord(this.g.records.standings(DONUT_RECORD_ID, RecordOrder.HIGHER, couldBeDonuts), outcome);
+    this.latestAt = outcome.at ?? null;
     this.pop.replaceChildren();
     this.say(this.end, isRecord ? 'record' : 'lost', `${isRecord ? 'New best!' : ENDED[why]} ${score}`);
   }

@@ -87,8 +87,8 @@ export class RecordsStore {
   // the entries this visit made that the storage refused, by id, and which way each id's results are better
   private readonly unsavedById = new Map<string, RecordEntry[]>();
   private readonly orderById = new Map<string, RecordOrder>();
-  /** the other players' entries, in a multiplayer room: shown in `standings`, never saved. Set by net/start.ts */
-  others: OthersRecords | null = null;
+  private othersNow: OthersRecords | null = null;
+  private othersBase = 0; // keeps `changes` going up when the others are swapped: see `others`
 
   /** `now` gives the date an entry keeps (ms since 1970) */
   constructor(
@@ -96,9 +96,21 @@ export class RecordsStore {
     private readonly now: () => number = () => Date.now(),
   ) {}
 
+  /** the other players' entries, in a multiplayer room: shown in `standings`, never saved. Set by net/start.ts */
+  get others(): OthersRecords | null {
+    return this.othersNow;
+  }
+
+  // a room joined or left changes what `standings` gives, so `changes` goes up by one, whatever either room's count was
+  set others(others: OthersRecords | null) {
+    if (others === this.othersNow) return;
+    this.othersBase += (this.othersNow?.changes ?? 0) + 1 - (others?.changes ?? 0);
+    this.othersNow = others;
+  }
+
   /** Goes up whenever `standings` may give something else: a list shown redraws only then. */
   get changes() {
-    return this.readCount + (this.others?.changes ?? 0);
+    return this.readCount + this.othersBase + (this.othersNow?.changes ?? 0);
   }
 
   /** The best result for `id`, or null when there is none yet. */
@@ -292,6 +304,15 @@ export function placeWord(rank: number) {
 /** Where in `rows` your result with the date `at` (RecordOutcome.at) is, 0 for the first; -1 when it isn't there. */
 export const placeOf = (rows: readonly Standing[], at: number | null) =>
   at === null ? -1 : rows.findIndex(r => r.who === null && r.at === at);
+
+/**
+ * Whether a result offered (`outcome`) is a record as `rows`, the top ten shown after it, has it: its first place, the
+ * room's in a room. A result `rows` leaves out (one its check refuses) is a record as the store said.
+ */
+export const isShownRecord = (rows: readonly Standing[], outcome: Pick<RecordOutcome, 'isRecord' | 'at'>) => {
+  const place = placeOf(rows, outcome.at ?? null);
+  return place < 0 ? outcome.isRecord : place === 0;
+};
 
 /** One line of a top ten as a list shows it: its place and value, and who made it, yours marked. */
 interface StandingLine {

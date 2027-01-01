@@ -4,7 +4,7 @@
 // the course's par. A crash or the remote put down ends a run, and picking the course again starts the next fresh. The
 // rules of a run are in sim/ring-course.ts; this joins them to a toy and the records. Each player runs on their own:
 // nothing of a run is sent to a room, only the top ten it made (records-store.ts). No three.js, no DOM.
-import { believableTime, placeOf, RecordOrder, type RecordsStore, type Standing } from './records-store';
+import { believableTime, isShownRecord, RecordOrder, type RecordsStore, type Standing } from './records-store';
 import {
   CourseEvent,
   type CourseState,
@@ -53,7 +53,7 @@ export interface RingRunDeps {
    */
   runner: { readonly on: boolean; readonly at: RingPoint; readonly pick?: number };
   groundAt(x: number, z: number): number;
-  records: Pick<RecordsStore, 'offer' | 'standings'>;
+  records: Pick<RecordsStore, 'offer' | 'standings' | 'changes'>;
   /** each event of a run as it happens, `ring` the ring it was at (the one passed or missed), or -1 */
   heard?(event: RunEvent, ring: number): void;
 }
@@ -70,15 +70,12 @@ export class RingRun {
   private readonly last: RingPoint = { x: 0, y: 0, z: 0 }; // where the toy was after the step before
   private resultNow: RunResult | null = null;
   private runs = 0; // finished runs this visit, for the test hook
+  private bestChanges = Number.NaN; // the records' changes the best shown was last read for
 
   constructor(g: RingRunDeps, course: RingCourse) {
     this.g = g;
     this.course = course;
-    // the best shown: the first of the top ten that could be a run's, the room's in a room, so a bad first entry hides
-    // none after it
-    this.state.bestS =
-      g.records.standings(recordIdOf(course), RecordOrder.LOWER, t => believableTime(t, course.parTimeS) !== null)[0]
-        ?.value ?? null;
+    this.readBest();
   }
 
   /** Whether the course is on, so it is there to run: the HUD and the next ring's mark show. */
@@ -94,6 +91,7 @@ export class RingRun {
   /** One fixed step, after the toys': the toy's move this step through the course. */
   step(dt: number) {
     const { runner } = this.g;
+    this.readBest();
     if (!runner.on) {
       if (this.isFlying) this.end();
       return;
@@ -143,6 +141,20 @@ export class RingRun {
     };
   }
 
+  // the best shown, read again whenever the records change, a room's joining or leaving included: the first of the top
+  // ten that could be a run's, the room's in a room, so a bad first entry hides none after it
+  private readBest() {
+    const { records } = this.g;
+    if (records.changes === this.bestChanges) return;
+    this.bestChanges = records.changes;
+    this.state.bestS =
+      records.standings(
+        recordIdOf(this.course),
+        RecordOrder.LOWER,
+        t => believableTime(t, this.course.parTimeS) !== null,
+      )[0]?.value ?? null;
+  }
+
   private remember(p: RingPoint) {
     this.last.x = p.x;
     this.last.y = p.y;
@@ -157,11 +169,10 @@ export class RingRun {
       couldBe = (b: number) => believableTime(b, this.course.parTimeS) !== null,
       outcome = this.g.records.offer(id, total, RecordOrder.LOWER, couldBe);
     const standings = this.g.records.standings(id, RecordOrder.LOWER, couldBe),
-      place = placeOf(standings, outcome.at ?? null),
-      // a record is the first place of the top ten shown, the room's in a room, which bestBefore was the best of; a
-      // result the check leaves out of it (faster than any par allows) is one as the store says
-      isRecord = place < 0 ? outcome.isRecord : place === 0;
+      // a record is the first place of the top ten shown, the room's in a room, which bestBefore was the best of
+      isRecord = isShownRecord(standings, outcome);
     s.bestS = standings[0]?.value ?? total;
+    this.bestChanges = this.g.records.changes; // read as of this run: a total the check leaves out still shows
     this.resultNow = {
       totalS: total,
       clockS: s.clockS,

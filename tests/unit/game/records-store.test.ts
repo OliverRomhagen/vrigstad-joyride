@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { MacroStorage } from '#game/macros';
 import {
   believableTime,
+  isShownRecord,
   placeWord,
   RECORDS_KEY,
   RecordOrder,
@@ -314,6 +315,7 @@ describe('RecordsStore', () => {
     store.offer(TIME, 60, RecordOrder.LOWER);
     const before = store.changes;
     store.others = others;
+    expect(store.changes).toBe(before + 1); // a room joined
     const couldBe = (t: number) => believableTime(t, 60) !== null,
       rows = store.standings(TIME, RecordOrder.LOWER, couldBe);
     expect(rows).toEqual([
@@ -321,15 +323,33 @@ describe('RecordsStore', () => {
       { value: 60, who: null, at: 1 },
     ]);
     others.changes++;
-    expect(store.changes).toBe(before + 1);
+    expect(store.changes).toBe(before + 2);
     expect(standingLines(rows, String, 1)).toEqual([
       { text: '1. 55 · Mikael', isYours: false, isLatest: false },
       { text: '2. 60 · You (new)', isYours: true, isLatest: true },
     ]);
     store.others = null;
+    expect(store.changes).toBe(before + 3); // and left, whatever the room's own count was
     expect(standingLines(store.standings(TIME, RecordOrder.LOWER), String)).toEqual([
       { text: '1. 60', isYours: true, isLatest: false },
     ]);
+  });
+
+  it('takes a result as a record only when it tops the top ten shown, the room’s in a room', () => {
+    const store = new RecordsStore(() => memory(), clock());
+    store.others = { changes: 0, entries: () => [{ value: 5000, who: 'Ada' }] };
+    const first = store.offer(SCORE, 100, RecordOrder.HIGHER);
+    expect(first.isRecord).toBe(true); // your own best
+    expect(isShownRecord(store.standings(SCORE, RecordOrder.HIGHER), first)).toBe(false); // but not the room's
+    const top = store.offer(SCORE, 6000, RecordOrder.HIGHER);
+    expect(isShownRecord(store.standings(SCORE, RecordOrder.HIGHER), top)).toBe(true);
+    // one the shown list's check leaves out is a record as the store said
+    expect(
+      isShownRecord(
+        store.standings(SCORE, RecordOrder.HIGHER, v => v < 6000),
+        top,
+      ),
+    ).toBe(true);
   });
 
   it('says a place as a word', () => {

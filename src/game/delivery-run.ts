@@ -3,7 +3,7 @@
 // as a record (records-store.ts) beside the round's par, as a course's is (ring-run.ts). A crash, the remote put down or
 // the challenge left ends a round. Each player flies it alone: nothing of it goes to a room, only the top ten it made
 // (records-store.ts). No three.js, no DOM.
-import { believableTime, placeOf, RecordOrder, type RecordsStore, type Standing } from './records-store';
+import { believableTime, isShownRecord, RecordOrder, type RecordsStore, type Standing } from './records-store';
 import {
   DeliveryEvent,
   type DeliveryRound,
@@ -37,7 +37,7 @@ export interface DeliveryRunDeps {
   /** whether the round is on, the helicopter, and a count of the picks, as a course's runner has; after the toys' step */
   carrier: { readonly on: boolean; readonly at: ParcelCarrier; readonly pick?: number };
   world: DeliveryWorld;
-  records: Pick<RecordsStore, 'offer' | 'standings'>;
+  records: Pick<RecordsStore, 'offer' | 'standings' | 'changes'>;
   /** each event of a round as it happens, `drop` the drop it was at (0-based) */
   heard?(event: RoundEvent, drop: number): void;
 }
@@ -51,19 +51,13 @@ export class DeliveryRun {
   private pickSeen: number | undefined; // the carrier's pick this round is for
   private resultNow: RoundResult | null = null;
   private rounds = 0;
+  private bestChanges = Number.NaN; // the records' changes the best shown was last read for
 
   constructor(
     private readonly g: DeliveryRunDeps,
     readonly round: DeliveryRound,
   ) {
-    // the best shown: the first of the top ten that could be a run's, the room's in a room, so a bad first entry hides
-    // none after it
-    this.state.bestS =
-      g.records.standings(
-        deliveryRecordId(round),
-        RecordOrder.LOWER,
-        t => believableTime(t, round.parTimeS) !== null,
-      )[0]?.value ?? null;
+    this.readBest();
   }
 
   /** Whether the round is on: the HUD, the parcel and the next drop's mark show. */
@@ -79,6 +73,7 @@ export class DeliveryRun {
   /** One fixed step, after the toys'. */
   step(dt: number) {
     const { carrier } = this.g;
+    this.readBest();
     if (!carrier.on) {
       if (this.isOn) this.end();
       return;
@@ -117,17 +112,29 @@ export class DeliveryRun {
     };
   }
 
+  // the best shown, read again whenever the records change, as a course's is (RingRun)
+  private readBest() {
+    const { records } = this.g;
+    if (records.changes === this.bestChanges) return;
+    this.bestChanges = records.changes;
+    this.state.bestS =
+      records.standings(
+        deliveryRecordId(this.round),
+        RecordOrder.LOWER,
+        t => believableTime(t, this.round.parTimeS) !== null,
+      )[0]?.value ?? null;
+  }
+
   private finish(bestBefore: number | null) {
     const s = this.state,
       id = deliveryRecordId(this.round),
       couldBe = (b: number) => believableTime(b, this.round.parTimeS) !== null,
       outcome = this.g.records.offer(id, s.clockS, RecordOrder.LOWER, couldBe);
     const standings = this.g.records.standings(id, RecordOrder.LOWER, couldBe),
-      place = placeOf(standings, outcome.at ?? null),
-      // a record is the first place of the top ten shown, the room's in a room, which bestBefore was the best of; a
-      // result the check leaves out of it (faster than any par allows) is one as the store says
-      isRecord = place < 0 ? outcome.isRecord : place === 0;
+      // a record is the first place of the top ten shown, the room's in a room, which bestBefore was the best of
+      isRecord = isShownRecord(standings, outcome);
     s.bestS = standings[0]?.value ?? s.clockS;
+    this.bestChanges = this.g.records.changes; // read as of this round: a time the check leaves out still shows
     this.resultNow = {
       totalS: s.clockS,
       broken: s.broken,

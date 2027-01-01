@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { type Car, newCar } from '#game/cars';
 import type { MacroStorage } from '#game/macros';
 import { RcLab } from '#game/rc-lab';
-import { RECORDS_KEY, RecordsStore } from '#game/records-store';
+import { RECORDS_KEY, RecordOrder, RecordsStore } from '#game/records-store';
 import { finishLines, spokenTime, stopwatchText } from '#game/ring-course-hud';
 import { RingRun, RunEvent, recordIdOf } from '#game/ring-run';
 import { RC_STAND_SPOT } from '#game/sim/gateways';
@@ -319,6 +319,22 @@ describe('ring course run with the RC plane', () => {
       }),
     );
     expect(setup(storage).run.state.bestS).toBe(50);
+  });
+
+  it('shows the room’s best once in a room, and your own again when you leave it, with no run between', () => {
+    const records = new RecordsStore(() => memory()),
+      run = new RingRun({ runner: { on: false, at: { x: 0, y: 0, z: 0 } }, groundAt: () => 0, records }, TORGET_RINGS),
+      id = recordIdOf(TORGET_RINGS);
+    records.offer(id, 60, RecordOrder.LOWER);
+    run.step(DT);
+    expect(run.state.bestS).toBe(60);
+    const others = { changes: 0, entries: (of: string) => (of === id ? [{ value: 50, who: 'Ada' }] : []) };
+    records.others = others; // a room joined, after the run was made at load
+    run.step(DT);
+    expect(run.state.bestS).toBe(50);
+    records.others = null;
+    run.step(DT);
+    expect(run.state.bestS).toBe(60);
   });
 
   it('keeps the course within the plane’s remote range of its stand', () => {
