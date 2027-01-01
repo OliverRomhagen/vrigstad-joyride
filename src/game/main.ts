@@ -360,7 +360,7 @@ import { pumpSpot, stationLamp, stationSpot, wayIn, withForecourts, withShopsCut
 import { planShopfronts, planSigns, type Shopfront } from '#world/signage';
 import { addBridges, addBuildings, addRoadRibbons, addStreetscapeMeshes, addTerrain, addTrees, addWater } from './render/world-meshes';
 import { WINDOW_FRAMES_COARSE_M, WINDOW_FRAMES_M } from './render/window-frames';
-import { type CarType, isRidden, Locomotion, newCarPaints, specFor } from './sim/vehicle-spec';
+import { canBeDriven, type CarType, isRidden, Locomotion, newCarPaints, specFor } from './sim/vehicle-spec';
 import { hullShoreDistance } from './sim/water-drive';
 import { Tunables } from './sim/tunables';
 import { registerCarTunables } from './sim/car-tunables';
@@ -832,8 +832,8 @@ const fleet: Fleet = new Fleet({ roads, buildings, water, shoreDistance: hullSho
   rammed: c => rammedPolice(c),
   get player() { return player; }, get riding() { return !!game.ride; }, get walkers() { return crowd.npcs; } });   // traffic stops for the pedestrians in its path (the crowd is declared further down)
 const cars = fleet.cars as RenderedCar[], drive = fleet.drive.bind(fleet), advance = fleet.advance.bind(fleet), spawnTraffic = fleet.spawnTraffic.bind(fleet), updateTraffic = fleet.updateTraffic.bind(fleet);
-// what ?vehicle= takes: not a floating type, which would be aground in the stall at Torget, where the Volvo stands instead
-const stallVehicles = VEHICLES.filter(v => specFor(v.archetype).locomotion !== Locomotion.WATER);
+// what ?vehicle= takes: not a floating type, which would be aground in the stall at Torget, nor the bus, which nobody gets in (#194); the Volvo stands there instead
+const stallVehicles = VEHICLES.filter(v => canBeDriven(specFor(v.archetype)) && specFor(v.archetype).locomotion !== Locomotion.WATER);
 const selectedVehicle = stallVehicles.find(v => v.id === new URLSearchParams(location.search).get('vehicle'));
 // in dev mode, uncaught errors show over the game (a phone has no devtools), and the console's fps or ?debug=fps shows frame times (src/game/presentation/debug-overlay.ts)
 const DEBUG_FPS = showsDebugView(DEBUG_PARAM, DebugView.FPS); // ?debug=fps shows the frame times from the start
@@ -874,6 +874,9 @@ function clearSpot(x: number, z: number) { const clear = (o: { x: number; z: num
 // as an abandoned car is: `go vattenskoter` brings it back to its mooring from wherever you left it
 const hireJetski = addCar('jetski', JETSKI_MOORING.x, JETSKI_MOORING.z, JETSKI_MOORING.h, CarMode.PARKED, 'jetski', specFor('jetski').cols[0]); hireJetski.keeper = Keeper.PLAYER;
 function mooredJetski() { const c = hireJetski; if (c === game.pcar || c.mode === CarMode.REMOTE) return; Object.assign(c, JETSKI_MOORING); c.vh = c.h; c.v = c.slip = c.thr = c.st = c.yr = c.dmg = 0; c.mode = CarMode.PARKED; placeCar(meshed(c)); }
+// Länstrafiken's bus, on line 364 to Sävsjö (#194), at its stop at Vrigstad busstation, a service road no traffic takes, its doors towards the shelter; nobody gets in it (hasSeat in actions.ts)
+const BUS_STOP_AT = { x: -584, z: -116, h: Math.atan2(-34, 14) };   // along Värdshusvägen, heading west
+addCar('buss', BUS_STOP_AT.x, BUS_STOP_AT.z, BUS_STOP_AT.h, CarMode.PARKED, 'jlt-coach', specFor('buss').cols[0]);
 // Skroten's cars for sale (src/game/skroten.ts): real cars on its lot, in the paint the yard gave them; only the tractor rolls, once, for its model
 for (const s of petrolStations.slice(0, 1)) { const { x, z, h } = pumpSpot(s); addCar('epa', x, z, h, CarMode.PARKED, 'duett-epa', '#8a1f1f'); }   // an EPA at a pump of the main station, by Jönköpingsvägen (#798), for you to take: its model and colour given, so it rolls nothing
 fleet.parkForSale(carsForSale(yard.forSale, id => CIVILIAN_CAR_TYPES.get(id)));
@@ -1372,6 +1375,7 @@ places.registerCommands(commands, (x, z, name, h, car) => { leaveHouse(); if (cr
     ...(hagaStart ? { hagabanan: { ...hagaStart, name: "Hagabanan's start gate" } } : {}),   // go hagabanan: just past the gate, facing down the start straight
     ...(lab.on('donuts') ? { donuts: () => { if (game.inCar) return { ...DONUT_START, name: 'the car park by the raggare' }; bringDonutCar(); return { x: DONUT_START.x - Math.cos(DONUT_START.h) * DOOR_STAND_M, z: DONUT_START.z - Math.sin(DONUT_START.h) * DOOR_STAND_M, h: DONUT_START.h, name: 'your car on the car park' }; } } : {}),   // go donuts (lab donuts): your last car brought out, you at its door
     vattenskoter: () => game.ride ? refuse(GO_REFUSAL.IN_CAR, 'Get out of the car first.') : (mooredJetski(), { x: JETSKI_MOORING.x, z: JETSKI_MOORING.z + JETSKI_SHORE_M, h: JETSKI_MOORING.h, name: "the camping's jetski" }),   // go vattenskoter (#2786): the hire jetski back at its mooring, and you on the bank behind it, in reach
+    busstation: { x: -587.8, z: -122.5, h: -2.75, name: 'Vrigstad busstation' },   // go busstation: beside the bus, facing its front door
     bakgarden: { ...WITNESS_YARD, name: 'the yard behind Torget' },   // go bakgarden: the witness mode's spot, out of every street's sight
     hemkop: { ...PANT_STAND_AT, name: "the pantmaskin at Hemköp" },   // go hemkop: in front of the pantmaskin by its door
     frisor: salonGoTarget(game),   // go frisor: inside, behind the chair, facing it and the mirror (#2924); refused in a car, which couldn't get out of the room
