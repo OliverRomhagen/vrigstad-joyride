@@ -26,6 +26,8 @@ const STOPPED_MS = 1000;
 // body of its own, freed when it is painted over (carGeo in render/models.ts), so memory no longer grows without it.
 // Whether to keep it is #1848
 const MAX_PAINTS = 32;
+/** What a toast says when the room's host shows the player by another name than their own: it was taken, or refused. */
+const youAreLine = (shown: string) => `Här heter du ${shown}`;
 const START_POLL_MS = 100; // how often joining checks whether the player has pressed Start (ms)
 
 /**
@@ -185,6 +187,14 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     remotes,
     toys: g.toys,
     rules: g.toys ? rulesFromUrl(query) : undefined, // the rules of a room this player hosts: `?toy-hits=paint`
+    // the name set in the Friends tab, which the host shows as it is, or with a number when another player has it
+    names: {
+      own: () => g.friends.name,
+      named: (shown, isOwn) => {
+        g.friends.shownAs = isOwn ? '' : shown;
+        if (!isOwn && shown) tell(youAreLine(shown), 5);
+      },
+    },
     // every car is drawn between its last two steps: the one this player drives, and the others', which the session
     // moves on the steps (stepCars)
     drawnAt: g.drawnAt,
