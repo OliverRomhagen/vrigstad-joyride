@@ -891,7 +891,8 @@ export class GameLoop {
                         ? g.pose.climb(this.climbState.phase)
                         : carry || g.pose.walk(phase, air);
       this.crouchK += ((player.crouched ? 1 : 0) - this.crouchK) * Math.min(1, dt * CROUCH_EASE_PER_S);
-      if (petAt) this.crouchK = Math.max(this.crouchK, petAt.crouch); // down by the cat, eased by the pet's own curve
+      // down by the cat, eased by the pet's own curve; in a hug the pet's alone, as the cat is held at your standing height
+      if (petAt) this.crouchK = petAt.cradle > 0 ? petAt.crouch : Math.max(this.crouchK, petAt.crouch);
       if (this.crouchK < 1e-3 || fallen || e || carry) this.crouchK = 0; // knocked flat, in an emote or carrying: up at once
       const pose = g.pose.crouch(posed, this.crouchK),
         m = player.mesh,

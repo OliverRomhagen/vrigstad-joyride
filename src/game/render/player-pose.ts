@@ -428,7 +428,7 @@ export class PlayerPose {
     _armQ.setFromRotationMatrix(_basis.makeBasis(_bendAxis, _along, _across));
     arm.quaternion.slerp(_armQ, w);
     arm.scale.y = lerp(arm.scale.y, 1, w);
-    forearm.rotation.set(bend * w, 0, 0);
+    forearm.rotation.set(lerp(forearm.rotation.x, bend, w), 0, 0);
   }
 
   /**

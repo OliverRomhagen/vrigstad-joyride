@@ -274,6 +274,15 @@ describe('CatPose', () => {
     expect(Math.abs(roll)).toBeGreaterThan(0.2);
   });
 
+  it('sat a while before you pressed E, it stays sitting up for a head scratch, not down in a loaf', () => {
+    const t = posed({ state: CatState.SIT, speed: 0 });
+    t.play(5);
+    t.cat.state = CatState.PET;
+    t.input.pet = { move: PetMove.HEAD_SCRATCH, s: 0.5, lift: 0 };
+    t.play(3); // past LOAF_AFTER_S, counted from when it sat
+    expect(t.bone(CatBone.BODY).rotation.x).toBeGreaterThan(0.8); // sat
+  });
+
   it('sits up and bats at your hand three times, its paw cocked high, out to its side, and slashed down across', () => {
     const t = posed({ state: CatState.PET, speed: 0 });
     let high = 0,

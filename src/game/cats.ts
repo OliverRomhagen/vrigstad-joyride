@@ -473,8 +473,10 @@ export class CatColony {
    * the last bit to you, and it all happens as your hand gets there: the toast, the treat a stray gets if you have one,
    * whatever happens next (your own cat gets treats from its menu instead), and, on the good pet that makes the cat
    * ready to be adopted, `petted`'s question. On the move, it all happens at once, as it did before it was played out.
+   * Only within the reach E has (CAT_PET_M): your own cat's menu stays open further off, and from there it couldn't come.
    */
   pet(k: Cat) {
+    if (Math.hypot(k.x - this.g.player.x, k.z - this.g.player.z) >= CAT_PET_M) return;
     this.endPet();
     const g = this.g,
       { player } = g,

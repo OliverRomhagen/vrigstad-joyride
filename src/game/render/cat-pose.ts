@@ -270,7 +270,7 @@ export class CatPose {
     const sitting =
       riding || (k.state === CatState.SIT && !k.speed && !k.pounce) || (pet?.move === PetMove.HEAD_SCRATCH && !k.speed);
     this.sitS = sitting && !riding && hop === null ? this.sitS + dt : 0;
-    const loafing = this.sitS > LOAF_AFTER_S,
+    const loafing = !pet && this.sitS > LOAF_AFTER_S,
       cowering = (k.state === CatState.COWER || k.state === CatState.UNDER || k.state === CatState.FREEZE) && !k.speed, // startled: it freezes low
       stalking = mood === CatMood.STALKING,
       // until it pounces: at Bulten in tag, or where it jumps when you play with it

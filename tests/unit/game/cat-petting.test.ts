@@ -48,6 +48,16 @@ describe('petting a cat, played out', () => {
     expect(t.cat.state).toBe(CatState.SIT);
   });
 
+  it("starts no pet past E's reach, as from your own cat's menu, which stays open further off", () => {
+    const t = colony();
+    t.cat.nope = 0;
+    t.cat.x = 2.5;
+    t.c.pet(t.cat);
+    expect(t.c.petting).toBe(null);
+    expect(t.cat.state).toBe(CatState.SIT);
+    expect(t.toasts).toEqual([]);
+  });
+
   it('lasts the reach and its move once the cat has come', () => {
     const t = colony(),
       p = petFor(t, PetMove.HEAD_SCRATCH);
