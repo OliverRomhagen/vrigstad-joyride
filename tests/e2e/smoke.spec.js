@@ -778,10 +778,12 @@ test.describe('game (index.html)', () => {
     expect((await state(page)).lab).toEqual([]); // the old flag is no experiment now
     await expect.poll(async () => (await state(page)).gateway.near, { timeout: 60_000 }).toBe('rc-stand');
     await expect(page.locator('#prompt')).toHaveText("EBorrow Lillebror's RC toys"); // no Lab tag
+    await expect.poll(async () => (await state(page)).rc?.lent, { timeout: 60_000 }).toBe(false); // once the toys' code is in: they wait with him, the car out on its laps
     await page.keyboard.press('KeyE'); // the toys' code may still be on its way: the gateway waits for it
     await expect.poll(async () => (await state(page)).gateway.on, { timeout: 60_000 }).toBe('rc-stand');
     expect(page.url()).toContain('lab=rc'); // the page stayed: no reload
     await expect(page.locator('#mode-on')).toHaveText('RC toys');
+    expect((await state(page)).rc.lent).toBe(true); // lent as he opens his screen
     // Lillebror's screen (src/game/rc-play.ts): the car, its own build, and its time trial in place of the plane's rings
     const setup = page.locator('#mode-setup'),
       setupHidden = () => setup.evaluate(el => el.hidden); // a wrapper of no size of its own, so not toBeVisible
@@ -801,6 +803,7 @@ test.describe('game (index.html)', () => {
     await page.getByRole('button', { name: 'Leave RC toys' }).click();
     await expect.poll(async () => (await state(page)).gateway).toEqual({ near: 'rc-stand', on: null, reading: null });
     await expect(page.locator('#mode-on')).toBeHidden();
+    await expect.poll(async () => (await state(page)).rc.lent).toBe(false); // given back: his car laps again
     expect(errors).toEqual([]);
   });
 

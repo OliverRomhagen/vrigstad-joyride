@@ -244,6 +244,7 @@ body { isolation: isolate; }
 /* on touch, the prompt sits above the joystick and the pad, clear of them stacked two by two as the weapons have
    them (#947): at the bottom the prompt would lie over the Fire button, and a who chip over the joystick */
 @media (pointer: coarse) { #prompt { bottom: calc(172px + env(safe-area-inset-bottom, 0px)); } }
+@media (pointer: coarse) and (max-width: 560px) { #stage:has(#speed:not([hidden]) .reads) #prompt { bottom: calc(268px + env(safe-area-inset-bottom, 0px)); } #stage:has(#speed:not([hidden]) .reads):has(#br > .altimeter) #prompt { bottom: calc(400px + env(safe-area-inset-bottom, 0px)); } }   /* a narrow touch screen: the speed plate with an RC toy's height and reach (ui/ToyGauges.svelte) stacks over the pad and reaches past the prompt's usual place, so the prompt goes above it; and over the altimeter (ui/Altimeter.svelte) when it is stacked above the plate too */
 #prompt kbd, #kmenu kbd, #pets kbd, #hands kbd, #menu kbd, .lab-weapon kbd, .bag kbd { display: inline-block; min-width: 22px; text-align: center; background: var(--ink); color: #161c1a; border-radius: 3px; padding: 0 5px; margin-right: 6px; font: 700 15px var(--display); }
 #kmenu { position: absolute; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); min-width: 230px; padding: 10px 12px 12px; pointer-events: auto;
   box-sizing: border-box; max-height: calc(100vh - 22px - 12px - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px));
