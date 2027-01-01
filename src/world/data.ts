@@ -115,6 +115,8 @@ export interface FurniturePoint {
    * its footprint's long side (0 to 180)
    */
   d?: number;
+  /** a bus stop that serves both directions from one point (ref=A;B): 1, else left out */
+  b?: 1;
 }
 export interface Waterway {
   k: WaterwayKind;

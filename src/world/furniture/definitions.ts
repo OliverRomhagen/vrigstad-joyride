@@ -166,8 +166,11 @@ export const PITCH_PANEL_M = 3;
 export const SHELTER = { widthM: 5, depthM: 1.4, heightM: 2.1, wallM: 0.08 } as const;
 /** a busskur: its footprint is its roof's, which reaches `roofOverM` past the glass back and ends over its open front, +z (m) */
 export const BUS_SHELTER = { widthM: 4.2, depthM: 1.6, heightM: 2.5, roofOverM: 0.35, frameM: 0.07 } as const;
-/** a stop's sign: its pole, the disc's middle up it and the disc's radius (m) */
-export const BUS_STOP_SIGN = { heightM: 2.9, discY: 2.55, discR: 0.3 } as const;
+/**
+ * a stop's sign: the disc's middle up its pole, the disc's radius, and the pole behind the disc, reaching no higher than
+ * its top edge (m); the sign is as tall as the disc's top
+ */
+export const BUS_STOP_SIGN = { heightM: 2.85, discY: 2.55, discR: 0.3, poleR: 0.04, poleZ: -0.07 } as const;
 /** what a pitch's furniture is checked by; it is hand-placed (tallasen.ts), so it only keeps generated things off itself */
 const PITCH_SIDE = {
   clearanceM: 0.2,
@@ -413,7 +416,7 @@ export const FURNITURE: Readonly<Record<FurnitureKind, FurnitureDefinition>> = {
     kind: 'bus-stop-sign',
     modelId: 'bus-stop-sign',
     widthM: 2 * BUS_STOP_SIGN.discR,
-    depthM: 0.1,
+    depthM: 0.16, // the disc, and the pole behind it
     heightM: BUS_STOP_SIGN.heightM,
     clearanceM: 0.4,
     carriagewayClearanceM: 0.4,
@@ -421,7 +424,16 @@ export const FURNITURE: Readonly<Record<FurnitureKind, FurnitureDefinition>> = {
     dedupeRadiusM: 3,
     junctionKeepM: 0,
     maxSlopeDeg: 20,
-    solids: [{ x: 0, y: BUS_STOP_SIGN.heightM / 2, z: 0, widthM: 0.08, heightM: BUS_STOP_SIGN.heightM, depthM: 0.08 }], // the pole
+    solids: [
+      {
+        x: 0,
+        y: BUS_STOP_SIGN.heightM / 2,
+        z: BUS_STOP_SIGN.poleZ,
+        widthM: 2 * BUS_STOP_SIGN.poleR,
+        heightM: BUS_STOP_SIGN.heightM,
+        depthM: 2 * BUS_STOP_SIGN.poleR,
+      },
+    ], // the pole
   },
 };
 /** where a utility pole's three wires hang (m, model space): over the crossarm's ends and the pole's top */

@@ -508,18 +508,21 @@ function busShelter(): FurnitureModel {
   return { body: merge(parts) };
 }
 
-/** A stop's sign: a grey pole with a round yellow disc, a green rim and a green H on both faces, a name plate and a timetable. */
+/**
+ * A stop's sign: a round yellow disc with a green rim and a green H on both faces, a name plate and a timetable, on a grey
+ * pole behind them that ends under the disc's top edge.
+ */
 function busStopSign(): FurnitureModel {
-  const { heightM: h, discY: y, discR: r } = BUS_STOP_SIGN,
+  const { discY: y, discR: r, poleR, poleZ } = BUS_STOP_SIGN,
     disc = (radius: number, depth: number) =>
       new THREE.CylinderGeometry(radius, radius, depth, 20).rotateX(Math.PI / 2).translate(0, y, 0),
     letter = 0.05, // the H's strokes: how thick, and how far each face's stands off the disc's middle
     parts: Part[] = [
-      [cylinder(0.04, 0.04, h, 8, 0), POLE],
+      [cylinder(poleR, poleR, y + r - 0.05, 8, 0).translate(0, 0, poleZ), POLE],
       [disc(r, 0.03), SIGN_GREEN],
       [disc(r - 0.045, 0.045), SIGN_YELLOW],
       [box(0.56, 0.14, 0.03, 0, y - r - 0.13, 0), SIGN_WHITE], // the stop's name, blank for now
-      [box(0.26, 0.36, 0.06, 0, 1.45, 0), TIMETABLE], // round the pole
+      [box(0.26, 0.36, 0.06, 0, 1.45, 0), TIMETABLE], // on the pole's front
     ];
   for (const z of [-0.025, 0.025]) {
     parts.push([box(letter, 0.3, 0.004, -0.09, y, z), SIGN_GREEN]);
