@@ -427,7 +427,7 @@ describe('built-in macros', () => {
       knockdown: { t: Infinity, slideX: 0, slideZ: 0 },
       fireAtYou: () => {},
       aimed: () => {},
-      game: { started: true, titleCardT: 0, inCar: false },
+      game: { started: true, titleCardT: 0, ride: null },
       cars: [],
       removeCar: () => {},
       spawnTraffic: () => {},
@@ -482,7 +482,7 @@ describe('built-in macros', () => {
     // `weapon`, which needs the weapons whole, as a stand-in that knows their ids
     const items = new Items();
     for (const w of WEAPONS) items.register(weaponItem(w));
-    registerInventoryCommands(commands, items, { inCar: false, inventory: newInventory() }, () => {});
+    registerInventoryCommands(commands, items, { ride: null, inventory: newInventory() }, () => {});
     commands.register(
       'weapon',
       command({
@@ -551,7 +551,7 @@ describe('built-in macros', () => {
       openRename: () => {},
       esc: t => t,
       caller: { x: 0, z: 0 },
-      inCar: false,
+      riding: false,
       showHeart: () => {},
     }).registerCommands(commands);
     registerBuilderCommands(commands, {

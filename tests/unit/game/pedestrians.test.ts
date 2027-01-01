@@ -99,7 +99,7 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
     };
   const player = { x: 0, z: 0 },
     // knocks: whether the ragdolls take a car's hit (your car, fast enough, room for one more): they decide, not the crowd
-    drive = { inCar: false, outOfReach: false, airborne: false, knocks: false, raggar: 0, emptied: false },
+    drive = { riding: false, outOfReach: false, airborne: false, knocks: false, raggar: 0, emptied: false },
     // how dark it is, and how lit the ground is wherever anyone stands (one value for the whole path)
     sky = { dark: 0, light: 1 },
     clock = { hour: 10 },
@@ -147,8 +147,8 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
     cars,
     hit: () => drive.knocks,
     player,
-    get inCar() {
-      return drive.inCar;
+    get riding() {
+      return drive.riding;
     },
     get outOfReach() {
       return drive.outOfReach;
@@ -227,7 +227,7 @@ describe('pedestrians glancing at your car', () => {
   // standing between the range everyone glances from and the range of the loudest car, north-facing, east of the player
   const standingBetween = (raggar: number) => {
     const w = crowd();
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.drive.raggar = raggar;
     w.n.x = GLANCE_BASE_M + GLANCE_RAGGAR_M / 2;
     w.n.t = w.n.x + 200; // its place along the path, which starts at x = -200
@@ -263,7 +263,7 @@ describe('pedestrians you drive into', () => {
   it('get angry when a hit knocks them over', () => {
     const w = crowd();
     w.cars.push(car(30, 1)); // within reach: 0.9 m of body and 0.4 m of person, 1 m apart
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.drive.knocks = true;
     w.run(0.05);
     expect(w.n.down).toBe(true);
@@ -275,7 +275,7 @@ describe('pedestrians you drive into', () => {
   it('shout once for a car through a group, not once each', () => {
     const w = crowd();
     w.cars.push(car(30, 1));
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.drive.knocks = true;
     const second: Npc = { ...w.n, x: 31 };
     w.c.npcs.push(second);
@@ -292,7 +292,7 @@ describe('pedestrians you drive into', () => {
   it("stay calm when a car's hit doesn't knock them over: too slow, another car's, or no ragdoll free", () => {
     const w = crowd();
     w.cars.push(car(30, 1));
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.run(0.05);
     expect(w.n.down).toBeFalsy();
     expect(w.n.mad).toBe(0);
@@ -342,11 +342,11 @@ describe('pedestrians you drive into', () => {
   it('wait where they are while the player is in a car, rather than run into it', () => {
     const w = crowd();
     w.n.mad = MAD_S;
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.run(2);
     expect(w.n.x).toBe(30);
     expect(w.shoves).toHaveLength(0);
-    w.drive.inCar = false; // out of the car: the chase goes on
+    w.drive.riding = false; // out of the car: the chase goes on
     w.run(1);
     expect(w.n.x).toBeLessThan(30);
   });
@@ -584,7 +584,7 @@ describe('people standing together', () => {
     w.run(3);
     const h = w.m.h;
     w.cars.push(car(w.n.x, 1));
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.drive.knocks = true;
     w.run(0.1);
     expect(w.n.down).toBe(true);
@@ -617,7 +617,7 @@ describe('pedestrians and a car coming at them', () => {
   const aimed = (w: ReturnType<typeof crowd>, v: number, z = 0, mode: CarMode = CarMode.PLAYER) => {
     const c = car(w.n.x - 20, z, v, EAST, mode);
     w.cars.push(c);
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.drive.knocks = true; // a hit knocks them over: the dodge has to keep them out of reach
     return c;
   };
@@ -697,7 +697,7 @@ describe('pedestrians and a car coming at them', () => {
   it("don't jump while angry", () => {
     const angry = crowd();
     angry.n.mad = MAD_S;
-    angry.drive.inCar = true; // you in your car nearby: they wait, glaring, rather than run at you
+    angry.drive.riding = true; // you in your car nearby: they wait, glaring, rather than run at you
     const c = car(angry.n.x - 20, 0, 8, EAST, CarMode.PLAYER);
     angry.cars.push(c);
     drive(angry, c, 0.5);
@@ -726,7 +726,7 @@ describe('pedestrians and a car coming at them', () => {
     const reversing = crowd(),
       back = car(reversing.n.x + 20, 0, -8, EAST, CarMode.PLAYER); // east of them, nose east, backing west
     reversing.cars.push(back);
-    reversing.drive.inCar = true;
+    reversing.drive.riding = true;
     drive(reversing, back, 1.4);
     expect(reversing.n.dodge).toBeDefined();
     const police = crowd(),
@@ -804,7 +804,7 @@ describe('pedestrians and a car coming at them', () => {
     const volvo = (w: ReturnType<typeof crowd>, v: number) => {
       const c = { ...car(w.n.x - 25, 0, v, EAST, CarMode.PLAYER), T: { lengthM: 4.8, widthM: 1.8 } };
       w.cars.push(c);
-      w.drive.inCar = true;
+      w.drive.riding = true;
       w.drive.knocks = true;
       return c;
     };
@@ -1166,7 +1166,7 @@ describe('pedestrians you walk past', () => {
 
   it('say nothing to you in a car', () => {
     const w = among();
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.run(5);
     expect(w.speech.now).toHaveLength(0);
     expect(w.c.npcs.some(n => n.remarked)).toBe(false);
@@ -1259,7 +1259,7 @@ describe('bathers at Slättsjöbadet (#2602)', () => {
     w.player.x = s.x - 40; // out of the way, in the car
     const c = car(s.x - 20, s.z, 8, EAST, CarMode.PLAYER);
     w.cars.push(c);
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.drive.knocks = true;
     driveOn(w, c, 2.5);
     expect(n.dodge).toBeDefined();
@@ -1295,7 +1295,7 @@ describe('bathers at Slättsjöbadet (#2602)', () => {
     w.lake.isWet = () => true; // water on every side, as round a bather wading
     const c = car(s.x - 20, s.z, 8, EAST, CarMode.PLAYER);
     w.cars.push(c);
-    w.drive.inCar = true;
+    w.drive.riding = true;
     driveOn(w, c, 1.4);
     expect(n.dodge?.s).toBeGreaterThan(0);
   });
@@ -1305,7 +1305,7 @@ describe('bathers at Slättsjöbadet (#2602)', () => {
       n = bathers(w)[0],
       s = spotOf(n);
     w.cars.push(car(n.x, n.z + 1));
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.drive.knocks = true;
     w.c.update(w.player, 0.05);
     expect(n.down).toBe(true);
@@ -1314,7 +1314,7 @@ describe('bathers at Slättsjöbadet (#2602)', () => {
     n.down = false; // the ragdolls have them up again, a few metres off
     n.x += 6;
     w.cars.length = 0;
-    w.drive.inCar = false;
+    w.drive.riding = false;
     w.player.x = s.x + MAD_GIVE_UP_M + 20; // gone far off: they give up
     w.run(0.1);
     expect(n.mad).toBe(0);

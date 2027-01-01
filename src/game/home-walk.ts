@@ -50,7 +50,7 @@ export function swingDoor(share: number, open: boolean, dt: number, timing: Pick
 /** Who a resident stops for: you, unless you're in a car, whatever walks, each list at the radius it collides with (m), and the cars. */
 export interface Bystanders {
   readonly you: Point;
-  readonly inCar: boolean;
+  readonly riding: boolean;
   readonly walkers: readonly { readonly list: readonly Point[]; readonly r: number }[];
   readonly cars: readonly CarBody[];
 }
@@ -253,7 +253,7 @@ export class HomeWalk<R extends Resident = Resident> {
   private walksInto(ox: number, oz: number) {
     const { who: o, around: g } = this,
       { r } = this.gait;
-    if (!g.inCar && stepsInto(o, ox, oz, g.you, r + WALL_R_M)) return true;
+    if (!g.riding && stepsInto(o, ox, oz, g.you, r + WALL_R_M)) return true;
     for (const w of g.walkers) for (const p of w.list) if (stepsInto(o, ox, oz, p, r + w.r)) return true;
     for (const c of g.cars) {
       const reach = bodyReach(c) + bodyRadius(c) + r; // the box's corners too
@@ -269,7 +269,7 @@ export class HomeWalk<R extends Resident = Resident> {
   private doorTaken() {
     const { who: o, around: g } = this,
       { r } = this.gait;
-    if (!g.inCar && Math.hypot(o.x - g.you.x, o.z - g.you.z) < r + WALL_R_M) return true;
+    if (!g.riding && Math.hypot(o.x - g.you.x, o.z - g.you.z) < r + WALL_R_M) return true;
     for (const w of g.walkers) for (const p of w.list) if (Math.hypot(o.x - p.x, o.z - p.z) < r + w.r) return true;
     for (const c of g.cars) {
       const reach = bodyReach(c) + bodyRadius(c) + r;

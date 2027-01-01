@@ -9,18 +9,39 @@ import {
   arenaSite,
   GATEWAYS,
   GatewayId,
+  GatewayKind,
   type GatewaySite,
   gatewayMark,
   gilletNoticeSite,
   hagabananSite,
+  hasMode,
+  type ModeGateway,
   rcStandSite,
   skjutbananSite,
   spotBeside,
+  type TryGateway,
 } from '#game/sim/gateways';
 import { NoteId } from '#game/sim/notes';
+import type { Rideable } from '#game/sim/riding';
+import { ridden } from './ridden';
 
 const rc = rcStandSite({ x: 0, z: 0, h: -Math.PI / 2 }),
-  haga = hagabananSite({ x: 100, z: 0, h: 0 });
+  haga = hagabananSite({ x: 100, z: 0, h: 0 }),
+  // a try gateway, as the paddock's (#97), made up here so the test holds whatever the paddock's says
+  paddockGateway: TryGateway = {
+    kind: GatewayKind.TRY,
+    id: 'paddock' as GatewayId,
+    name: 'Horses',
+    enter: 'See the horses',
+    lab: 'horses',
+    says: 'The horses graze in the paddock.',
+  },
+  paddock = {
+    gateway: paddockGateway,
+    x: 0,
+    z: 100,
+    h: 0,
+  };
 
 /** A game with both gateways, the lines they run recorded, and the menu plate's last menu kept to press. */
 function setUp(over: Partial<GatewaysDeps> = {}, labs: string[] = []) {
@@ -50,9 +71,9 @@ function setUp(over: Partial<GatewaysDeps> = {}, labs: string[] = []) {
     },
   });
   const player = { x: rc.x, z: rc.z, h: 0 },
-    game = { started: true, inCar: false },
+    game = { started: true, ride: null as Rideable | null },
     deps: GatewaysDeps = {
-      sites: [rc, haga],
+      sites: [rc, haga, paddock],
       player,
       game,
       labOn: id => labs.includes(id),
@@ -166,7 +187,7 @@ describe('a gateway without a lab', () => {
     expect(gateways.press()).toBe(false);
     player.x = haga.x;
     player.z = haga.z;
-    game.inCar = true;
+    game.ride = ridden();
     expect(gateways.offer).toBeNull();
     expect(gateways.press()).toBe(false);
   });
@@ -183,7 +204,7 @@ describe('a gateway without a lab', () => {
     expect(deps.toast).not.toHaveBeenCalled(); // R or Back to Torget: you chose to go
     gateways.press();
     gateways.end(true);
-    expect(deps.toast).toHaveBeenLastCalledWith(haga.gateway.saysEnded, 3);
+    expect(deps.toast).toHaveBeenLastCalledWith((haga.gateway as ModeGateway).saysEnded, 3);
   });
 
   it('refuses the Play tab’s Leave while the police are after you, away from the gateway', () => {
@@ -222,7 +243,7 @@ describe('a mode left from inside it', () => {
     expect(deps.standAt).toHaveBeenLastCalledWith(at.x, at.z, at.h);
     expect(gateways.on).toBeNull();
     expect(deps.toast).toHaveBeenCalledOnce();
-    expect(deps.toast).toHaveBeenCalledWith(haga.gateway.saysOut[0]);
+    expect(deps.toast).toHaveBeenCalledWith((haga.gateway as ModeGateway).saysOut[0]);
   });
 
   it("says goodbye once when its own leave lines end the mode, as the arena's do", () => {
@@ -372,6 +393,59 @@ describe('a lab gateway', () => {
     store.set(SEEN_KEY, '{oops');
     gateways.press();
     expect(menus).toHaveLength(1);
+  });
+});
+
+describe('a try gateway', () => {
+  function atPaddock(over: Partial<GatewaysDeps> = {}, labs: string[] = []) {
+    const t = setUp(over, labs);
+    t.player.x = paddock.x;
+    t.player.z = paddock.z;
+    return t;
+  }
+
+  it('with its lab off, offers it as a lab and loads the page again with it on', () => {
+    const { gateways, deps, menus, ran } = atPaddock();
+    expect(gateways.offer).toMatchObject({ label: 'See the horses', notes: [{ kind: 'tag', text: 'Lab' }] });
+    gateways.press();
+    expect(menus[0]!.title).toBe('Horses is an experiment');
+    menus[0]!.pick(MenuKey.OK);
+    expect(deps.reloadWith).toHaveBeenCalledWith('horses', 'paddock');
+    expect(ran).toEqual([]);
+  });
+
+  it('after the reload, says what there is to try once the lab’s code is in, and puts you in no mode', () => {
+    let loaded = false;
+    const { gateways, deps, ran, store } = atPaddock({ pending: 'paddock', modeLoaded: () => loaded }, ['horses']);
+    gateways.update();
+    expect(deps.toast).not.toHaveBeenCalled();
+    loaded = true;
+    gateways.update();
+    expect(deps.toast).toHaveBeenCalledWith('The horses graze in the paddock.', 3.5);
+    expect(gateways.on).toBeNull();
+    expect(deps.plate.hidden).toBe(true);
+    expect(ran).toEqual([]);
+    expect(store.get(SEEN_KEY)).toBe('["horses"]');
+  });
+
+  it('shows only while its lab is off, and never in a room', () => {
+    expect(atPaddock().gateways.shows(paddock)).toBe(true);
+    const on = atPaddock({}, ['horses']).gateways;
+    expect(on.shows(paddock)).toBe(false);
+    expect(on.near()).toBeNull(); // so E does what else is there
+    expect(on.marks.map(m => m.id)).not.toContain('gateway:paddock');
+    expect(atPaddock({ inRoom: true }).gateways.shows(paddock)).toBe(false);
+    expect(atPaddock({ inRoom: true }, ['horses']).gateways.shows(paddock)).toBe(false);
+  });
+
+  it('leaves the mode you are in as it is', () => {
+    const { gateways, ran, player } = atPaddock({ pending: 'paddock', modeLoaded: () => true }, ['horses']);
+    player.x = haga.x;
+    player.z = haga.z;
+    gateways.press();
+    gateways.update();
+    expect(gateways.on).toBe('hagabanan');
+    expect(ran).toEqual(['macro hagabanan']);
   });
 });
 
@@ -571,23 +645,22 @@ describe('a mode you came into by its macro (?mode= or the console, #2220)', () 
   });
 
   it('tidies the last mode from a car too, beside its gateway, where its lines can run', () => {
-    const game = { started: true, inCar: false },
+    const game = { started: true, ride: null as Rideable | null },
       ran: string[] = [],
       commands = new Commands();
     for (const name of ['go', 'rc'])
       commands.register(name, {
         help: 'a stand-in that refuses in a car, as a leave line may',
-        run: a =>
-          game.inCar ? refuse('in-car', 'Get out of the car first.') : `${ran.push(`${name} ${a.join(' ')}`)}`,
+        run: a => (game.ride ? refuse('in-car', 'Get out of the car first.') : `${ran.push(`${name} ${a.join(' ')}`)}`),
       });
     const standAt = vi.fn(() => {
-      game.inCar = false;
+      game.ride = null;
     });
     const { gateways, deps, store } = setUp({ game, commands, standAt }, ['rc']);
     store.set(SEEN_KEY, '["rc"]');
     gateways.press(); // Lillebror's toys
     expect(gateways.on).toBe('rc-stand');
-    game.inCar = true; // got into a car since
+    game.ride = ridden(); // got into a car since
     run(gateways, 'horn');
     const at = spotBeside(rc);
     expect(standAt).toHaveBeenCalledWith(at.x, at.z, at.h);
@@ -603,12 +676,13 @@ describe('a mode you came into by its macro (?mode= or the console, #2220)', () 
   });
 
   it('has a plate name for every mode there is', () => {
-    const ofGateway = (name: string) => GATEWAYS.find(g => g.id === name || g.modes?.includes(name));
+    const ofGateway = (name: string) => GATEWAYS.find(g => g.id === name || (hasMode(g) && g.modes?.includes(name)));
     for (const m of BUILT_IN_MACROS.filter(m => m.showcase)) expect(m.title ?? ofGateway(m.name), m.name).toBeTruthy();
   });
 
   it("lists only modes there are as a gateway's own", () => {
-    for (const g of GATEWAYS) for (const name of g.modes ?? []) expect(MODES, `${g.id}: ${name}`).toContain(name);
+    for (const g of GATEWAYS)
+      for (const name of hasMode(g) ? (g.modes ?? []) : []) expect(MODES, `${g.id}: ${name}`).toContain(name);
   });
 });
 

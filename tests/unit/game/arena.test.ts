@@ -50,7 +50,7 @@ function setup({
     lent = new Set<string>(),
     opened: { setup: ModeSetup; values: SetupValues }[] = [],
     panel = { isOpen: false }, // the console or another window, open over the game
-    game = { started: true, titleCardT: 0, inCar: false },
+    game = { started: true, titleCardT: 0, ride: null },
     walkBounds: number[] = [], // empty: the world's own edge
     drops = { cleared: 0 }, // how often the arena took away what lies on the ground (Drops.clear)
     toasts: string[] = [],
