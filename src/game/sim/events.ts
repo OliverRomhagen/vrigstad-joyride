@@ -1,12 +1,12 @@
 // The game's events (#367): named things that happened, in the past tense, which the rules raise and anything else
-// listens to: the HUD, the sounds, the Log, later the village's paper (#3033) and the room (#1305). A new reaction to
+// listens to: the HUD, the sounds, the Log, the room (#1305) and later the village's paper (#3033). A new reaction to
 // something is a listener in its own module, not an edit to the rule where it happens (ARCHITECTURE.md, "Commands in,
 // events out"). Plain data, no DOM: an event's payload is what a peer would be sent.
 //
 // An event raised during a step is queued and delivered after it (the loop flushes after each step, and at the start of
 // each frame for what a command raised between frames), so a listener never changes the step that raised it.
 //
-// Once the room sends events on (#1305), their names and payloads are part of the protocol. A relay room is already one
+// The room sends events on (net/room-events.ts, #1305), so their names and payloads are part of the protocol. A relay room is already one
 // build (its address holds the build, net/relay-protocol.ts), but a WebRTC room is not: renaming an event, or changing
 // what a field means, then bumps the join code's CODE_PREFIX (net/webrtc-transport.ts). A payload is ids and numbers,
 // every number finite, and small (EVENT_MAX_BYTES): events ride in their owner's message of each tick, never in one of
@@ -46,8 +46,8 @@ export interface StarAdded {
   readonly stars: number;
   /**
    * why, as your toast says it (what was shouted, then what happened, in English UI); none for a star that comes
-   * without a word. Only this game's own toast reads it (`localOnly`): it becomes a reason's id, and the event gets
-   * where it happened, before events go to the room (#1305)
+   * without a word. Only this game's own toast reads it (`localOnly`), so the room is sent the star without it: it
+   * becomes a reason's id, and the event gets where it happened, so that a friend's game can write its own line (#1305)
    */
   readonly why?: string;
   /** the police radio's moment that answers it (police-radio.ts): each game rolls its own line for it */
