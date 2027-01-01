@@ -298,7 +298,7 @@ describe('the end of a round', () => {
     expect(result.isRecord).toBe(false);
     expect(records.best(PROGRAM_1_RECORD)).toBe(12);
     expect(result.text).toMatch(new RegExp(`^${r.score} p · best 12\\n`));
-    expect(result.text).toMatch(/\nOnly a round with the Pickadoll as it comes counts\.$/);
+    expect(result.text).toMatch(/\nNo best this time: only the Pickadoll as it comes from the table sets one\.$/);
   });
 
   it('shows no best after another gun’s round when there is none yet, and keeps none', () => {
@@ -468,7 +468,7 @@ describe('each gun’s round (#2303)', () => {
     runTo(r, COUNT_S + LANGHALLET.roundS + 0.1);
     const result = finishRound(r, records, () => 0);
     expect(result.isRecord).toBe(false);
-    expect(result.text).toMatch(/\nOnly a round with the Repan as it comes counts\.$/);
+    expect(result.text).toMatch(/\nNo best this time: only the Repan as it comes from the table sets one\.$/);
     expect(records.best(galleryRecordId(r.weapon))).toBeNull();
   });
 

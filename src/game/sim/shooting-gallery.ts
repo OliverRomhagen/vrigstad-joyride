@@ -165,7 +165,7 @@ export const PROGRAMS: Readonly<Record<GalleryProgramId, GalleryProgram>> = {
     scoresDistance: true,
     poorBelow: 100,
     goodFrom: 260,
-    rulesLine: '”Bara tavlorna bortom nittio meter räknas, å älgen.”',
+    rulesLine: '”Nu ä dä bara dom bortom nittio meter som räknas. Å älgen!”',
   },
   [GalleryProgramId.KORTHALLET]: {
     id: GalleryProgramId.KORTHALLET,
@@ -181,7 +181,7 @@ export const PROGRAMS: Readonly<Record<GalleryProgramId, GalleryProgram>> = {
     scoresDistance: false,
     poorBelow: 60,
     goodFrom: 160,
-    rulesLine: '”Bara dom nära tavlorna å dom som åker räknas. Hur långt ifrån gör detsamma.”',
+    rulesLine: '”Nu gäller bara dom nära tavlorna å dom som åker. Hur långt ifrån bryr sej ingen om.”',
   },
 };
 
@@ -267,7 +267,7 @@ export const VOID_LINE = '”Hallå! Man går inte från skjutvallen mitt i seri
  * added to the end of a round that another gun than the one it began with scored in, or a bench build of that one: such a
  * round sets no best, as each gun's best is for that gun as it comes from the table
  */
-const offRecordLine = (gun: string) => `Only a round with the ${gun} as it comes counts.`;
+const offRecordLine = (gun: string) => `No best this time: only the ${gun} as it comes from the table sets one.`;
 /** added to the end of a round when the browser won't keep the best */
 const NOT_KEPT_LINE = "This browser won't keep your best past this visit.";
 
