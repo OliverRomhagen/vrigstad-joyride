@@ -38,7 +38,7 @@ const BUDGET: Record<FurnitureModelId, number> = {
   'ad-board-blue': 80,
   'ad-board-green': 80,
   'bus-shelter': 260,
-  'bus-stop-sign': 330, // two 20-sided discs and the pole
+  'bus-stop-sign': 290, // the plate, the pole, and the lettering on both faces
 };
 const tris = (g?: THREE.BufferGeometry) => (g ? g.getAttribute('position').count / 3 : 0);
 const place = (

@@ -472,15 +472,17 @@ function wires(placements: readonly FurniturePlacement[], groundAt: (x: number, 
   return mesh;
 }
 
-// #3057: at the bus stops. The sign's yellow disc with its green rim and H is a guess at the look, until a photo from Vrigstad
+// #3057: at the bus stops, in Jönköpings Länstrafik's colours as its stops show them (Gränna, Brandstorp): a white sign
+// and fascia with a red band for the Länstrafiken wordmark, the shelter's frame a dark blue-grey under a pale roof
 const BUS_GLASS = 0xb9cdd3,
-  BUS_FRAME = 0x3a4042,
-  BUS_ROOF = 0x5d6467,
-  SIGN_YELLOW = 0xf0c419,
-  SIGN_GREEN = 0x1f6e3c,
+  BUS_FRAME = 0x36404c,
+  BUS_ROOF = 0xc9ccc8,
+  JLT_RED = 0xd3222a,
+  SIGN_WHITE = 0xeeeeea,
+  SIGN_TEXT = 0x2b2f31,
   TIMETABLE = 0x2b2f31;
 
-/** A busskur: a glass back and ends in a dark frame, a flat roof reaching out past them over the open front (+z), a bench along the back. */
+/** A busskur: a glass back and ends in a dark frame, a pale flat roof reaching out past them over the open front (+z), a bench along the back. */
 function busShelter(): FurnitureModel {
   const { widthM: w, depthM: d, heightM: h, roofOverM: over, frameM: t } = BUS_SHELTER,
     back = -d / 2 + t / 2,
@@ -489,7 +491,9 @@ function busShelter(): FurnitureModel {
     roof = 0.09,
     parts: Part[] = [
       [box(w, roof, d - 0.04, 0, h - roof / 2, -0.02), BUS_ROOF], // stops where the fascia starts, so no faces share a plane
-      [box(w, 0.14, 0.04, 0, h - 0.07, d / 2 - 0.02), BUS_FRAME], // the fascia along the roof's front edge
+      // the fascia along the roof's front edge: white for the stop's name, and its last 40 % the red Länstrafiken band
+      [box(w * 0.6, 0.14, 0.04, -w * 0.2, h - 0.07, d / 2 - 0.02), SIGN_WHITE],
+      [box(w * 0.4, 0.14, 0.04, w * 0.3, h - 0.07, d / 2 - 0.02), JLT_RED],
       [box(w - 2 * t, h - 0.25 - roof, 0.02, 0, 0.1 + (h - 0.25 - roof) / 2, back), BUS_GLASS],
       [box(w - 0.5, 0.05, 0.38, 0, 0.45, back + 0.24), WOOD],
       [box(w - 0.5, 0.2, 0.03, 0, 0.75, back + 0.06), WOOD],
@@ -508,26 +512,30 @@ function busShelter(): FurnitureModel {
 }
 
 /**
- * A stop's sign: a grey pole with a timetable and a notice panel round it, and on its top a round yellow disc with a green
- * rim and a green H on both faces. The pole ends at the disc's bottom edge, so it never crosses it.
+ * A stop's sign, as JLT's are: a white plate with a red band at the top for the Länstrafiken wordmark, under it the stop's
+ * name and its lines, the same on both faces, on top of a grey pole with a timetable and a notice panel round it. The pole
+ * ends inside the plate's bottom edge and is no thicker than the plate, so it never shows through.
  */
 function busStopSign(): FurnitureModel {
-  const { discY: y, discR: r, poleR } = BUS_STOP_SIGN,
-    disc = (radius: number, depth: number) =>
-      new THREE.CylinderGeometry(radius, radius, depth, 20).rotateX(Math.PI / 2).translate(0, y, 0),
-    letter = 0.05, // how thick the H's strokes are
-    face = 0.045 / 2 + 0.0025, // how far each face's H stands off the disc's middle: just proud of the yellow
+  const { plateW: pw, plateH: ph, plateD: pd, bandH, heightM: top, poleR } = BUS_STOP_SIGN,
+    bottom = top - ph,
+    face = pd / 2 + 0.002, // how far each face's lettering stands off the plate's middle
     parts: Part[] = [
-      [cylinder(poleR, poleR, y - r + 0.01, 8, 0), POLE], // into the rim by a centimetre, so no gap shows
-      [disc(r, 0.03), SIGN_GREEN],
-      [disc(r - 0.045, 0.045), SIGN_YELLOW],
+      [cylinder(poleR, poleR, bottom + 0.02, 8, 0), POLE],
+      [box(pw, bandH, pd, 0, top - bandH / 2, 0), JLT_RED],
+      [box(pw, ph - bandH, pd, 0, bottom + (ph - bandH) / 2, 0), SIGN_WHITE],
       [box(0.26, 0.36, 0.1, 0, 1.45, 0), TIMETABLE], // the tidtabell round the pole, read from either side
       [box(0.2, 0.16, 0.1, 0, 1.12, 0), TIMETABLE], // and a smaller panel for other notices under it
     ];
+  const body = top - bandH; // the white part's top
   for (const z of [-face, face]) {
-    parts.push([box(letter, 0.3, 0.004, -0.09, y, z), SIGN_GREEN]);
-    parts.push([box(letter, 0.3, 0.004, 0.09, y, z), SIGN_GREEN]);
-    parts.push([box(0.18, letter, 0.004, 0, y, z), SIGN_GREEN]);
+    parts.push([box(pw * 0.62, 0.045, 0.004, -pw * 0.06, top - bandH / 2, z), SIGN_WHITE]); // the wordmark
+    parts.push([box(pw * 0.66, 0.04, 0.004, 0, body - 0.07, z), SIGN_TEXT]); // the stop's name
+    for (const row of [0, 1, 2]) {
+      const y = body - 0.17 - row * 0.09;
+      parts.push([box(0.08, 0.045, 0.004, -pw / 2 + 0.08, y, z), SIGN_TEXT]); // a line's number
+      parts.push([box(pw * 0.42, 0.025, 0.004, 0.06, y, z), SIGN_TEXT]); // and where it goes
+    }
   }
   return { body: merge(parts) };
 }

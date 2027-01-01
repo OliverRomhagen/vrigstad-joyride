@@ -166,8 +166,15 @@ export const PITCH_PANEL_M = 3;
 export const SHELTER = { widthM: 5, depthM: 1.4, heightM: 2.1, wallM: 0.08 } as const;
 /** a busskur: its footprint is its roof's, which reaches `roofOverM` past the glass back and ends over its open front, +z (m) */
 export const BUS_SHELTER = { widthM: 4.2, depthM: 1.6, heightM: 2.5, roofOverM: 0.35, frameM: 0.07 } as const;
-/** a stop's sign: the disc sits on its pole's top, so the pole never crosses it (m); the sign is as tall as the disc's top */
-export const BUS_STOP_SIGN = { heightM: 2.85, discY: 2.55, discR: 0.3, poleR: 0.04 } as const;
+/** a stop's sign, JLT's white plate with its red band (`bandH`) on the pole's top, as tall as the plate's top (m) */
+export const BUS_STOP_SIGN = {
+  heightM: 2.8,
+  plateW: 0.45,
+  plateH: 0.6,
+  plateD: 0.06,
+  bandH: 0.14,
+  poleR: 0.03,
+} as const;
 /** what a pitch's furniture is checked by; it is hand-placed (tallasen.ts), so it only keeps generated things off itself */
 const PITCH_SIDE = {
   clearanceM: 0.2,
@@ -412,7 +419,7 @@ export const FURNITURE: Readonly<Record<FurnitureKind, FurnitureDefinition>> = {
   'bus-stop-sign': {
     kind: 'bus-stop-sign',
     modelId: 'bus-stop-sign',
-    widthM: 2 * BUS_STOP_SIGN.discR,
+    widthM: BUS_STOP_SIGN.plateW,
     depthM: 0.12, // the timetable round the pole
     heightM: BUS_STOP_SIGN.heightM,
     clearanceM: 0.4,
