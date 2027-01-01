@@ -9,6 +9,8 @@ import {
   type FurnitureSource,
   GOAL,
   type GoalSize,
+  PALM_PLANTER,
+  PALM_TOP_M,
   PITCH_PANEL_M,
   POLE_WIRES,
   SHELTER,
@@ -540,6 +542,35 @@ function busStopSign(): FurnitureModel {
   return { body: merge(parts) };
 }
 
+const PLANTER = 0x8e8c86,
+  PLANTER_SHRUB = 0x9cad3c, // the yellow-green of a clipped golden privet
+  PALM_TRUNK = 0x5b4a3a,
+  PALM_LEAF = 0x567f34;
+/** the palm's fan leaves */
+const PALM_LEAVES = 9;
+
+/** A windmill palm in a square concrete planter, its foot hidden in a round collar of clipped shrubs, its fans spread round the top. */
+function palmPlanter(): FurnitureModel {
+  const { baseM, baseH, collarR, collarH, trunkH, leafM, leafTilt } = PALM_PLANTER,
+    top = PALM_TOP_M,
+    parts: Part[] = [
+      [box(baseM, baseH, baseM, 0, baseH / 2, 0), PLANTER],
+      [cylinder(collarR * 0.9, collarR, collarH, 10, baseH), PLANTER_SHRUB],
+      [cylinder(0.1, 0.14, trunkH, 7, baseH + collarH * 0.6), PALM_TRUNK],
+    ];
+  for (let i = 0; i < PALM_LEAVES; i++) {
+    // each fan a flat blade out from the trunk's top, turned round it, every other one tipping up and the rest down
+    const droop = i % 2 ? leafTilt : -leafTilt;
+    const leaf = new THREE.BoxGeometry(0.42, 0.03, leafM)
+      .translate(0, 0, leafM / 2)
+      .rotateX(droop)
+      .rotateY((i / PALM_LEAVES) * Math.PI * 2)
+      .translate(0, top, 0);
+    parts.push([leaf, PALM_LEAF]);
+  }
+  return { body: merge(parts) };
+}
+
 /** Every model by id; the registry is the seam where a GLB-backed model could later stand in (#59). */
 export const FURNITURE_MODELS: Readonly<Record<FurnitureModelId, () => FurnitureModel>> = {
   'lamp-arm': () => lamp(6.5, 1.25, 1),
@@ -576,6 +607,7 @@ export const FURNITURE_MODELS: Readonly<Record<FurnitureModelId, () => Furniture
   'ad-board-green': () => adBoard(0x2f7a4a),
   'bus-shelter': busShelter,
   'bus-stop-sign': busStopSign,
+  'palm-planter': palmPlanter,
 };
 
 export interface StreetFurnitureOptions {

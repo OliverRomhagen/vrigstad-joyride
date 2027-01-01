@@ -6,6 +6,12 @@ import { hash01 } from '#world/random';
 import { BUS_SHELTER, FURNITURE } from './definitions';
 import { heading, osmKey, type Placer } from './placer';
 
+/** Vrigstad busstation's stop, an OSM node: where Länstrafiken's bus stands (src/game/main.ts) and the palms go */
+export const BUSSTATION_STOP_OSM = 12750311012;
+/** the palm planters stand this far along from the shelter's middle, either end, and this far back from its middle (m) */
+const PALM_ALONG_M = 3.3;
+const PALM_BACK_M = 0.15;
+
 /** a bus stop finds its road within this (m): a service road too, as a station's bus loop is one */
 export const BUS_ROAD_REACH_M = 30;
 export const BUS_ROAD_CLASS = RoadClass.SERVICE;
@@ -128,7 +134,7 @@ export function placeBusStops(placer: Placer) {
     if (f.k !== FurnitureCode.BUS_SHELTER) continue;
     const stop = shelterStop(placer.data, f);
     const stopRoad = stop && placer.nearestRoadPoint(stop.x, stop.z, BUS_ROAD_CLASS, BUS_ROAD_REACH_M);
-    placer.placeAuthoritative({
+    const placed = {
       id: `osm:${osmKey(f)}`,
       kind: 'bus-shelter',
       modelId: FURNITURE['bus-shelter'].modelId,
@@ -142,7 +148,9 @@ export function placeBusStops(placer: Placer) {
       ),
       scale: 1,
       source: 'osm',
-    });
+    } as const;
+    placer.placeAuthoritative(placed);
+    if (stop?.i === BUSSTATION_STOP_OSM && !stop.e) placePalms(placer, f, placed.rotationY);
   }
   for (const stop of stops(placer.data)) {
     const nearest = placer.nearestRoadPoint(stop.x, stop.z, BUS_ROAD_CLASS, BUS_ROAD_REACH_M);
@@ -177,4 +185,49 @@ export function placeBusStops(placer: Placer) {
     if (shelter) placer.placeAuthoritative(sign);
     else placer.tryPlace({ ...sign, rank: 0, origin: 'bus stop', ri: at.ri });
   }
+}
+
+/** a bus at a stop with a shelter stands this far out from the shelter's open front (m) */
+export const BUS_BAY_GAP_M = 1.5;
+
+/**
+ * Where a bus stands at the mapped stop `stopId` (an OSM node) by its mapped shelter: the point on the line the bus's
+ * door side runs along, square in front of the shelter's middle, and the heading of a bus there, with the shelter on its
+ * right, as buses drive on the right. A car's heading: 0 faces north (-z) and π/2 east. Null for a stop that isn't mapped,
+ * or has no shelter whose footprint gives it a long side.
+ */
+export function busBay(data: Placer['data'], stopId: number): { x: number; z: number; h: number } | null {
+  const stop = stops(data).find(s => s.i === stopId && !s.e);
+  const shelter = stop && stopShelter(data, stop);
+  if (!stop || !shelter || shelter.d === undefined) return null;
+  const a = (shelter.d * Math.PI) / 180,
+    ax = Math.sin(a),
+    az = -Math.cos(a); // along the shelter's long side; degrees clockwise from north, and north is -z
+  // across it, out of its open front: towards the stop, which is mapped where the bus stands
+  const side = (stop.x - shelter.x) * -az + (stop.z - shelter.z) * ax >= 0 ? 1 : -1;
+  const nx = -az * side,
+    nz = ax * side,
+    out = BUS_SHELTER.depthM / 2 + BUS_BAY_GAP_M;
+  // the shelter on the right: a bus heading (ux, uz) has its right at (-uz, ux), which is (-nx, -nz), back to the shelter
+  return { x: shelter.x + nx * out, z: shelter.z + nz * out, h: Math.atan2(-nz, -nx) };
+}
+
+/**
+ * Two windmill palms in planters, one at either end of the shelter `f` turned by `rotationY` (its open front is +z):
+ * a nod to JLT's stop in Brandstorp, whose shelter stands between two. Only the busstation's stop gets them.
+ */
+function placePalms(placer: Placer, f: FurniturePoint, rotationY: number) {
+  const [fx, fz] = [Math.sin(rotationY), Math.cos(rotationY)], // out of the open front
+    [ax, az] = [fz, -fx]; // along it
+  for (const side of [-1, 1])
+    placer.placeAuthoritative({
+      id: `gen:palm-planter:${osmKey(f)}:${side}`,
+      kind: 'palm-planter',
+      modelId: FURNITURE['palm-planter'].modelId,
+      x: f.x + ax * side * PALM_ALONG_M - fx * PALM_BACK_M,
+      z: f.z + az * side * PALM_ALONG_M - fz * PALM_BACK_M,
+      rotationY,
+      scale: 1,
+      source: 'override',
+    });
 }

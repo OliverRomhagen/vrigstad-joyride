@@ -26,7 +26,8 @@ export type FurnitureKind =
   | 'ad-board'
   // at the bus stops (#3057)
   | 'bus-shelter'
-  | 'bus-stop-sign';
+  | 'bus-stop-sign'
+  | 'palm-planter';
 /** every model src/world/mesh/street-furniture.ts can build, so a misspelt id is a compile error */
 export type FurnitureModelId =
   | 'lamp-arm'
@@ -62,7 +63,8 @@ export type FurnitureModelId =
   | 'ad-board-blue'
   | 'ad-board-green'
   | 'bus-shelter'
-  | 'bus-stop-sign';
+  | 'bus-stop-sign'
+  | 'palm-planter';
 /** where a road or place is, for what furniture it gets; see context.ts */
 export type FurnitureContext = 'torget' | 'centre' | 'main' | 'residential' | 'outer' | 'path';
 /** osm: drawn where OpenStreetMap maps it; override: local knowledge in overrides.ts; procedural: a rule placed it */
@@ -175,6 +177,19 @@ export const BUS_STOP_SIGN = {
   bandH: 0.14,
   poleR: 0.03,
 } as const;
+/** a windmill palm in a concrete planter, in a collar of clipped shrubs, as JLT's stop in Brandstorp has two (m) */
+export const PALM_PLANTER = {
+  baseM: 0.9,
+  baseH: 0.55,
+  collarR: 0.6,
+  collarH: 0.7,
+  trunkH: 1.7,
+  leafM: 0.95,
+  /** every other fan tips up this much from level, the rest as much down (rad) */
+  leafTilt: 0.35,
+} as const;
+/** how high the palm's trunk ends, in its collar's top part (m) */
+export const PALM_TOP_M = PALM_PLANTER.baseH + PALM_PLANTER.collarH * 0.6 + PALM_PLANTER.trunkH;
 /** what a pitch's furniture is checked by; it is hand-placed (tallasen.ts), so it only keeps generated things off itself */
 const PITCH_SIDE = {
   clearanceM: 0.2,
@@ -438,6 +453,30 @@ export const FURNITURE: Readonly<Record<FurnitureKind, FurnitureDefinition>> = {
         depthM: 2 * BUS_STOP_SIGN.poleR,
       },
     ], // the pole
+  },
+  // placed by hand beside a shelter (bus-stops.ts); the planter and its shrubs stop a car, the palm above them doesn't
+  'palm-planter': {
+    kind: 'palm-planter',
+    modelId: 'palm-planter',
+    widthM: 2 * PALM_PLANTER.leafM, // the fans' spread, over the planter
+    depthM: 2 * PALM_PLANTER.leafM,
+    heightM: PALM_TOP_M + PALM_PLANTER.leafM * Math.sin(PALM_PLANTER.leafTilt),
+    clearanceM: 0.4,
+    carriagewayClearanceM: 0.6,
+    treeClearanceM: 1,
+    dedupeRadiusM: 2,
+    junctionKeepM: 0,
+    maxSlopeDeg: 10,
+    solids: [
+      {
+        x: 0,
+        y: (PALM_PLANTER.baseH + PALM_PLANTER.collarH) / 2,
+        z: 0,
+        widthM: 2 * PALM_PLANTER.collarR,
+        heightM: PALM_PLANTER.baseH + PALM_PLANTER.collarH,
+        depthM: 2 * PALM_PLANTER.collarR,
+      },
+    ],
   },
 };
 /** where a utility pole's three wires hang (m, model space): over the crossarm's ends and the pole's top */
