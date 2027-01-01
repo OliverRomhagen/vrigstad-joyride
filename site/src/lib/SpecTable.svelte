@@ -1,11 +1,11 @@
-<!-- Every type of car the game has, with the numbers it drives by (src/game/sim/vehicle-spec.ts) and the paints it comes in. -->
+<!-- Every type of car you can drive (so not the bus, #194), with the numbers it drives by (src/game/sim/vehicle-spec.ts) and the paints it comes in. -->
 <script lang="ts">
 import { VEHICLES } from '#game/render/vehicle-registry';
 import { Locomotion, NON_TOY_TYPES, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 import { colourName } from './colour-name';
 import { kmh } from './units';
 
-const rows = NON_TOY_TYPES.map(type => ({
+const rows = NON_TOY_TYPES.filter(type => type !== 'buss').map(type => ({
   type,
   ...VEHICLE_SPECS[type],
   models: VEHICLES.filter(v => v.archetype === type).map(v => v.name),

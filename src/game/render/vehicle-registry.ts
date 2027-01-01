@@ -535,6 +535,8 @@ export const VEHICLES = [
     police: false,
   },
 ] as const satisfies readonly (Record<string, unknown> & { archetype: CarType })[];
+/** The models Plåt-Pelle's ring shows in the wiki's garage: not the bus, which is three times as long as the ring's room and nobody drives (#194). */
+export const GARAGE_VEHICLES = VEHICLES.filter(v => v.archetype !== 'buss');
 export type VehicleId = (typeof VEHICLES)[number]['id'];
 export const vehicleDefinition = (id: string | null) => VEHICLES.find(v => v.id === id);
 /** A model's bolt-on anchors, or undefined for one that takes none. */
