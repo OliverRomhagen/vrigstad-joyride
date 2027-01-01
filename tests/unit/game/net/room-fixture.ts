@@ -64,11 +64,12 @@ export function room() {
     players.push(player);
     return player;
   }
-  function run(ms: number) {
+  // the room for `ms`, every player's frames running but those in `stopped`, which send nothing (a page in the background)
+  function run(ms: number, stopped: readonly { session: Session }[] = []) {
     for (const end = now + ms; now < end; ) {
       now += FRAME_MS;
       hub.advance(now);
-      for (const { session } of players) session.update();
+      for (const player of players) if (!stopped.includes(player)) player.session.update();
     }
   }
   return { join, run };

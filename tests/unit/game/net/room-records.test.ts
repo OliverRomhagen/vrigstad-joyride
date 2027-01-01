@@ -138,7 +138,7 @@ describe('Top tens in a room', () => {
   it('sends only what changed after the first, at most once every 2 s, rounded to a thousandth', () => {
     const tables: [string, number[]][] = [[DIVE, [7]]],
       records = new RoomRecords({ own: { tables: () => tables }, nameOf: () => 'Ada', nameChanges: () => 0 });
-    expect(records.toSend(0)).toEqual({ full: false, byId: [[DIVE, [7]]] });
+    expect(records.toSend(0)).toEqual({ full: true, byId: [[DIVE, [7]]] }); // the first is the whole table
     tables.push([TRIAL, [51.23456]]);
     expect(records.toSend(1000)).toBeUndefined(); // too soon after the last
     expect(records.toSend(2000)).toEqual({ full: false, byId: [[TRIAL, [51.235]]] });
@@ -151,5 +151,35 @@ describe('Top tens in a room', () => {
         [TRIAL, [51.235]],
       ],
     });
+    expect(records.toSend(20000)).toBeUndefined(); // nothing changed, and the whole table went 15 s ago
+    expect(records.toSend(25000)).toMatchObject({ full: true }); // and again 20 s after, whatever changed
+  });
+
+  it('brings back what the host dropped of a guest who went quiet, though neither sees anyone new', () => {
+    const { join, run } = room(),
+      a = join('a', 'Bo'),
+      b = join('b', 'Ada');
+    b.records.offer(DIVE, 7, RecordOrder.HIGHER);
+    run(3000);
+    expect(a.records.standings(DIVE, RecordOrder.HIGHER).map(s => s.value)).toEqual([7]);
+    run(5000, [b]); // b's page sends nothing for 5 s: the host drops them, and b never drops the host
+    expect(a.records.standings(DIVE, RecordOrder.HIGHER)).toEqual([]);
+    run(30000);
+    expect(a.session.nameOf('b')).toBe('Ada');
+    expect(a.records.standings(DIVE, RecordOrder.HIGHER)).toEqual([{ value: 7, who: 'Ada', at: null }]);
+  });
+
+  it('brings back a change refused as too soon with the next whole table', () => {
+    const tables: [string, number[]][] = [[DIVE, [7]]],
+      sender = new RoomRecords({ own: { tables: () => tables }, nameOf: () => 'Ada', nameChanges: () => 0 }),
+      receiver = new RoomRecords({ own: { tables: () => [] }, nameOf: () => 'Ada', nameChanges: () => 0 });
+    for (let t = 0; t <= 25000; t += 2000) {
+      if (t === 2000) tables[0] = [DIVE, [8]];
+      if (t === 4000) tables[0] = [DIVE, [9]];
+      const m = sender.toSend(t);
+      // the message of 4 s comes in bunched, right after the one of 2 s: refused
+      if (m) receiver.from('ada', m, t === 4000 ? 2500 : t);
+    }
+    expect(receiver.entries(DIVE)).toEqual([{ value: 9, who: 'Ada' }]);
   });
 });

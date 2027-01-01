@@ -15,6 +15,11 @@ const RECORD_ID = /^[a-z0-9][a-z0-9.-]{0,47}$/;
 const RECORDS_GAP_MS = 2000;
 /** ms within which a second message of a peer's records is refused: half the gap they're sent at, for a late one */
 const RECEIVE_GAP_MS = RECORDS_GAP_MS / 2;
+/**
+ * ms between two whole tables of this player's records, at the most: what the room missed of them comes back, a change
+ * refused as too soon (RECEIVE_GAP_MS) or the entries a host dropped while this player was silent to it (session.ts drop)
+ */
+const FULL_REFRESH_MS = 20000;
 /** how finely a value goes: to a thousandth, a time's ms */
 const SENT_PER_UNIT = 1000;
 
@@ -62,6 +67,7 @@ export class RoomRecords implements OthersRecords {
   private readonly sentById = new Map<string, string>(); // what the room last heard of each of this player's, as JSON
   private fullDue = false; // someone new is to hear the whole table
   private sentAt = Number.NEGATIVE_INFINITY;
+  private fullSentAt = Number.NEGATIVE_INFINITY; // when the whole table last went
   private changeCount = 0;
 
   constructor(g: RoomRecordsDeps) {
@@ -80,11 +86,12 @@ export class RoomRecords implements OthersRecords {
 
   /**
    * This player's records for the snapshot that goes at `clock` (ms), or undefined when none need go: the whole table
-   * after someone new was heard, else those that changed since they last went, at most once every RECORDS_GAP_MS.
+   * after someone new was heard and every FULL_REFRESH_MS, else those that changed since they last went, at most once
+   * every RECORDS_GAP_MS.
    */
   toSend(clock: number): RecordsMessage | undefined {
     if (clock - this.sentAt < RECORDS_GAP_MS) return undefined;
-    const full = this.fullDue,
+    const full = this.fullDue || clock - this.fullSentAt >= FULL_REFRESH_MS,
       byId: RecordsMessage['byId'] = [];
     for (const [id, values] of this.g.own.tables()) {
       if (!KNOWN_RECORD_IDS.has(id)) continue; // another's the room wouldn't show
@@ -98,6 +105,7 @@ export class RoomRecords implements OthersRecords {
     if (!full && !byId.length) return undefined;
     this.fullDue = false;
     this.sentAt = clock;
+    if (full) this.fullSentAt = clock;
     return { full, byId };
   }
 

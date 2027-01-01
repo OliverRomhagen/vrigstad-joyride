@@ -497,7 +497,8 @@ the players came. A guest shows a name from the table only when it has a name's 
 a name's length, else "Player n"; it keeps its own name and is told in a toast what the room calls it. Until the host
 has said, a player is shown by no name at all. Each player's top tens
 (`src/game/records-store.ts`) go as `records: { full, byId: [id, values][] }`, taking a snapshot's place reliably at
-most once every 2 s: the whole table once someone new is heard, else only what changed. The receiver checks each
+most once every 2 s: the whole table once someone new is heard and every 20 s, else only what changed. The whole table
+brings back what a peer missed: a change it refused, or what a host dropped of a guest who went quiet to it. The receiver checks each
 record's id and values, keeps only the records its own build shows (`src/game/record-ids.ts`), refuses a peer's second
 message within a second, sorts them by its own order and its own checks (`believableTime`, a dive's 0 to 10), and only
 shows them, beside its own, with the host's names: nothing of another player's is saved. A player's entries and name go
