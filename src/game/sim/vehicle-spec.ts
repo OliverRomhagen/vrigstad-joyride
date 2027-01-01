@@ -429,7 +429,7 @@ export const NON_TOY_TYPES: readonly CarType[] = (Object.keys(VEHICLE_SPECS) as 
   type => !VEHICLE_SPECS[type].toy,
 );
 
-/** The types the wiki's tables list: those you can drive. */
+/** The types you can drive: what the wiki's tables list, and what another player may name (net/session.ts). */
 export const DRIVEN_TYPES: readonly CarType[] = NON_TOY_TYPES.filter(type => canBeDriven(VEHICLE_SPECS[type]));
 
 /** The paints a new car of this type is picked from: a respray offers all of `cols`. */
