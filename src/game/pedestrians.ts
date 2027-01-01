@@ -313,6 +313,7 @@ export class Crowd {
   private passT = 0; // s until someone you pass can make a remark again
   private steps = 0; // updates so far: whether someone running back to their place did so the update before (headBack)
   private nextId = 1; // the id the next person to join the crowd gets
+  private seenFrom: Point = { x: 0, z: 0 }; // update's T: you or your car, where headBack's bathers are seen from
 
   constructor(g: CrowdDeps) {
     this.g = g;
@@ -917,8 +918,7 @@ export class Crowd {
       way.restS = 0;
     }
     way.step = this.steps;
-    const { player } = this.g,
-      unseen = Math.hypot(n.x - player.x, n.z - player.z) > BATHE_UNSEEN_M;
+    const unseen = Math.hypot(n.x - this.seenFrom.x, n.z - this.seenFrom.z) > BATHE_UNSEEN_M;
     _dir.x = 0;
     _dir.z = 0;
     n.lost = Math.max((n.lost ?? 0) - dt, dt); // on their way until there, as long as it takes
@@ -1207,6 +1207,7 @@ export class Crowd {
   update(T: Point, dt: number) {
     const { npcs } = this;
     this.steps++;
+    this.seenFrom = T;
     this.npcT -= dt;
     this.shoutT -= dt;
     this.passT -= dt;

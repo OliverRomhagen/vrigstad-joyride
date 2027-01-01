@@ -64,6 +64,8 @@ export class BatherMeshes implements BathingPoses {
   private readonly slopes: (Slope | null)[] = BATHER_SPOTS.map(() => null);
   // this frame's players with their arms up for the ball, by their place in COURT_SPOTS
   private readonly armsUp: (Npc | null)[] = [null, null];
+  // those whose towel was spread when last seen on their feet: knocked over, it stays there
+  private readonly spread = new WeakSet<Npc>();
 
   constructor(g: BatherMeshDeps) {
     this.g = g;
@@ -109,7 +111,11 @@ export class BatherMeshes implements BathingPoses {
     for (const n of this.g.crowd.npcs) {
       if (!n.towel || count >= MAX_TOWELS) continue;
       const spot = n.bathe?.spot;
-      if (spot !== undefined && (this.atRest(n, BatherKind.TOWEL) || n.down)) {
+      const atRest = this.atRest(n, BatherKind.TOWEL);
+      if (atRest) this.spread.add(n);
+      else if (!n.down) this.spread.delete(n);
+      else if (!this.spread.has(n)) continue; // knocked over with it rolled under their arm: it's under them somewhere
+      if (spot !== undefined && (atRest || n.down)) {
         // spread under them, or left where they lay when they were knocked over
         const s = BATHER_SPOTS[spot],
           g = this.slopeOf(spot),

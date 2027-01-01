@@ -1660,6 +1660,24 @@ describe('bathers at Slättsjöbadet, on the real lake and jetties (#2602)', () 
     expect(Math.hypot(n.x - s.x, n.z - s.z)).toBeLessThan(0.1);
   });
 
+  it('are not put on their spot in front of your car, however far off you got into it', () => {
+    const w = atBeach(13),
+      n = jettyBather(w);
+    w.jetty.keepOff = (o, x0, z0) => {
+      o.x = x0; // a wall all round them
+      o.z = z0;
+      return true;
+    };
+    const off = landmarkPoint(BATHING_JETTY, -10, 13);
+    n.x = off.x;
+    n.z = off.z;
+    w.player.x = BEACH_SPOT.x - 500; // where you got in, back in the village
+    w.drive.riding = true;
+    const carAt = { x: BEACH_SPOT.x, z: BEACH_SPOT.z };
+    for (let t = 0; t < 10; t += STEP_S) w.c.update(carAt, STEP_S);
+    expect(Math.hypot(n.x - off.x, n.z - off.z)).toBeLessThan(0.5);
+  });
+
   it('walk home off the jetty by its planks, not through the water', () => {
     const w = atBeach(13),
       n = jettyBather(w);

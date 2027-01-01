@@ -134,6 +134,31 @@ describe("drawing Slättsjöbadet's bathers (#2602)", () => {
     }
   });
 
+  it('leaves the towel where they lay when knocked over on it, but not at an empty spot when knocked over elsewhere', () => {
+    const [spot] = spotsOf(BatherKind.TOWEL),
+      n = bather(spot, { towel: '#e8c547' }),
+      { draw, towels } = setUp(n),
+      at = () => {
+        const m = new THREE.Matrix4();
+        towels().getMatrixAt(0, m);
+        return new THREE.Vector3().setFromMatrixPosition(m);
+      };
+    draw();
+    const spread = at();
+    n.down = true;
+    n.x += 3;
+    draw();
+    expect(towels().count).toBe(1);
+    expect(at()).toEqual(spread);
+    n.down = false; // up again and away with it, then knocked over 10 m off
+    n.lost = 3;
+    n.x += 7;
+    draw();
+    n.down = true;
+    draw();
+    expect(towels().count).toBe(0);
+  });
+
   it('lets nobody but a sunbather lie down, and draws no towel for anyone without one', () => {
     const others = BATHER_SPOTS.flatMap((s, i) => (s.kind === BatherKind.TOWEL ? [] : [bather(i)])),
       { meshes, draw, towels } = setUp(...others);
