@@ -125,6 +125,28 @@ export interface SolidBox {
   depthM: number;
 }
 
+/** A solid box at a placement's scale, in the placement's own frame: its middle (m, y from the foot) and half sizes (m). */
+export interface ScaledSolid {
+  x: number;
+  y: number;
+  z: number;
+  hx: number;
+  hy: number;
+  hz: number;
+}
+
+/** The solids of furniture of `kind` at `scale`, in its own frame, or undefined for a kind solid all through. */
+export function scaledSolids(kind: FurnitureKind, scale: number): ScaledSolid[] | undefined {
+  return FURNITURE[kind].solids?.map(b => ({
+    x: b.x * scale,
+    y: b.y * scale,
+    z: b.z * scale,
+    hx: (b.widthM * scale) / 2,
+    hy: (b.heightM * scale) / 2,
+    hz: (b.depthM * scale) / 2,
+  }));
+}
+
 /** A goal's inside width and height, how far back its net reaches at the ground and at the crossbar, and its posts' thickness (m). */
 export interface GoalSize {
   mouthM: number;

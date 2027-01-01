@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import type { WorldData } from '#world/data';
 import { placementFeet } from '#world/furniture/bales';
-import { FURNITURE, type FurnitureKind, type FurnitureModelId } from '#world/furniture/definitions';
+import { type FurnitureKind, type FurnitureModelId, scaledSolids } from '#world/furniture/definitions';
 import type { FurniturePlacement } from '#world/furniture/placement';
 import type { PlotBoundaries } from '#world/mesh/plot-boundaries';
 import { FURNITURE_MODELS, type StreetFurniture } from '#world/mesh/street-furniture';
@@ -149,6 +149,8 @@ export interface RapierLabState {
   furnitureKnocked(placementId: string, out: PropPose): boolean;
   /** the id of the street furniture that prop i is, null for a fence panel or a target: which shelter a shot met */
   propPlacementId(i: number): string | null;
+  /** whether the street furniture with this placement id is knocked loose and not back on its stand: it then blocks no one on foot where it stood */
+  isPlacementLoose(id: string): boolean;
   /** raises the range's red flag while a round runs, or lowers it */
   raiseFlag(up: boolean): void;
 }
@@ -202,7 +204,7 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
       s = p.scale,
       heightM = size.heightM * s,
       isLamp = p.kind === 'street-lamp',
-      { solids } = FURNITURE[p.kind];
+      solids = scaledSolids(p.kind, s);
     placements.push(p);
     specs.push({
       // where it is drawn: a bale on a pyramid lies in the groove of those under it
@@ -228,15 +230,7 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
               massKg: massKg * LAMP_ARM_SHARE,
             },
           ]
-        : solids?.map(b => ({
-            x: b.x * s,
-            y: b.y * s - heightM / 2,
-            z: b.z * s,
-            hx: (b.widthM * s) / 2,
-            hy: (b.heightM * s) / 2,
-            hz: (b.depthM * s) / 2,
-            massKg: massKg / solids.length,
-          })),
+        : solids?.map(b => ({ ...b, y: b.y - heightM / 2, massKg: massKg / solids.length })),
       hollow: solids ? true : undefined,
     });
   }
@@ -416,5 +410,9 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
       return true;
     },
     propPlacementId: i => (i >= 0 && i < furnitureProps ? placements[i].id : null),
+    isPlacementLoose: id => {
+      const i = specById.get(id);
+      return i !== undefined && world.isLoose(i);
+    },
   };
 }
