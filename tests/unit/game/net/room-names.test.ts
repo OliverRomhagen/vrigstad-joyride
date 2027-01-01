@@ -78,7 +78,7 @@ describe('Names in a room', () => {
     expect([a.session.nameOf('b'), a.session.nameOf('c')]).toEqual(['Ada', unnamed(3)]);
   });
 
-  it('keeps the names of those who left until the room ends with its host', () => {
+  it('forgets the name of one who left, and every name when the room ends with its host', () => {
     const { join, run } = room(),
       a = join('a', 'Bo'),
       b = join('b', 'Ada'),
@@ -86,7 +86,7 @@ describe('Names in a room', () => {
     run(1000);
     b.session.leave();
     run(1000);
-    expect([a.session.nameOf('b'), c.session.nameOf('b')]).toEqual(['Ada', 'Ada']);
+    expect([a.session.nameOf('b'), c.session.nameOf('b'), c.session.nameOf('a')]).toEqual([null, null, 'Bo']);
     a.session.leave();
     run(100);
     expect([c.session.nameOf('a'), c.session.nameOf('b')]).toEqual([null, null]);

@@ -486,7 +486,7 @@ export class Session {
     } else if (from === this.host) this.cars.fromHost(m);
     if (m.rules && from === this.host && !this.hosting) this.hostRulesFrom(m.rules, m.snap ? m.snap.t : null);
     if (m.names && from === this.host && !this.hosting) this.names?.fromHost(m.names, m.snap ? m.snap.t : null);
-    if (m.records) this.records?.from(from, m.records);
+    if (m.records) this.records?.from(from, m.records, clock);
     if (m.snap) this.snapshot(from, m.snap, clock);
     if (this.hosting) this.sendReplies(clock); // here too: a host in the background answers though its frames stopped
   };
@@ -570,7 +570,8 @@ export class Session {
     this.handoverUntil.delete(peer);
     this.seatMovedBy.delete(peer);
     this.fights?.drop(peer);
-    if (this.hosting) this.names?.left(peer);
+    this.names?.left(peer); // their name and their entries go with them: back with a reload, they'd show twice
+    this.records?.drop(peer);
     this.hide(peer);
     this.cars.remove(peer);
   }

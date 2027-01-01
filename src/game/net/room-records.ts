@@ -2,9 +2,10 @@
 // values of their own top tens (../records-store.ts), and keeps everyone else's, which the places that show a top ten
 // mix in with the player's own, by the host's names (room-names.ts). What a peer sends is only ever shown, never
 // saved: each list is sorted and checked by the receiver's own order and rules (RecordsStore.standings), so the
-// sender's order is never trusted. The entries of a player who left stay until the room ends. No three.js or DOM here.
+// sender's order is never trusted, and only the records this build shows are kept (record-ids.ts). A player's entries
+// go when they leave: one who reloads comes back with another id, and would show twice. No three.js or DOM here.
+import { KNOWN_RECORD_IDS } from '#game/record-ids';
 import { type OthersRecords, type RecordsStore, TOP_KEPT } from '#game/records-store';
-import { tooBig } from './relay-protocol';
 
 /** The most records one message may hold: past the game's, with room for more */
 export const MAX_RECORD_IDS = 64;
@@ -12,6 +13,8 @@ export const MAX_RECORD_IDS = 64;
 const RECORD_ID = /^[a-z0-9][a-z0-9.-]{0,47}$/;
 /** ms between two messages with this player's records, at the least: they go reliably, in a snapshot's place */
 const RECORDS_GAP_MS = 2000;
+/** ms within which a second message of a peer's records is refused: half the gap they're sent at, for a late one */
+const RECEIVE_GAP_MS = RECORDS_GAP_MS / 2;
 /** how finely a value goes: to a thousandth, a time's ms */
 const SENT_PER_UNIT = 1000;
 
@@ -37,8 +40,7 @@ export const isRecordsMessage = (v: unknown): v is RecordsMessage => {
     byId.length <= MAX_RECORD_IDS &&
     byId.every(
       p => Array.isArray(p) && p.length === 2 && typeof p[0] === 'string' && RECORD_ID.test(p[0]) && isValues(p[1]),
-    ) &&
-    !tooBig(JSON.stringify(v))
+    )
   );
 };
 
@@ -56,6 +58,7 @@ interface RoomRecordsDeps {
 export class RoomRecords implements OthersRecords {
   private readonly g: RoomRecordsDeps;
   private readonly byPeer = new Map<string, Map<string, number[]>>(); // each other player's values, by record id
+  private readonly heardAt = new Map<string, number>(); // when each peer's records last came in (ms, this clock)
   private readonly sentById = new Map<string, string>(); // what the room last heard of each of this player's, as JSON
   private fullDue = false; // someone new is to hear the whole table
   private sentAt = Number.NEGATIVE_INFINITY;
@@ -84,7 +87,7 @@ export class RoomRecords implements OthersRecords {
     const full = this.fullDue,
       byId: RecordsMessage['byId'] = [];
     for (const [id, values] of this.g.own.tables()) {
-      if (!RECORD_ID.test(id)) continue;
+      if (!KNOWN_RECORD_IDS.has(id)) continue; // another's the room wouldn't show
       const sent = values.slice(0, TOP_KEPT).map(v => Math.round(v * SENT_PER_UNIT) / SENT_PER_UNIT),
         text = JSON.stringify(sent);
       if (!full && this.sentById.get(id) === text) continue;
@@ -98,18 +101,29 @@ export class RoomRecords implements OthersRecords {
     return { full, byId };
   }
 
-  /** The records the player `peer` sent (checked on arrival: isRecordsMessage). */
-  from(peer: string, m: RecordsMessage) {
-    let table = this.byPeer.get(peer);
-    if (!table || m.full) {
-      table = new Map();
-      this.byPeer.set(peer, table);
-    }
+  /**
+   * The records the player `peer` sent at `clock` (ms; checked on arrival: isRecordsMessage): only those this build
+   * shows, at most MAX_RECORD_IDS of them, and none when they come within RECEIVE_GAP_MS of the last.
+   */
+  from(peer: string, m: RecordsMessage, clock: number) {
+    if (clock - (this.heardAt.get(peer) ?? Number.NEGATIVE_INFINITY) < RECEIVE_GAP_MS) return;
+    this.heardAt.set(peer, clock);
+    const old = this.byPeer.get(peer),
+      table = m.full || !old ? new Map<string, number[]>() : new Map(old);
     for (const [id, values] of m.byId) {
-      if (values.length) table.set(id, [...values]);
-      else table.delete(id);
+      if (!KNOWN_RECORD_IDS.has(id)) continue;
+      if (!values.length) table.delete(id);
+      else if (table.has(id) || table.size < MAX_RECORD_IDS) table.set(id, [...values]);
     }
+    if (sameTable(old, table)) return;
+    this.byPeer.set(peer, table);
     this.changeCount++;
+  }
+
+  /** The player `peer` left: their entries go, as their name does (room-names.ts). */
+  drop(peer: string) {
+    this.heardAt.delete(peer);
+    if (this.byPeer.delete(peer)) this.changeCount++;
   }
 
   /** Each other player's values for `id`, with the name the host gave them; none for a player the host hasn't named. */
@@ -127,8 +141,20 @@ export class RoomRecords implements OthersRecords {
   /** The room ended, or this player is in another: nobody else's records, and the whole table goes to the next. */
   reset() {
     this.byPeer.clear();
+    this.heardAt.clear();
     this.sentById.clear();
     this.fullDue = true;
     this.changeCount++;
   }
+}
+
+// whether two peers' tables hold the same values for the same ids
+function sameTable(a: ReadonlyMap<string, number[]> | undefined, b: ReadonlyMap<string, number[]>) {
+  if (!a) return !b.size;
+  if (a.size !== b.size) return false;
+  for (const [id, values] of b) {
+    const was = a.get(id);
+    if (!was || was.length !== values.length || was.some((v, i) => v !== values[i])) return false;
+  }
+  return true;
 }

@@ -4,6 +4,7 @@
 // its splash, and keeps no record until there are bathers for it to soak. And the hints: how to dive, the first time you stand on a platform, and once after a step off the
 // edge, which is a plain fall. The rules are in sim/dive.ts. No three.js, no DOM.
 import { DIVING_TOWER } from '#world/diving-tower';
+import { couldBeDive, diveRecordId } from './record-ids';
 import { placeOf, placeWord, RecordOrder, type RecordsStore } from './records-store';
 import { DiveKind, type DiveResult, levelOf } from './sim/dive';
 
@@ -51,9 +52,9 @@ export class DiveRun {
       this.g.toast(line, SCORE_S);
       return line;
     }
-    const id = `dive.${levelOf(fromM)}`,
-      outcome = this.g.records.offer(id, r.score, RecordOrder.HIGHER),
-      rows = this.g.records.standings(id, RecordOrder.HIGHER),
+    const id = diveRecordId(levelOf(fromM)),
+      outcome = this.g.records.offer(id, r.score, RecordOrder.HIGHER, couldBeDive),
+      rows = this.g.records.standings(id, RecordOrder.HIGHER, couldBeDive),
       place = placeOf(rows, outcome.at ?? null),
       top = rows[0],
       bestLine =

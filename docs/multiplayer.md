@@ -496,9 +496,10 @@ rules refuse, or none, is "Spelare n", by the order the players came. A guest ke
 toast what the room calls it; until the host has said, a player is shown by no name at all. Each player's top tens
 (`src/game/records-store.ts`) go as `records: { full, byId: [id, values][] }`, taking a snapshot's place reliably at
 most once every 2 s: the whole table once someone new is heard, else only what changed. The receiver checks each
-record's id and values, sorts them by its own order and its own checks (`believableTime`), and only shows them, beside
-its own, with the host's names: nothing of another player's is saved. A player's entries stay after they leave, until
-the room ends with its host. Names are unique only within a room: across rooms, and kept for good, they need the
+record's id and values, keeps only the records its own build shows (`src/game/record-ids.ts`), refuses a peer's second
+message within a second, sorts them by its own order and its own checks (`believableTime`, a dive's 0 to 10), and only
+shows them, beside its own, with the host's names: nothing of another player's is saved. A player's entries and name go
+when they leave, as one who reloads comes back with a new id and would show twice. Names are unique only within a room: across rooms, and kept for good, they need the
 server leaderboard in #2696.
 
 **RC planes shooting each other** (#703; `src/game/net/toy-fights.ts`). The shooter tests its own

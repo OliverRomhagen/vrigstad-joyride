@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isRecordsMessage, MAX_RECORD_IDS, RoomRecords } from '#game/net/room-records';
+import { couldBeDive } from '#game/record-ids';
 import { believableTime, RecordOrder } from '#game/records-store';
 import { room } from './room-fixture';
 
@@ -8,6 +9,16 @@ const TRIAL = 'rings.torget-trial',
 const couldBe = (t: number) => believableTime(t, 60) !== null;
 
 describe('Top tens in a room', () => {
+  it('checks the others’ values as it checks its own, with the record’s own check', () => {
+    const { join, run } = room(),
+      a = join('a', 'Bo'),
+      b = join('b', 'Ada');
+    run(1500); // past b's own first records, a second before
+    b.transport.send({ records: { full: true, byId: [[DIVE, [99, 8]]] } }, true); // no dive scores 99
+    run(1000);
+    expect(a.records.standings(DIVE, RecordOrder.HIGHER, couldBeDive).map(s => s.value)).toEqual([8]);
+  });
+
   it('shows each player the room’s top ten, the others by the host’s names, sorted by the receiver’s own order', () => {
     const { join, run } = room(),
       a = join('a', 'Bo'),
@@ -43,20 +54,50 @@ describe('Top tens in a room', () => {
 
   it('shows nothing of a player the host has not named yet', () => {
     const records = new RoomRecords({ own: { tables: () => [] }, nameOf: () => null, nameChanges: () => 0 });
-    records.from('b', { full: true, byId: [[DIVE, [3]]] });
+    records.from('b', { full: true, byId: [[DIVE, [3]]] }, 0);
     expect(records.entries(DIVE)).toEqual([]);
   });
 
-  it('keeps a player’s entries after they leave, until the room ends with its host', () => {
+  it('keeps only the records this build shows, refuses a second message within a second, and counts only changes', () => {
+    const records = new RoomRecords({ own: { tables: () => [] }, nameOf: () => 'Ada', nameChanges: () => 0 }),
+      before = records.changes;
+    records.from(
+      'b',
+      {
+        full: true,
+        byId: [
+          ['dive.nowhere', [3]],
+          [DIVE, [4]],
+        ],
+      },
+      0,
+    );
+    expect([records.entries('dive.nowhere'), records.entries(DIVE)]).toEqual([[], [{ value: 4, who: 'Ada' }]]);
+    expect(records.changes).toBe(before + 1);
+    records.from('b', { full: false, byId: [[DIVE, [9]]] }, 500); // too soon after the last
+    expect(records.entries(DIVE)).toEqual([{ value: 4, who: 'Ada' }]);
+    records.from('b', { full: true, byId: [[DIVE, [4]]] }, 1500); // the same again
+    expect(records.changes).toBe(before + 1);
+    records.from('b', { full: false, byId: [[TRIAL, [50]]] }, 3000);
+    expect(records.entries(DIVE)).toHaveLength(1); // a change keeps the rest
+    expect(records.entries(TRIAL)).toEqual([{ value: 50, who: 'Ada' }]);
+    records.drop('b');
+    expect(records.entries(DIVE)).toEqual([]);
+    expect(records.changes).toBe(before + 3);
+  });
+
+  it('drops a player’s entries when they leave, and everyone else’s when the room ends with its host', () => {
     const { join, run } = room(),
       a = join('a', 'Bo'),
       b = join('b', 'Ada'),
       c = join('c', 'Cissi');
     b.records.offer(DIVE, 7, RecordOrder.HIGHER);
+    a.records.offer(DIVE, 5, RecordOrder.HIGHER);
     run(1000);
+    expect(c.records.standings(DIVE, RecordOrder.HIGHER).map(s => s.who)).toEqual(['Ada', 'Bo']);
     b.session.leave();
     run(1000);
-    expect(c.records.standings(DIVE, RecordOrder.HIGHER)).toEqual([{ value: 7, who: 'Ada', at: null }]);
+    expect(c.records.standings(DIVE, RecordOrder.HIGHER)).toEqual([{ value: 5, who: 'Bo', at: null }]);
     a.session.leave();
     run(100);
     expect(c.records.standings(DIVE, RecordOrder.HIGHER)).toEqual([]);

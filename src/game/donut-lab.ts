@@ -2,10 +2,10 @@
 // big over the road while the combo lives, with a pop for each turn and switch, and keeps your top ten, shown under the
 // hint on the car park (in a multiplayer room, the room's). Page code: it uses the DOM.
 import { TURBO_S } from './cars';
+import { couldBeDonuts, DONUT_RECORD_ID } from './record-ids';
 import { RecordOrder, type RecordsStore, standingLines } from './records-store';
 import { DONUT, type DonutCar, DonutEnd, newDonutRun, onDonutLot, stepDonuts } from './sim/donuts';
 
-const BEST_ID = 'donuts.score';
 const ENDED: Record<DonutEnd, string> = {
   [DonutEnd.FIRE_OUT]: 'The fire went out',
   [DonutEnd.OFF_LOT]: 'You left the car park',
@@ -93,7 +93,7 @@ export class DonutLab {
 
   private finish(why: DonutEnd) {
     const { score } = this.run,
-      { isRecord, at } = this.g.records.offer(BEST_ID, score, RecordOrder.HIGHER);
+      { isRecord, at } = this.g.records.offer(DONUT_RECORD_ID, score, RecordOrder.HIGHER, couldBeDonuts);
     this.latestAt = at ?? null;
     this.pop.replaceChildren();
     this.say(this.end, isRecord ? 'record' : 'lost', `${isRecord ? 'New best!' : ENDED[why]} ${score}`);
@@ -138,7 +138,7 @@ export class DonutLab {
       const { records } = this.g;
       if (records.changes !== this.shownChanges) {
         this.shownChanges = records.changes;
-        this.drawTopTen(records.standings(BEST_ID, RecordOrder.HIGHER));
+        this.drawTopTen(records.standings(DONUT_RECORD_ID, RecordOrder.HIGHER, couldBeDonuts));
       }
       return;
     }

@@ -114,8 +114,9 @@ export class RoomNames {
     this.settle();
   }
 
-  /** As the host: the guest `id` left. Their name stays shown by their entries; the table no longer holds it. */
+  /** The player `id` left: their name goes, and as the host, from the table, which may free it for another. */
   left(id: string) {
+    if (this.shownById.delete(id)) this.changeCount++;
     if (!this.askedById.delete(id)) return;
     this.givenById.delete(id);
     this.settle();
