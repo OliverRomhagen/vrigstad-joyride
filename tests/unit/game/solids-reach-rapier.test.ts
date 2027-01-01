@@ -37,6 +37,9 @@ const BARRIERS_REACH_RAPIER: Record<string, { line?: string; text: string }> = {
   'arena.obstacles': ARENA_PHYSICS,
   'arena.fixtures': ARENA_PHYSICS,
   trunks: { text: 'get trunks() { return treeTrunks; }' }, // as the gate, through the drive
+  // the Rapier car needs no door: openRoom cuts the salon out of BuildingIndex only, so in Rapier the house is still
+  // solid, and its front wall stands just outside the shut leaf
+  salonDoor: { text: 'for (const r of rooms) openRoom(buildings, r);' },
 };
 
 describe('what main.ts adds to the buildings', () => {
