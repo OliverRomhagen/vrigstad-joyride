@@ -84,6 +84,17 @@ describe('rc plane: flying', () => {
     expect(liftShare(RC_PLANE.STALL_MS * 0.8)).toBeCloseTo(0.5);
   });
 
+  it('climbs to near its ceiling at full throttle, where its pull fades out', () => {
+    const p = thrown();
+    let top = 0;
+    for (let t = 0; t < 90; t += DT) {
+      stepPlane(p, { bank: 0, climb: 0.3, throttle: 1 }, field(), DT);
+      top = Math.max(top, p.y);
+    }
+    expect(top).toBeGreaterThan(RC_PLANE.CEILING_M * 0.85);
+    expect(top).toBeLessThanOrEqual(RC_PLANE.CEILING_M);
+  });
+
   it('runs out of pull at the ceiling, so it cannot climb out of sight', () => {
     const p = thrown();
     p.y = RC_PLANE.CEILING_M + 5;

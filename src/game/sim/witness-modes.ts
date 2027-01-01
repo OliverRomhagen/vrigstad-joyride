@@ -1,6 +1,5 @@
-// What the rest of the game reads of the witnesses (the lab `witnesses`, #34): the kinds of deed, a witness's modes and
-// the plain data on a pedestrian. Kept apart from sim/witnesses.ts so the crowd, main.ts and the debug view, which load
-// with the flag off, don't take the deeds and their stepping with them: those load behind the flag (witness-lab.ts).
+// What the rest of the game reads of the witnesses (#34): the kinds of deed, a witness's modes and the plain data on a
+// pedestrian. Kept apart from sim/witnesses.ts, the deeds and their stepping, which only witness-lab.ts needs.
 import { hashInts } from '#world/random';
 import { type Eye, litShare, SENSES, SenseKind, type SenseSpec, type SightTarget, sightRangeM } from './senses';
 
@@ -117,6 +116,13 @@ export interface Witness {
   needS: number;
   /** you have been farther than `CALL_DROP_M` during their call: coming within it now is reaching them */
   doerWasFar: boolean;
+  /** they saw it as the one your shot hit: they don't lose their nerve, and their call is quicker (`VICTIM_CALL_S`) */
+  isVictim: boolean;
+  /**
+   * the deed your shot hit them in (`Deed.id`, 0 for none), kept until they have called about it or been stopped: one
+   * knocked over by it, whose witnessing the crowd drops while they lie there, calls once they are up
+   */
+  victimDeedId: number;
 }
 
 export const newWitness = (attentive = 1): Witness => ({
@@ -132,15 +138,22 @@ export const newWitness = (attentive = 1): Witness => ({
   seenS: 0,
   needS: 0,
   doerWasFar: false,
+  isVictim: false,
+  victimDeedId: 0,
 });
 
 /** Whether `w` is witnessing anything: the crowd leaves their walk alone while they are. */
 export const witnessing = (w: Readonly<Witness> | undefined): w is Witness =>
   w !== undefined && w.mode !== WitnessMode.NONE;
 
-/** Ends whatever `w` was doing: knocked down mid-call, or the deed forgotten. */
+/**
+ * Ends whatever `w` was doing: knocked down mid-call, or the deed forgotten. A victim's deed (`victimDeedId`) stays, so
+ * one knocked over by the shot still calls once up; forgetting you clears it too.
+ */
 export function dropWitness(w: Witness): void {
   w.mode = WitnessMode.NONE;
   w.s = 0;
+  w.deedId = 0;
   w.nextDeedId = 0;
+  w.isVictim = false;
 }

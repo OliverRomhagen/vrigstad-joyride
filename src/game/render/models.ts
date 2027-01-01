@@ -34,6 +34,7 @@ type Profile = {
   wz: number[];
   len: number;
   extra?: (c: string) => BoxPart[];
+  wheelK?: number; // its wheels' size, as a multiple of a car's
 };
 /**
  * A person's mesh: the legs (and the player's arms) swing as they walk. Each arm's forearm (person-body.ts's atElbow) bends
@@ -284,6 +285,33 @@ export const PROFILES: Record<string, Profile> = {
     ],
   },
 };
+// the bus, until its model loads or out of its range: a white box with a band of windows and the red skirt
+PROFILES.buss = {
+  body: [
+    [-7.42, 0.3],
+    [7.42, 0.3],
+    [7.42, 1.85],
+    [-7.3, 1.85],
+  ],
+  glass: [
+    [-7.3, 1.84],
+    [7.42, 1.84],
+    [7.42, 3.1],
+    [-6.95, 3.1],
+  ],
+  roof: [
+    [-6.95, 3.09],
+    [7.42, 3.09],
+    [7.3, 3.4],
+    [-6.8, 3.4],
+  ],
+  w: 2.55,
+  gw: 2.5,
+  wz: [-4.54, 2.72, 4.31],
+  len: 14.85,
+  wheelK: 1.6,
+  extra: () => [[2.72, 0.2, 14.7, 0, 0.4, 0, '#d72136']],
+};
 PROFILES.polis = Object.assign({}, PROFILES.volvo, {
   extra: (): BoxPart[] => [
     [1.78, 0.2, 3.2, 0, 0.7, 0.2, '#1f4fa3'],
@@ -357,9 +385,20 @@ function softCar(t: CarType, c: string) {
     [extrude(P.glass, P.gw, 0.05), GLASS],
     [extrude(P.roof, P.gw + 0.04, 0.03), c],
   ];
+  const k = P.wheelK ?? 1;
   for (const x of [-0.8, 0.8])
     for (const z of P.wz)
-      parts.push([tyreGeo.clone().translate(x, 0.32, z), TYRE], [hubGeo.clone().translate(x, 0.32, z), '#a3a39e']);
+      for (const [geo, paint] of [
+        [tyreGeo, TYRE],
+        [hubGeo, '#a3a39e'],
+      ] as const)
+        parts.push([
+          geo
+            .clone()
+            .scale(k, k, k)
+            .translate(x * k, 0.32 * k, z),
+          paint,
+        ]);
   for (const z of [-1, 1]) parts.push(boxPart([P.w + 0.1, 0.17, 0.18, 0, 0.5, z * (P.len / 2 + 0.05), '#2b2b2b']));
   for (const p of [...lamps(P.len / 2 + 0.07), ...(P.extra ? P.extra(c) : [])]) parts.push(boxPart(p));
   return mergeGeo(parts);

@@ -20,6 +20,29 @@ describe('who a swing finds', () => {
     expect(swingTarget([behind, side, far, down], 0, 0, 0, shove)).toBeNull();
   });
 
+  it('with no one standing in reach, finds the nearest who is down, by where their hips lie', () => {
+    const lies = new Map<object, { x: number; z: number }>(),
+      hipsOf = (p: object, out: { x: number; z: number }) => {
+        const at = lies.get(p);
+        if (!at) return false;
+        out.x = at.x;
+        out.z = at.z;
+        return true;
+      };
+    const near = { x: 5, z: 5, down: true }, // stood far off, but the body lies in front of you
+      far = { x: 0, z: -0.5, down: true }; // stood in front of you, but was thrown out of reach
+    lies.set(near, { x: 0.1, z: -1 });
+    lies.set(far, { x: 0, z: -(shove.reachM + 0.5) });
+    expect(swingTarget([far, near], 0, 0, 0, shove, undefined, { hipsOf })).toBe(near);
+    // someone standing in reach comes first, though the body lies nearer
+    const standing = { x: 0, z: -1.2 };
+    lies.set(near, { x: 0, z: -0.3 });
+    expect(swingTarget([near, standing], 0, 0, 0, shove, undefined, { hipsOf })).toBe(standing);
+    // lying behind you is out of the arc, as standing there would be
+    lies.set(near, { x: 0, z: 1 });
+    expect(swingTarget([near], 0, 0, 0, shove, undefined, { hipsOf })).toBeNull();
+  });
+
   it('turns with your heading', () => {
     const east = { x: 1, z: 0 };
     expect(swingTarget([east], 0, 0, Math.PI / 2, shove)).toBe(east);

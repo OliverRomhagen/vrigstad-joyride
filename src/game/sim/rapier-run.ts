@@ -12,7 +12,8 @@ export interface RapierRunDeps {
   /** the pedestrians: the ones near the player join the world, for shots to hit */
   people: readonly PersonBody[];
   player: { x: number; z: number };
-  inCar(): boolean;
+  /** whether you ride something (game.ride), with no body of your own on foot */
+  riding(): boolean;
   /** the car the player drives, while in one */
   playerCar(): CarBody | null;
   /** the people cars stop at (Plåt-Pelle, #2041, and Galne Gunnar): where each stands, or null while they're out of the
@@ -63,7 +64,7 @@ export function runRapierWorld(
     const t0 = now();
     try {
       const viewer = g.playerCar() ?? g.player;
-      world.follow(g.cars, g.inCar() ? null : g.player, viewer, g.playerCar());
+      world.follow(g.cars, g.riding() ? null : g.player, viewer, g.playerCar());
       world.followPeople(g.people, viewer);
       for (let k = 0; k < g.solidPeople.length; k++) {
         const who = g.solidPeople[k];

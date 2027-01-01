@@ -3,6 +3,7 @@
 // registered once, in an Items list, by the module the item belongs to.
 import { choice, command, int, optional } from '#game/command-args';
 import { type Commands, isKebabCase, refuse } from '#game/commands';
+import type { Rideable } from './riding';
 
 /** What sort of thing an item is. */
 export const ItemKind = {
@@ -167,9 +168,9 @@ export const INVENTORY_REFUSAL = {
   NO_ROOM: 'no-room',
 } as const;
 
-/** Whose pockets and hands the commands change, and whether they drive. */
+/** Whose pockets and hands the commands change, and what they ride, if anything. */
 export interface Carrier {
-  readonly inCar: boolean;
+  readonly ride: Rideable | null;
   readonly inventory: Inventory;
 }
 
@@ -202,7 +203,7 @@ export function registerInventoryCommands(
       access: 'player',
       args: [item()],
       run: ({ item: id }) => {
-        if (who.inCar && !items.get(id)?.keptInCar) return refuse(INVENTORY_REFUSAL.IN_CAR, 'Not while you drive.');
+        if (who.ride && !items.get(id)?.keptInCar) return refuse(INVENTORY_REFUSAL.IN_CAR, 'Not while you drive.');
         const why = hold(items, who.inventory, id);
         if (why) return refuse(why, HOLD_REASON[why](nameOf(id)));
         changed(id);
