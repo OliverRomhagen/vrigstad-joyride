@@ -1328,7 +1328,7 @@ const buildMode = new BuildMode({
     scene.add(...draw.meshes); if (draw.wires) scene.add(draw.wires);
     furniture.draw = draw;
     furniture.layout = { ...furniture.layout, placements };
-    glass.setPanes(panesOf(placements, groundAt)); for (const p of glass.panes) if (breakables.isBroken(p.id)) draw.setPaneBroken(p.placementId, p.k, true);   // the glass where the shelters now stand, and what is broken still broken in the new drawing
+    glass.setPanes(panesOf(placements, groundAt)); const drawnBroken = new Set<string>(); for (const p of glass.panes) if (breakables.isBroken(p.id)) { draw.setPaneBroken(p.placementId, p.k, true); drawnBroken.add(p.id); } glassShards.keepOnly(id => drawnBroken.has(id));   // the glass where the shelters now stand, and what is broken still broken in the new drawing, its shards still down; a pane drawn whole, or gone, takes its shards with it
   },
   focus: () => { const c = game.ride ?? player; return { x: c.x, y: groundAt(c.x, c.z) + 1, z: c.z }; },
   // the game already shows what's saved: it becomes the base the next previews start from, so nothing flashes back
@@ -1902,7 +1902,7 @@ const gunLook = (weapon: WeaponId | null, build?: GunBuild) => { gunInHand = wea
 // each shelter's back and ends are panes that your car, shots and swings break one at a time: gone in a burst of shards
 // and a crash of glass, and back PANE_BACK_S later. The record is sim/breakables.ts; the frame and roof stay standing
 const breakables = new Breakables(), glassShards = new GlassShards(scene, groundAt);
-const glass = new Glass({ breakables, nowS: () => game.clockS, groundAt, knockedPose: (id, out) => !!rapierLab?.furnitureKnocked(id, out), broke: (pane, at) => { furniture.draw.setPaneBroken(pane.placementId, pane.k, true); glassShards.burst(pane, at); }, mended: pane => furniture.draw.setPaneBroken(pane.placementId, pane.k, false), sounded: (x, y, z, hardness) => impactSound.paneBroke(x, y, z, hardness) }, panesOf(furniture.layout.placements, groundAt));
+const glass = new Glass({ breakables, nowS: () => game.clockS, groundAt, knockedPose: (id, out) => !!rapierLab?.furnitureKnocked(id, out), broke: (pane, at) => { furniture.draw.setPaneBroken(pane.placementId, pane.k, true); glassShards.burst(pane, at); }, mended: pane => { furniture.draw.setPaneBroken(pane.placementId, pane.k, false); glassShards.mend(pane.id); }, sounded: (x, y, z, hardness) => impactSound.paneBroke(x, y, z, hardness) }, panesOf(furniture.layout.placements, groundAt));
 loop.addStepUpdate(dt => { glass.step(); const c = game.inCar ? game.pcar : null; if (c && !c.T.toy) glass.drive(c, dt); glassShards.update(dt); });   // before Rapier's own step, which joins the loop once loaded: the pane breaks as the car meets the frame. The shards fly on the steps too, in game time
 // ---------- melee (#2185) ----------
 // with nothing in your hands Fire shoves and Aim kicks (#616), with the shovel Fire swings it (#341); the weapons hand
