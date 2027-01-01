@@ -73,8 +73,8 @@ export class DiveRun {
     this.hinted = true;
     this.g.toast(
       touch
-        ? 'Jump: dive · joystick: somersault and twist · hold Jump: tuck'
-        : 'Space: dive · W/S: somersault · A/D: twist · hold Space: tuck',
+        ? 'Walk to the edge, then Jump: dive · joystick: somersault and twist · hold Jump: tuck'
+        : 'Walk to the edge, then Space: dive · W/S: somersault · A/D: twist · hold Space: tuck',
       HINT_S,
     );
   }

@@ -76,8 +76,8 @@ describe('DiveRun', () => {
     keys.dives.onBoard(false);
     keys.dives.onBoard(false);
     touch.dives.onBoard(true);
-    expect(keys.said).toEqual(['Space: dive · W/S: somersault · A/D: twist · hold Space: tuck']);
-    expect(touch.said).toEqual(['Jump: dive · joystick: somersault and twist · hold Jump: tuck']);
+    expect(keys.said).toEqual(['Walk to the edge, then Space: dive · W/S: somersault · A/D: twist · hold Space: tuck']);
+    expect(touch.said).toEqual(['Walk to the edge, then Jump: dive · joystick: somersault and twist · hold Jump: tuck']);
     keys.dives.fellIn(false);
     keys.dives.fellIn(false);
     expect(keys.said.slice(1)).toEqual(['A step off is no dive: press Space to score']);
