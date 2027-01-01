@@ -641,7 +641,7 @@ const NO_SIZE = new THREE.Matrix4().makeScale(0, 0, 0);
 /**
  * Where one placement's panes are drawn: panes.length instances from `first` in `mesh`, each at `base` (the placement's
  * own matrix) times its `local` box, and which of them are broken. A pane of a detached placement is a child of its
- * object, in `children`, until it goes back; `isDetached` says whether it is.
+ * object, in `children`, until it goes back; `object` is that object while it is detached, null while it stands.
  */
 interface PaneSlots {
   mesh: THREE.InstancedMesh;
@@ -650,7 +650,7 @@ interface PaneSlots {
   local: readonly THREE.Matrix4[];
   broken: boolean[];
   children: (THREE.Mesh | null)[];
-  isDetached: boolean;
+  object: THREE.Group | null;
 }
 
 /**
@@ -799,7 +799,7 @@ export class StreetFurniture {
         local,
         broken: local.map(() => false),
         children: local.map(() => null),
-        isDetached: false,
+        object: null,
       });
     });
     mesh.castShadow = mesh.receiveShadow = true;
@@ -811,18 +811,19 @@ export class StreetFurniture {
 
   /**
    * Hides pane k of the placement with id `placementId` while it is broken, and shows it again once it is mended; a
-   * knocked placement's object (detach) loses a broken pane at once and gets a mended one back when it goes back on its
-   * stand. False when it has no pane k drawn here.
+   * knocked placement's object (detach) loses a broken pane at once and gets a mended one back at once too, where it
+   * lies: a shelter your car knocked over stays down, and its glass is mended all the same (glass-panes.ts). False when
+   * it has no pane k drawn here.
    */
   setPaneBroken(placementId: string, k: number, broken: boolean) {
     const slots = this.paneSlots.get(placementId);
     if (!slots || k < 0 || k >= slots.local.length) return false;
     slots.broken[k] = broken;
-    if (slots.isDetached) {
+    if (slots.object) {
       if (broken) {
         slots.children[k]?.removeFromParent();
         slots.children[k] = null;
-      }
+      } else if (!slots.children[k]) this.addPaneChild(slots, k, slots.object);
       return true;
     }
     slots.mesh.setMatrixAt(slots.first + k, broken ? NO_SIZE : _pane.multiplyMatrices(slots.base, slots.local[k]));
@@ -883,20 +884,25 @@ export class StreetFurniture {
     }
     // its unbroken panes go with it, where they stand on it
     const panes = this.paneSlots.get(p.id);
-    if (panes) panes.isDetached = true;
-    if (panes)
-      panes.local.forEach((local, k) => {
+    if (panes) {
+      panes.object = group;
+      panes.local.forEach((_local, k) => {
         panes.mesh.setMatrixAt(panes.first + k, NO_SIZE);
-        if (panes.broken[k]) return;
-        const pane = new THREE.Mesh(panes.mesh.geometry, panes.mesh.material);
-        local.decompose(pane.position, pane.quaternion, pane.scale);
-        pane.castShadow = pane.receiveShadow = true;
-        group.add(pane);
-        panes.children[k] = pane;
+        if (!panes.broken[k]) this.addPaneChild(panes, k, group);
       });
-    if (panes) panes.mesh.instanceMatrix.needsUpdate = true;
+      panes.mesh.instanceMatrix.needsUpdate = true;
+    }
     this.detached.set(p, { object: group, slots, matrices, tints });
     return group;
+  }
+
+  /** Pane k of a detached placement, as a child of its object, where it stands on it. */
+  private addPaneChild(slots: PaneSlots, k: number, object: THREE.Group) {
+    const pane = new THREE.Mesh(slots.mesh.geometry, slots.mesh.material);
+    slots.local[k].decompose(pane.position, pane.quaternion, pane.scale);
+    pane.castShadow = pane.receiveShadow = true;
+    object.add(pane);
+    slots.children[k] = pane;
   }
 
   /** Puts a detached placement back in its batch, where it stood, and takes its object out of the scene. */
@@ -911,8 +917,8 @@ export class StreetFurniture {
     this.slots?.set(p, d.slots);
     const panes = this.paneSlots.get(p.id);
     if (panes) {
-      panes.isDetached = false;
-      // the unbroken ones, a pane mended while it lay on its side included
+      panes.object = null;
+      // the unbroken ones, back in the batch
       panes.local.forEach((local, k) => {
         panes.children[k] = null;
         panes.mesh.setMatrixAt(panes.first + k, panes.broken[k] ? NO_SIZE : _pane.multiplyMatrices(panes.base, local));
