@@ -59,7 +59,9 @@ function setup({
       return out;
     },
     groundAt: () => 0,
-    onPerch: true,
+    get onPerch() {
+      return !you.inCar; // up the tower's scaffold until you climb down into a car
+    },
     standOnPerch: () => {},
     noises: {
       clearestHeard: (_x: number, _z: number, _k: number, _i: number, out: { x: number; z: number }) => {
@@ -161,6 +163,21 @@ describe('Sniper', () => {
     run(8);
     expect(sniper.on).toBe(true);
     expect(sniper.report?.state).not.toBe(MissionState.ALARM);
+  });
+
+  it('sees you in the car you drive once a funktionär has heard the shot', () => {
+    let shot = false;
+    const { perch } = VARDSHUSET,
+      car = { x: perch.x + 60, z: perch.z },
+      { sniper, run, you } = setup({ seen: (x, z) => Math.hypot(x - car.x, z - car.z) < 1, heard: () => shot });
+    run(6); // past the start's grace
+    shot = true;
+    run(0.1);
+    shot = false;
+    Object.assign(you, { ...car, inCar: true }); // down the tower and off in a car, still near
+    run(8);
+    expect(sniper.on).toBe(true);
+    expect(sniper.report?.state).toBe(MissionState.ALARM);
   });
 
   it('isn’t seen standing in plain view while nobody has heard anything: nobody watches the tower', () => {
