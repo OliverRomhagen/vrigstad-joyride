@@ -1401,6 +1401,20 @@ describe('bathers at Slättsjöbadet, on the real lake and jetties (#2602)', () 
     expect(Math.hypot(n.x - s.x, n.z - s.z)).toBeLessThan(0.1);
   });
 
+  it('leave for home out through the gap in the fence, whichever spot they leave from', () => {
+    const w = atBeach(13);
+    w.clock.hour = 23;
+    const nearest = new Map<Npc, number>();
+    for (let t = 0; t < 60; t += STEP_S) {
+      w.c.update(w.player, STEP_S);
+      for (const n of w.c.npcs)
+        if (n.swimwear && !n.bathe)
+          nearest.set(n, Math.min(nearest.get(n) ?? Infinity, Math.hypot(n.x - WAY_IN.x, n.z - WAY_IN.z)));
+    }
+    expect(nearest.size).toBeGreaterThan(3); // those you can see go on foot; the rest are gone when you look
+    for (const d of nearest.values()) expect(d).toBeLessThan(1);
+  });
+
   it('walk home off the jetty by its planks, not through the water', () => {
     const w = atBeach(13),
       n = jettyBather(w);

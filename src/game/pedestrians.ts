@@ -180,6 +180,7 @@ export interface Npc extends Point {
   bathe?: Bathe;
   swimwear?: boolean; // dressed for the beach: drawn in trunks or a swimsuit (render/person-body.ts's SWIMMER), still on their way home
   towel?: string; // the colour of the towel they lie on at their spot, which they carry when they're off it
+  leaving?: boolean; // a bather done for the day, on their way out through the gap in the fence to the road
 }
 
 /** How much someone has been asked to talk, lately. */
@@ -517,6 +518,7 @@ export class Crowd {
   private sendHome(n: Npc) {
     const at = this.nearestSegment(WAY_IN.x, WAY_IN.z);
     n.bathe = undefined;
+    n.leaving = true;
     n.ri = at.ri;
     n.a = at.a;
     n.t = at.t;
@@ -804,10 +806,11 @@ export class Crowd {
       // standing where they saw it: frozen, or on the phone
     } else if (n.lost) {
       // over a jetty's planks by its shore end, where one is between them and their place
-      _to.x = px;
-      _to.z = pz;
+      // a bather going home goes out through the gap in the fence first, not into it
+      _to.x = n.leaving ? WAY_IN.x : px;
+      _to.z = n.leaving ? WAY_IN.z : pz;
       const via = this.g.wayOver ? this.g.wayOver(n, _to, _via) : _to,
-        there = via.x === px && via.z === pz,
+        there = !n.leaving && via.x === px && via.z === pz,
         ex = via.x - n.x,
         ez = via.z - n.z,
         d = Math.hypot(ex, ez),
@@ -818,6 +821,10 @@ export class Crowd {
       if (d <= s && !there) {
         n.x = via.x;
         n.z = via.z;
+        if (n.leaving && via.x === WAY_IN.x && via.z === WAY_IN.z) {
+          n.leaving = undefined; // out: on to the road, with time enough to get there
+          n.lost = Math.max(n.lost, Math.hypot(px - n.x, pz - n.z) / (n.speed * LOST_RUN) + 2);
+        }
       } else if (d <= s || n.lost <= 0) {
         n.lost = 0;
         n.x = px;
