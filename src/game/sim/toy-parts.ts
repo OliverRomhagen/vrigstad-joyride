@@ -461,7 +461,9 @@ export function hoverClimbMs(n: ToyNumbers) {
 }
 
 /** m above the ground a flying or hovering build's climb can reach, at least and at most, whatever its parts */
-const CEILING_RANGE_M: Readonly<Record<typeof ToyMotion.FLIES | typeof ToyMotion.HOVERS, readonly [number, number]>> = {
+export const CEILING_RANGE_M: Readonly<
+  Record<typeof ToyMotion.FLIES | typeof ToyMotion.HOVERS, readonly [number, number]>
+> = {
   [ToyMotion.FLIES]: [60, 300],
   [ToyMotion.HOVERS]: [30, 150],
 };

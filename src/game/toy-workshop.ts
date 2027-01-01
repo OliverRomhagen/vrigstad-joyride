@@ -8,6 +8,7 @@ import { heliTopMs } from './sim/rc-heli';
 import {
   buildAmmo,
   buildToy,
+  CEILING_RANGE_M,
   carSpecOf,
   climbMs,
   DEFAULT_BUILDS,
@@ -131,8 +132,8 @@ const BAR_TOP_KMH = 80,
   BAR_STALL_KMH = 40,
   BAR_ROLLING_KG = 2.5,
   BAR_FLYING_KG = 1.5,
-  BAR_FLYING_CEILING_M = 240, // the glider's about 212 m
-  BAR_HOVER_CEILING_M = 100; // the bare helicopter's about 87 m
+  BAR_FLYING_CEILING_M = CEILING_RANGE_M[ToyMotion.FLIES][1], // the highest any build can climb
+  BAR_HOVER_CEILING_M = CEILING_RANGE_M[ToyMotion.HOVERS][1];
 
 /**
  * What a build does to a toy that moves as `motion` does, as the workshop's rows: from `from`'s numbers to `to`'s, each
