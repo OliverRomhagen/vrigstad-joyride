@@ -151,8 +151,8 @@ is the `steering` node. The script splits the head and tail lamps' triangles int
 `game/tools/regional_buses.py`), converted by `python3 tools/vehicles/jlt_coach.py <jonkoping_coach.glb>`: turned to -Z
 forward, its nodes renamed, its lamps split into `lamp_head`, `lamp_rear_red`, `lamp_reverse` and `lamp_indicator`, and
 "364 SÄVSJÖ" written on its blank destination boards. To change the line, edit `LINE` and `CITY` in the script.
-14.85 m of body, 15.06 m with the mirrors. It stands at Vrigstad busstation and can't be taken (`hasSeat` in
-`src/game/actions.ts`). Before it drives, its third axle (`wheel_tl`, `wheel_tr`) needs turning with the others, and its
+14.85 m of body, 15.06 m with the mirrors. It stands at Vrigstad busstation and can't be taken: `standsOnly` on its spec
+(`src/game/sim/vehicle-spec.ts`). Before it drives, its third axle (`wheel_tl`, `wheel_tr`) needs turning with the others, and its
 driver's view a cab in the registry, as its windows are painted on. `compress:vehicles` leaves this model alone too.
 
 ## The hire jetski

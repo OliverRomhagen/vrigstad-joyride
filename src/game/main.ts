@@ -359,7 +359,7 @@ import { pumpSpot, stationLamp, stationSpot, wayIn, withForecourts, withShopsCut
 import { planShopfronts, planSigns, type Shopfront } from '#world/signage';
 import { addBridges, addBuildings, addRoadRibbons, addStreetscapeMeshes, addTerrain, addTrees, addWater } from './render/world-meshes';
 import { WINDOW_FRAMES_COARSE_M, WINDOW_FRAMES_M } from './render/window-frames';
-import { type CarType, isRidden, Locomotion, newCarPaints, specFor } from './sim/vehicle-spec';
+import { canBeDriven, type CarType, isRidden, Locomotion, newCarPaints, specFor } from './sim/vehicle-spec';
 import { hullShoreDistance } from './sim/water-drive';
 import { Tunables } from './sim/tunables';
 import { registerCarTunables } from './sim/car-tunables';
@@ -831,7 +831,7 @@ const fleet: Fleet = new Fleet({ roads, buildings, water, shoreDistance: hullSho
   get player() { return player; }, get inCar() { return game.inCar; }, get walkers() { return crowd.npcs; } });   // traffic stops for the pedestrians in its path (the crowd is declared further down)
 const cars = fleet.cars as RenderedCar[], drive = fleet.drive.bind(fleet), advance = fleet.advance.bind(fleet), spawnTraffic = fleet.spawnTraffic.bind(fleet), updateTraffic = fleet.updateTraffic.bind(fleet);
 // what ?vehicle= takes: not a floating type, which would be aground in the stall at Torget, nor the bus, which nobody gets in (#194); the Volvo stands there instead
-const stallVehicles = VEHICLES.filter(v => v.archetype !== 'buss' && specFor(v.archetype).locomotion !== Locomotion.WATER);
+const stallVehicles = VEHICLES.filter(v => canBeDriven(specFor(v.archetype)) && specFor(v.archetype).locomotion !== Locomotion.WATER);
 const selectedVehicle = stallVehicles.find(v => v.id === new URLSearchParams(location.search).get('vehicle'));
 // in dev mode, uncaught errors show over the game (a phone has no devtools), and the console's fps or ?debug=fps shows frame times (src/game/presentation/debug-overlay.ts)
 const DEBUG_FPS = showsDebugView(DEBUG_PARAM, DebugView.FPS); // ?debug=fps shows the frame times from the start

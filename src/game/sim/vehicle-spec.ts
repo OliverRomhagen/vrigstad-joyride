@@ -88,6 +88,8 @@ export type VehicleSpec = {
    * stand. The fleet never spawns one.
    */
   toy?: true;
+  /** It only stands in the village, as the bus at its stop (#194): nobody takes it, and it is in no list of cars to drive or work on. Read through canBeDriven. */
+  standsOnly?: true;
   /**
    * Its rear never breaks loose: braking in a turn only slows it, and throwing its weight left and right doesn't start a
    * slide. Its yaw cap (latMaxMs2) still holds, as the player's car's does.
@@ -114,6 +116,9 @@ export type RiderSeat = {
 
 /** Whether you sit on it in the open: a two-wheeler, or a moped with a saddle. */
 export const isRidden = (t: Pick<VehicleSpec, 'twoWheel' | 'saddle'>) => !!(t.twoWheel || t.saddle);
+
+/** Whether it is there to be driven: not one that only stands in the village (`standsOnly`). */
+export const canBeDriven = (t: Pick<VehicleSpec, 'standsOnly'>) => !t.standsOnly;
 
 // Wheelbase and rear axle are where the procedural model draws its wheels, and length and width its body (render/models.ts;
 // the tractor's from its rear wheels to its bonnet); a GLB model brings its own measured ones.
@@ -367,6 +372,7 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
   // Länstrafiken's regional coach, three axles and 15 m. It only stands at its stop (#194): nobody drives it, so its speeds are untuned
   buss: {
     name: 'JLT-buss',
+    standsOnly: true,
     max: 27.8, // 100 km/h, what a coach may do
     acc: 2.6,
     off: 0.35,
@@ -422,6 +428,9 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
 export const NON_TOY_TYPES: readonly CarType[] = (Object.keys(VEHICLE_SPECS) as CarType[]).filter(
   type => !VEHICLE_SPECS[type].toy,
 );
+
+/** The types the wiki's tables list: those you can drive. */
+export const DRIVEN_TYPES: readonly CarType[] = NON_TOY_TYPES.filter(type => canBeDriven(VEHICLE_SPECS[type]));
 
 /** The paints a new car of this type is picked from: a respray offers all of `cols`. */
 export const newCarPaints = (T: Pick<VehicleSpec, 'cols' | 'spawnCols'>) => T.spawnCols ?? T.cols;

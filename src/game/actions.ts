@@ -29,7 +29,7 @@ import {
 import type { Wanted } from './police';
 import { RadioEvent, withRadio } from './sim/police-radio';
 import { toastSecs } from './sim/toast-secs';
-import { Locomotion } from './sim/vehicle-spec';
+import { canBeDriven, Locomotion } from './sim/vehicle-spec';
 import { NOBODY_NOTICED } from './sim/witness-modes';
 import type { Stamina } from './stamina';
 import type { GameState, ViewState } from './state';
@@ -131,8 +131,8 @@ const notPlaying = (game: GameState): Outcome | undefined =>
 
 // a car you can get straight back into: one you got out of, while it still drives
 const enterable = (c: Car) => c.mode === CarMode.IDLE && !wrecked(c);
-// a car with a seat for you: not a radio-controlled toy, whose remote E takes instead, nor the bus, which isn't yours to drive (#194)
-const hasSeat = (c: Car) => !c.T.toy && c.type !== 'buss';
+// a car with a seat for you: not a radio-controlled toy, whose remote E takes instead, nor one that only stands there, as the bus
+const hasSeat = (c: Car) => !c.T.toy && canBeDriven(c.T);
 
 /** What E does, and putting you back on your feet. */
 export class Actions {

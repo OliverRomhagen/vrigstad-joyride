@@ -1,4 +1,4 @@
-import { type CarType, type FlatRoof, Locomotion, specFor } from '#game/sim/vehicle-spec';
+import { type CarType, canBeDriven, type FlatRoof, Locomotion, specFor } from '#game/sim/vehicle-spec';
 
 // Metres, +Y up, -Z forward; normalized exports share these node names. rearAxle is metres behind the model's centre.
 // length is the model's, measured along Z; width is the body's without mirrors, from the car's spec sheet: the hitbox (#201).
@@ -536,7 +536,7 @@ export const VEHICLES = [
   },
 ] as const satisfies readonly (Record<string, unknown> & { archetype: CarType })[];
 /** The models Plåt-Pelle's ring shows in the wiki's garage: not the bus, which is three times as long as the ring's room and nobody drives (#194). */
-export const GARAGE_VEHICLES = VEHICLES.filter(v => v.archetype !== 'buss');
+export const GARAGE_VEHICLES = VEHICLES.filter(v => canBeDriven(specFor(v.archetype)));
 export type VehicleId = (typeof VEHICLES)[number]['id'];
 export const vehicleDefinition = (id: string | null) => VEHICLES.find(v => v.id === id);
 /** A model's bolt-on anchors, or undefined for one that takes none. */
@@ -545,7 +545,7 @@ export const kitOf = (definition: object): VehicleKit | undefined => (definition
 // not the jetski (#2786): it floats, so neither Skroten's lot nor the `car` command, which park on land, can have it
 export const CIVILIAN_CAR_TYPES: ReadonlyMap<string, CarType> = new Map<string, CarType>([
   ...VEHICLES.filter(
-    v => !v.police && v.archetype !== 'buss' && specFor(v.archetype).locomotion !== Locomotion.WATER,
+    v => !v.police && canBeDriven(specFor(v.archetype)) && specFor(v.archetype).locomotion !== Locomotion.WATER,
   ).map(v => [v.id, v.archetype] as const),
   ['traktor', 'traktor'],
 ]);
