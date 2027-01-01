@@ -6,7 +6,6 @@ import type * as THREE from 'three';
 import type { WorldBounds } from '#world/data';
 import type { DivingTower } from '#world/diving-tower';
 import { clamp } from '#world/math';
-import { makeRnd } from '#world/random';
 import { type Car, CarMode, type Fleet, type TrafficCar } from './cars';
 import type { Cat } from './cats';
 import { type Emoting, stepEmote } from './emotes';
@@ -219,7 +218,6 @@ const DIVE_MIDDLE_M = 0.9, // the box person's middle over its feet (m): the bod
   DIVE_HOLD_S = 0.35,
   SWIM_OFF_PUSH = 0.3,
   DIVE_JUMPED_M = 2,
-  DIVE_ROLL_SEED = 2603,
   BOARD_EPS_M = 0.02; // feet this near a platform's boards stand on it
 
 export class GameLoop {
@@ -246,7 +244,6 @@ export class GameLoop {
   private worldYBefore = Number.NaN;
   private steady = false;
   private readonly dive = newDive(); // a dive off the tower under way (#2603)
-  private readonly diveRoll = makeRnd(DIVE_ROLL_SEED); // the judges' own stream, so the game's other rolls don't shift
   private readonly diveAt = { x: 0, z: 0 }; // where the dive was after the last step
   private lastDive: DiveResult | null = null; // how the last dive went in: drawn so a moment after, and read by the test hook
   private diveSinceS = Infinity; // s since the last dive hit the water
@@ -893,7 +890,7 @@ export class GameLoop {
     this.diveAt.z = player.z;
     const middleY = g.groundAt(player.x, player.z) + player.y + DIVE_MIDDLE_M * g.bodySizeK;
     if (!tookOff && (standing ? wetNow : middleY <= g.waterLevelAt(player.x, player.z))) {
-      const r = score(dive, this.diveRoll);
+      const r = score(dive);
       this.lastDive = r;
       this.diveSinceS = 0;
       this.diveBackS = DIVE_BACK_S;

@@ -47,11 +47,10 @@ export interface DiveState {
   vz: number;
 }
 
-/** What hitting the water scored: the halves of somersaults and twists, how far off straight (°), and three judges. */
+/** What hitting the water scored: the halves of somersaults and twists, and how far off straight (°). */
 export interface DiveResult {
   kind: DiveKind;
   score: number;
-  judges: [number, number, number];
   halfSomersaults: number;
   halfTwists: number;
   offDeg: number;
@@ -109,9 +108,9 @@ export function spin(s: DiveState, forward: number, right: number, tuck: boolean
  * off straight: the nearest half somersault is what you did, and the rest is how far off. Difficulty is 2 + 1.5 a half
  * somersault + 1 a half twist (at most 10), times the height (0.7 + 0.1 a metre), times how straight (from 1 upright
  * down to 0.4 at 45° off); a magplask gets a fifth of the difficulty at most 2, and a bomben none here, as its score is
- * the bathers it soaks. The judges give the score and half a point either side of it, or all three the same, by `roll`.
+ * the bathers it soaks.
  */
-export function score(s: DiveState, roll: () => number): DiveResult {
+export function score(s: DiveState): DiveResult {
   s.active = false;
   const halfSomersaults = Math.round(Math.abs(s.pitch) / Math.PI),
     halfTwists = Math.round(Math.abs(s.twist) / Math.PI),
@@ -123,10 +122,6 @@ export function score(s: DiveState, roll: () => number): DiveResult {
         ? 0
         : kind === DiveKind.MAGPLASK
           ? Math.min(DIVE.MAGPLASK_MAX, half(hard * 0.2))
-          : clamp10(half(hard * (0.4 + 0.6 * (1 - offDeg / DIVE.MAGPLASK_DEG)))),
-    spread = points <= 0 || points >= 10 || roll() < 0.5 ? 0 : 0.5,
-    low = roll() < 0.5,
-    judges: [number, number, number] = [points - spread, points, points + spread];
-  if (low) judges.reverse();
-  return { kind, score: points, judges, halfSomersaults, halfTwists, offDeg };
+          : clamp10(half(hard * (0.4 + 0.6 * (1 - offDeg / DIVE.MAGPLASK_DEG))));
+  return { kind, score: points, halfSomersaults, halfTwists, offDeg };
 }

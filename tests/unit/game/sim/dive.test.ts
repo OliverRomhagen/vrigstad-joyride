@@ -21,7 +21,6 @@ interface Hold {
   right?: number;
   tuck?: boolean;
 }
-const roll = () => 0.5;
 // one dive from `fromM`, steering by `holds` (each until its share of the air time), in steps of `dt`
 function fly(fromM: number, holds: Hold[], dt = STEP_S): DiveResult {
   const s = newDive(),
@@ -32,7 +31,7 @@ function fly(fromM: number, holds: Hold[], dt = STEP_S): DiveResult {
       h = holds.find(k => t + 1e-9 < (k.untilS ?? (k.until ?? 0) * total)) ?? {};
     spin(s, h.forward ?? 0, h.right ?? 0, !!h.tuck, Math.min(dt, total - t));
   }
-  return score(s, roll);
+  return score(s);
 }
 
 describe('dive', () => {
@@ -136,7 +135,7 @@ describe('dive', () => {
     }
   });
 
-  it('keeps every score in 0 to 10, in halves, with three judges around it that average to it', () => {
+  it('keeps every score in 0 to 10, in halves', () => {
     let seed = 1;
     const rnd = () => {
       seed = (seed * 16807) % 2147483647;
@@ -146,18 +145,10 @@ describe('dive', () => {
       const s = newDive();
       takeOff(s, rnd() < 0.5 ? TOP_M : LOW_M, 0, 0);
       for (let t = 0; t < 1; t += STEP_S) spin(s, rnd() * 2 - 1, rnd() * 2 - 1, rnd() < 0.2, STEP_S);
-      const r = score(s, rnd);
+      const r = score(s);
       expect(r.score).toBeGreaterThanOrEqual(0);
       expect(r.score).toBeLessThanOrEqual(10);
       expect(r.score * 2).toBe(Math.round(r.score * 2));
-      if (r.kind === DiveKind.BOMB) continue;
-      const [a, b, c] = r.judges;
-      for (const j of r.judges) {
-        expect(j).toBeGreaterThanOrEqual(0);
-        expect(j).toBeLessThanOrEqual(10);
-        expect(Math.abs(j - r.score)).toBeLessThanOrEqual(0.5);
-      }
-      expect((a + b + c) / 3).toBeCloseTo(r.score, 9);
     }
   });
 

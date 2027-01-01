@@ -1,5 +1,5 @@
 // A dive's outcome (#2603): the best kept for each platform between visits (records-store.ts), and the score said in
-// one plain line, the judges and what you did with it, which a screen reader reads as the toast. A bomben is said by
+// one plain line with what you did, which a screen reader reads as the toast. A bomben is said by
 // its splash, and keeps no record until there are bathers for it to soak. And the hints: how to dive, the first time you stand on a platform, and once after a step off the
 // edge, which is a plain fall. The rules are in sim/dive.ts. No three.js, no DOM.
 import { DIVING_TOWER } from '#world/diving-tower';
@@ -56,7 +56,7 @@ export class DiveRun {
         [r.halfSomersaults && many(r.halfSomersaults, 'somersault'), r.halfTwists && many(r.halfTwists, 'twist')]
           .filter(Boolean)
           .join(', ') || 'a plain drop';
-      line = `Dive ${r.score} (${r.judges.join(' · ')}): ${did}, ${off}° off · ${best}`;
+      line = `Dive ${r.score}: ${did}, ${off}° off · ${best}`;
     }
     this.g.toast(line, SCORE_S);
     return line;
