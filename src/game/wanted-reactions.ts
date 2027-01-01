@@ -44,7 +44,7 @@ export function reactToWanted(events: Pick<GameEvents, 'on' | 'emit'>, g: Wanted
     },
   };
   const offs = [
-    // your own stars and toast: a friend's star, once the room sends them (#1305), isn't yours to draw
+    // your own stars and toast: a friend's star, which the room sends (net/room-events.ts), isn't yours to draw
     events.on('star-added', (star, origin) => {
       if (origin !== EventOrigin.LOCAL) return;
       const { why, radio } = star,
@@ -56,7 +56,7 @@ export function reactToWanted(events: Pick<GameEvents, 'on' | 'emit'>, g: Wanted
       ownToasts += g.toastsShownAtOnce() - before; // none when it was held to wait its turn
     }),
     events.on('caught', ({ fineKr, x, z }, origin) => {
-      // a friend's Gripen!, once the room sends it (net/room-events.ts): a line, not the card, which holds you still
+      // a friend's Gripen!, from the room (net/room-events.ts): a line, not the card, which holds you still
       if (origin !== EventOrigin.LOCAL) return g.toast(withRadio(FRIEND_CAUGHT, g.radio(RadioEvent.CAUGHT, { x, z })));
       const said = g.radio(RadioEvent.CAUGHT, { x, z }); // the street you were caught on, not Torget's, where you are now
       const msg = withRadio(

@@ -544,18 +544,22 @@ export class Session {
 
   // the player left the room, which ends with its host: the others are gone with them, and this player hosts alone
   private left = (peer: string) => {
-    for (const id of peer === this.host ? [...this.heard.keys()] : [peer]) this.drop(id);
+    for (const id of peer === this.host ? [...this.heard.keys()] : [peer]) {
+      this.drop(id);
+      this.g.events?.forget(id);
+    }
     this.follow(this.g.transport.host);
   };
 
-  // the player is gone from the room
+  // the player is gone from the room, or silent for SILENT_MS. Their event counts stay (forgotten only when they leave):
+  // a tab hidden partway through an event's EVENT_REPEATS sends the rest when it comes back, and a page loaded again
+  // is a new peer anyway (net/room-events.ts)
   private drop(peer: string) {
     this.heard.delete(peer);
     this.welcomed.delete(peer);
     this.handoverUntil.delete(peer);
     this.seatMovedBy.delete(peer);
     this.fights?.drop(peer);
-    this.g.events?.forget(peer);
     this.hide(peer);
     this.cars.remove(peer);
   }
@@ -573,7 +577,10 @@ export class Session {
     transport.receive = () => {};
     transport.left = () => {};
     transport.close();
-    for (const id of [...this.heard.keys()]) this.drop(id);
+    for (const id of [...this.heard.keys()]) {
+      this.drop(id);
+      this.g.events?.forget(id);
+    }
     this.g.toys?.seat(0); // alone again: the toys belong to the first stand
   }
 

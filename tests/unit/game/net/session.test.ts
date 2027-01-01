@@ -152,6 +152,31 @@ describe('Session over the loopback connector', () => {
     expect(rooms[1].toSend()).toBeUndefined();
   });
 
+  it('keeps a game event once when its sender goes silent partway through its repeats and comes back', () => {
+    const { join, run } = room(),
+      buses = ['a', 'b'].map(() => new GameEvents()),
+      got: string[] = [];
+    buses[0].on('caught', (e, origin, peer) => got.push(`${origin} ${peer} ${e.fineKr}`));
+    const rooms = buses.map(bus => new RoomEvents(bus, () => {}));
+    const a = join('a', 0, rooms[0]),
+      b = join('b', 0, rooms[1]);
+    run(1000);
+    buses[1].emit('caught', { stars: 1, fineKr: 200, x: 0, z: 0 });
+    buses[1].flush();
+    run(70); // one or two of its EVENT_REPEATS snapshots go out
+    buses[0].flush();
+    b.p.playing = false; // the tab hidden: a drops b after SILENT_MS
+    run(SILENT_MS + 500);
+    expect(a.session.peers).toBe(0);
+    b.p.playing = true; // back: the rest of its repeats come in
+    for (let t = 0; t < 10; t++) {
+      run(100);
+      buses[0].flush();
+    }
+    expect(a.session.peers).toBe(1);
+    expect(got).toEqual([`${EventOrigin.PEER} b 200`]);
+  });
+
   it('draws a walking player close to where they are, on a late, uneven and lossy network', () => {
     const { join, run } = room(BAD),
       a = join('a'),
