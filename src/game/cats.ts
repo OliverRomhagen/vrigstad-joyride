@@ -314,9 +314,9 @@ export function registerDogFriendsCommand(commands: Pick<Commands, 'register'>, 
 }
 
 /** Whether a cat's menu stays open: you're on foot, near it, and it isn't running off. */
-export function canTend(k: Pick<Cat, 'x' | 'z' | 'state'>, player: Point, inCar: boolean) {
+export function canTend(k: Pick<Cat, 'x' | 'z' | 'state'>, player: Point, riding: boolean) {
   return (
-    !inCar &&
+    !riding &&
     k.state !== CatState.FLEE &&
     k.state !== CatState.FREEZE &&
     Math.hypot(k.x - player.x, k.z - player.z) < CAT_MENU_M
@@ -340,7 +340,7 @@ export interface CatDeps {
   readonly keys: Record<string, boolean | undefined>;
   readonly joy: { on: boolean };
   readonly plateOpen: boolean; // the menu plate is up (the kiosk, a cat, your pets): then a place in reach gets E before a cat
-  readonly inCar: boolean;
+  readonly riding: boolean;
   readonly pcar: CatCar | null; // the player's car, if they drive one
   readonly inside: unknown;
   /** takes a treat from the player's pockets if there is one */
@@ -420,7 +420,7 @@ export class CatColony {
   /** The cat within petting reach of the player, if one is calm enough. */
   nearest() {
     const g = this.g;
-    if (g.inCar || g.inside) return null;
+    if (g.riding || g.inside) return null;
     const { player } = g;
     let best: Cat | null = null,
       bd = CAT_PET_M;
@@ -557,7 +557,7 @@ export class CatColony {
       k = w.cat;
     const playing =
       k.state === CatState.PLAY || k.state === CatState.HOP || (k.state === CatState.SIT && w.landing !== null);
-    if (g.inCar || g.inside || !g.handsFree || this.home || !k.owned || !playing || !this.cats.includes(k))
+    if (g.riding || g.inside || !g.handsFree || this.home || !k.owned || !playing || !this.cats.includes(k))
       return this.endWand(WandEnd.CALLED_OFF);
     if (
       Math.hypot(k.x - g.player.x, k.z - g.player.z) > CAT_WAND_GONE_M &&
@@ -623,7 +623,7 @@ export class CatColony {
   scare(from: Point) {
     const k = this.owned,
       g = this.g;
-    if (!k || this.home || g.inCar || g.inside) return;
+    if (!k || this.home || g.riding || g.inside) return;
     const still = k.dog.s > 0; // still scared from his last bark: it keeps to what it did
     k.dog.s = CAT_FEAR_S;
     k.dog.x = from.x;
@@ -669,7 +669,7 @@ export class CatColony {
   /** Each step of a game of tag with Bulten, at `dog`: your cat runs from him, or, when `chasing` is false, after him. */
   playDog(dog: Point, chasing: boolean) {
     const k = this.owned;
-    if (!k || this.home || this.g.inCar || this.g.inside || k.ride || k.state === CatState.HOP) return;
+    if (!k || this.home || this.g.riding || this.g.inside || k.ride || k.state === CatState.HOP) return;
     if (
       k.state !== CatState.ROMP &&
       k.state !== CatState.SIT &&
@@ -1000,7 +1000,7 @@ export class CatColony {
     k.seat = null;
     const sh = Math.sin(c.h),
       ch = Math.cos(c.h),
-      youOut = k.owned && !g.inCar,
+      youOut = k.owned && !g.riding,
       youOnRight = youOut && (g.player.x - c.x) * ch + (g.player.z - c.z) * sh > 0;
     // your cat lands on the side you didn't get out on, out of petting reach: E then still gets you back in
     const side = k.owned ? (youOnRight ? -1 : 1) : this.rnd() < 0.5 ? 1 : -1;
@@ -1051,7 +1051,7 @@ export class CatColony {
     const g = this.g,
       { player, inWater, bounds } = g,
       rnd = this.rnd;
-    const p = g.inCar ? g.pcar : null,
+    const p = g.pcar,
       car = k.owned && p && !p.T?.twoWheel && (!p.T?.saddle || CAT_SEATS[p.type]?.flak) ? p : null; // the car your own cat goes with; a bike has no seat for it (#299), a moped only a flak
     if (k.dog.s > 0) k.dog.s -= dt;
     if (k.dog.pounceS > 0) k.dog.pounceS -= dt;
@@ -1097,7 +1097,7 @@ export class CatColony {
           if (d < CAT_BOLT_CAR_M) close = true;
         }
       }
-    if (!k.owned && !g.inCar && !g.inside && (g.joy.on ? player.speed > 7.5 : g.keys.run && player.speed > 6)) {
+    if (!k.owned && !g.riding && !g.inside && (g.joy.on ? player.speed > 7.5 : g.keys.run && player.speed > 6)) {
       // the stick passes 6 m/s on a normal push, so only a full push counts
       const dx = k.x - player.x,
         dz = k.z - player.z,
@@ -1136,7 +1136,7 @@ export class CatColony {
       k.state !== CatState.ROMP &&
       k.state !== CatState.UNDER &&
       k.state !== CatState.PLAY &&
-      !g.inCar &&
+      !g.riding &&
       !g.inside
     ) {
       let dx = player.x - k.x,

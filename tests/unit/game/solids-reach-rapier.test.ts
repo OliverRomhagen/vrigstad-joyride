@@ -14,6 +14,7 @@ const SOLIDS_REACH_RAPIER: Record<string, string> = {
   'yard.outlines': 'solids: [...yard.solids', // Skroten's yard, laid out once as outlines and once as Rapier's solids
   petrolStations: 'petrolStations.flatMap(st => st.solids)',
   standingSolids: 'drivenSolids: standingSolids',
+  salonFurniture: '...salonFurniture.map(solidStoodUp)', // the salon's counter, basin, shelf and waiting chairs (#2924)
   // the range's pavilion, clubhouse and pit, which rapier-lab.ts builds as boxes of their own
   'rangeSolids()': 'blocks: [...rangeBlocks(g.groundAt), ...groundsBlocks(g.groundAt)]',
 };
@@ -31,6 +32,7 @@ const BARRIERS_REACH_RAPIER: Record<string, { line?: string; text: string }> = {
   // the people cars stop at as at a wall each get a capsule in the physics world (rapier-run.ts, followSolidPerson)
   yardOwner: { text: '{ at: () => yardOwner.body' },
   gillet: { text: '{ at: () => gillet.body' },
+  pastornTalk: { text: '{ at: () => pastornTalk.pose' },
   // the arena's bales, walls and rack get boxes in the physics world (arena.ts, syncBlocks)
   'arena.obstacles': ARENA_PHYSICS,
   'arena.fixtures': ARENA_PHYSICS,

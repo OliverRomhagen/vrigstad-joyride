@@ -33,6 +33,24 @@ const lengthOf = (weapon: WeaponId) => {
   return (m.paint.boundingBox as THREE.Box3).max.y - m.muzzleM[1];
 };
 
+describe('a suppressor on the barrel', () => {
+  it('moves the muzzle, where the shot leaves, out to its end', async () => {
+    const { GUN_BUILDS, GunMuzzle } = await import('#game/sim/gun-builds'),
+      rifle = GUN_BUILDS[WeaponId.ALGSTUDSARE]!,
+      bare = gunModel(WeaponId.ALGSTUDSARE, rifle)!.muzzleM[1],
+      quiet = gunModel(WeaponId.ALGSTUDSARE, { ...rifle, muzzle: GunMuzzle.SUPPRESSOR })!.muzzleM[1];
+    // down the arm (-y), a little over 0.2 m further at the long gun's size
+    expect(bare - quiet).toBeCloseTo(0.16 * 1.3, 3);
+  });
+
+  it('isn’t drawn on the double barrel, which it doesn’t screw onto', async () => {
+    const { GUN_BUILDS, GunMuzzle } = await import('#game/sim/gun-builds'),
+      shotgun = GUN_BUILDS[WeaponId.HAGELBOSSA]!,
+      quiet = gunModel(WeaponId.HAGELBOSSA, { ...shotgun, muzzle: GunMuzzle.SUPPRESSOR })!;
+    expect(quiet.muzzleM).toEqual(gunModel(WeaponId.HAGELBOSSA, shotgun)!.muzzleM);
+  });
+});
+
 describe('the guns in the hand', () => {
   it('builds every modelled weapon, with the attributes the people have, in budget', () => {
     for (const weapon of MODELLED) {

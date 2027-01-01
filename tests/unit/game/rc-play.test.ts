@@ -35,6 +35,7 @@ function setUp(started = true, more: readonly OwnBuild[] = [], peers: number | n
     },
     steering: null as ToyKind | null,
     building: null as ToyKind | null,
+    lent: true,
     readyAt: (kind: ToyKind) => {
       did.push('ready ' + kind);
       return { x: 1, z: 2, h: 3 };
@@ -50,6 +51,15 @@ function setUp(started = true, more: readonly OwnBuild[] = [], peers: number | n
     },
     putDown: () => {
       rc.steering = null;
+    },
+    giveBack: () => {
+      rc.steering = null;
+      rc.lent = false;
+      did.push('give back');
+    },
+    lend: () => {
+      if (!rc.lent) did.push('lend');
+      rc.lent = true;
     },
     preview: (kind: ToyKind, build: ToyBuild) => {
       did.push('preview ' + kind);
@@ -70,18 +80,21 @@ function setUp(started = true, more: readonly OwnBuild[] = [], peers: number | n
     },
   };
   let redraws = 0;
+  const screen = { isBusy: false }; // another screen open: openSetup refuses
   const commands = new Commands(),
     play = new RcPlay({
       commands,
       rc: rc as never, // the stand-in has only what rc play uses
       builds: { list: () => own, byId: id => own.find(b => b.id === id) },
       records: { best: id => (id === 'rings.torget-trial' ? 48.5 : null) },
-      game: { started, inCar: false },
+      game: { started, ride: null },
       standAt: (x, z, h) => {
         stood.push([x, z, h]);
       },
       openSetup: (setup, values) => {
+        if (screen.isBusy) return false;
         opened.push({ setup, values });
+        setup.stage?.show(values); // as the real screen does, once it opens
         return true;
       },
       // one street through Torget, west to east, and one far off, outside every card's sketch
@@ -99,7 +112,19 @@ function setUp(started = true, more: readonly OwnBuild[] = [], peers: number | n
       },
     });
   const run = (line: string) => commands.execute(line, 'panel');
-  return { play, rc, did, applied, stood, opened, run, carBase, baseReads: () => baseReads, redraws: () => redraws };
+  return {
+    play,
+    rc,
+    did,
+    applied,
+    stood,
+    opened,
+    screen,
+    run,
+    carBase,
+    baseReads: () => baseReads,
+    redraws: () => redraws,
+  };
 }
 
 describe('the RC toys: rc play', () => {
@@ -212,7 +237,7 @@ describe('the RC toys: rc play', () => {
     const plane = card({ toy: ToyKind.PLANE, build: 'standard', activity: RcActivity.FREE });
     expect(plane.label).toBe('RC-plan');
     expect(plane.traits?.[0]).toBe('Flies');
-    expect(plane.rows.map(r => r.label)).toEqual(['Climb', 'Slowest glide', 'Weight']);
+    expect(plane.rows.map(r => r.label)).toEqual(['Climb', 'Slowest glide', 'Ceiling', 'Weight']);
     expect(plane.rows.every(r => r.from === r.to)).toBe(true); // its own build: nothing to compare
     expect(plane.against).toBeUndefined();
     const glider = card({ toy: ToyKind.PLANE, build: 'own-1', activity: RcActivity.FREE });
@@ -222,6 +247,46 @@ describe('the RC toys: rc play', () => {
     expect(car.label).toBe('RC-bil');
     expect(car.rows.map(r => r.label)).toEqual(['Top speed', 'Pull', 'Weight']);
     expect(car.against).toBeUndefined();
+  });
+
+  it('gives the toys back to Lillebror with rc back, the challenge left too', () => {
+    const t = setUp();
+    t.run('rc play plane standard ' + TORGET_RINGS.id);
+    expect(t.run('rc back')).toMatchObject({ ok: true });
+    expect(t.did.at(-1)).toBe('give back');
+    expect(t.play.challengeOn(ToyKind.PLANE)).toBe(false);
+  });
+
+  it('borrows the toys from Lillebror for rc setup on its own, so his screen frames them at their stand', () => {
+    const t = setUp();
+    t.rc.lent = false;
+    expect(t.run('rc setup').ok).toBe(true);
+    expect(t.rc.lent).toBe(true);
+    expect(t.did).toEqual(['lend', 'preview car']);
+  });
+
+  it('lends nothing for rc setup when another screen is open, leaving his car on its laps', () => {
+    const t = setUp();
+    t.rc.lent = false;
+    t.screen.isBusy = true;
+    expect(t.run('rc setup')).toMatchObject({ ok: false, code: 'screen-busy' });
+    expect(t.rc.lent).toBe(false);
+    expect(t.did).toEqual([]);
+  });
+
+  it('keeps the toys lent when rc setup is refused after they were lent already', () => {
+    const t = setUp();
+    t.screen.isBusy = true;
+    expect(t.run('rc setup')).toMatchObject({ ok: false, code: 'screen-busy' });
+    expect(t.rc.lent).toBe(true);
+    expect(t.did).toEqual([]);
+  });
+
+  it('refuses rc back while Lillebror has the toys, leaving his car on its laps', () => {
+    const t = setUp();
+    t.rc.lent = false;
+    expect(t.run('rc back')).toMatchObject({ ok: false, code: 'not-lent' });
+    expect(t.did).toEqual([]);
   });
 
   it('tags the card with what the toy does and what its build carries: its guns, one or more, and missiles', () => {
