@@ -7,7 +7,7 @@ import { OWNER_UV, yardToWorld } from '#game/skroten-yard';
 import { DOG_R_M } from '#game/yard-dog';
 import { HUT_DOOR_UV, OwnerMode as Mode, type OwnerMode, YardOwner, type YardOwnerDeps } from '#game/yard-owner';
 import { BuildingIndex } from '#world/buildings';
-import { makeRnd } from '#world/random';
+import { fnv1a, makeRnd } from '#world/random';
 import { makeWorld } from '../world/fixture';
 
 const POST = yardToWorld(OWNER_UV.u, OWNER_UV.v),
@@ -27,7 +27,7 @@ function owner(o: Partial<YardOwnerDeps> = {}) {
       rnd: makeRnd(449),
       heaps: HEAPS,
       you: { x: 0, z: 0 },
-      inCar: true,
+      riding: true,
       stars: 0,
       isOpen: true,
       carOnRing: false,
@@ -100,13 +100,13 @@ describe('Plåt-Pelle working his yard', () => {
   });
 
   it('only watches you drive past: the yard alone does not call him', () => {
-    const { y, run } = owner({ you: POST, inCar: true });
+    const { y, run } = owner({ you: POST, riding: true });
     expect(run(10, m => m === Mode.WALK)).toBe(true);
     expect(y.owner.mode).not.toBe(Mode.SERVE);
   });
 
   it('has a word with you on foot between jobs, not every moment', () => {
-    const { run, said } = owner({ you: { x: POST.x + 3, z: POST.z }, inCar: false });
+    const { run, said } = owner({ you: { x: POST.x + 3, z: POST.z }, riding: false });
     run(100);
     expect(said.length).toBeGreaterThanOrEqual(1);
     for (let i = 1; i < said.length; i++) expect(said[i] - said[i - 1]).toBeGreaterThanOrEqual(40 - 1e-6);
@@ -129,7 +129,7 @@ describe('Plåt-Pelle working his yard', () => {
 
   it('stops and turns to you when you speak to him, then goes back to work', () => {
     const you = { x: 0, z: 0 },
-      { y, run } = owner({ you, inCar: false });
+      { y, run } = owner({ you, riding: false });
     run(30, m => m === Mode.WALK);
     you.x = y.owner.x + 2; // beside him, east
     you.z = y.owner.z;
@@ -144,7 +144,7 @@ describe('Plåt-Pelle working his yard', () => {
 
   it('serves only at his post: spoken to on his way back, he walks on there once he has listened', () => {
     const you = { x: 0, z: 0 },
-      { y, g, run } = owner({ you, inCar: false });
+      { y, g, run } = owner({ you, riding: false });
     run(40); // out working somewhere
     g.stars = 1; // needed at his post
     run(1);
@@ -186,7 +186,7 @@ describe('Plåt-Pelle working his yard', () => {
     };
     const walking = () => {
       const you = { x: 5000, z: 5000 },
-        o = owner({ you, inCar: false });
+        o = owner({ you, riding: false });
       o.run(30, m => m === Mode.WALK);
       o.run(0.5);
       return { ...o, you, dir: heading(o.y, o.run) };
@@ -248,7 +248,7 @@ describe('Plåt-Pelle working his yard', () => {
     function inGame() {
       const buildings = new BuildingIndex(makeWorld()),
         you = { x: 5000, z: 5000 },
-        o = owner({ you, inCar: false, collide: (p, r) => buildings.collide(p, r) });
+        o = owner({ you, riding: false, collide: (p, r) => buildings.collide(p, r) });
       buildings.addBarrier(o.y);
       o.run(30, m => m === Mode.WALK);
       o.run(0.5);
@@ -376,7 +376,7 @@ describe('Plåt-Pelle working his yard', () => {
     // you far off: he walks the yard, and only you stand outside it
     const away = { x: 5000, z: 5000 },
       quiet = (o: Partial<YardOwnerDeps> = {}) =>
-        owner({ you: away, inCar: false, inYard: (x, z) => Math.hypot(x - away.x, z - away.z) > 100, ...o });
+        owner({ you: away, riding: false, inYard: (x, z) => Math.hypot(x - away.x, z - away.z) > 100, ...o });
     const inside = (m: OwnerMode) => m === Mode.INSIDE;
     const DOOR = yardToWorld(HUT_DOOR_UV.u, HUT_DOOR_UV.v),
       fromDoor = (p: { x: number; z: number }) => Math.hypot(p.x - DOOR.x, p.z - DOOR.z);
@@ -510,4 +510,90 @@ describe('Plåt-Pelle working his yard', () => {
       expect(y.owner.cup).toBe(false);
     });
   });
+});
+
+// Pins his whole walk, step for step, so moving his door, his walk and his stopping for others into a shared piece (#2677)
+// can't change what he does: each scenario's trace, sampled every half a second and rounded to a micrometre, hashes to the
+// value it had before. A changed hash means he does something else now: find out what, never update the hash to pass.
+describe('the same Pelle as before (golden trace)', () => {
+  const away = { x: 5000, z: 5000 },
+    MIDDLE = yardToWorld(-4, 15), // the middle of the yard he walks through (MIDDLE_UV)
+    DOOR = yardToWorld(HUT_DOOR_UV.u, HUT_DOOR_UV.v),
+    r6 = (v: number) => Math.round(v * 1e6) / 1e6;
+  // runs him for `s` seconds, `act` changing the world before each step, and his state every half a second as text
+  function trace(
+    o: Partial<YardOwnerDeps>,
+    s: number,
+    act: (t: number, y: YardOwner, g: ReturnType<typeof owner>['g']) => void = () => {},
+  ) {
+    const { y, g, said } = owner({
+        you: { ...away },
+        riding: false,
+        inYard: (x, z) => Math.hypot(x - away.x, z - away.z) > 100,
+        ...o,
+      }),
+      rows: string[] = [],
+      every = Math.round(0.5 / DT);
+    for (let i = 0; i < s / DT; i++) {
+      act(i * DT, y, g);
+      y.update(DT);
+      if (i % every === 0) {
+        const p = y.owner;
+        rows.push(
+          [r6(p.x), r6(p.z), r6(p.h), r6(p.speed), p.mode, r6(p.indoors), r6(p.door), p.cup, y.body === null].join(','),
+        );
+      }
+    }
+    rows.push('said ' + said.length);
+    return fnv1a(rows.join('\n'));
+  }
+  const scenarios: Record<string, () => number> = {
+    // coffee, the cup back, work
+    'a quiet day': () => trace({}, 600),
+    'closing, the night, opening': () =>
+      trace({}, 600, (t, _y, g) => {
+        g.isOpen = t < 120 || t >= 400;
+      }),
+    'you on his door spot as he would step out': () => {
+      let placedS = -1;
+      return trace({}, 400, (t, y, g) => {
+        if (placedS < 0 && y.owner.mode === Mode.INSIDE && y.owner.indoors >= 1) {
+          placedS = t;
+          g.you = { x: y.owner.x, z: y.owner.z };
+        }
+        if (placedS >= 0 && t > placedS + 80) g.you = away;
+      });
+    },
+    'your car on the ring as he is halfway through his door': () => {
+      let calledS = -1;
+      return trace({}, 400, (t, y, g) => {
+        if (calledS < 0 && y.owner.mode === Mode.INSIDE && y.owner.indoors > 0.3) calledS = t;
+        g.carOnRing = calledS >= 0 && t < calledS + 30;
+      });
+    },
+    'someone standing on the middle of the yard': () =>
+      trace({ walkers: [{ list: [MIDDLE], r: PEDESTRIAN_WALL_R_M }] }, 400),
+    'you by his door, on foot, now and then': () =>
+      trace({}, 400, (t, _y, g) => {
+        g.you = Math.floor(t / 50) % 2 ? { x: DOOR.x + 2, z: DOOR.z + 1 } : { x: POST.x + 3, z: POST.z };
+        g.inYard = () => true;
+      }),
+    'stars, then a parked car on his way, then blocked': () =>
+      trace({}, 400, (t, _y, g) => {
+        g.stars = t > 60 && t < 90 ? 1 : 0;
+        g.cars = t > 100 && t < 250 ? [car(MIDDLE, 0, 0.7)] : [];
+        g.inYard = () => !(t > 300 && t < 320); // blocked, as the give-up test blocks him
+      }),
+  };
+  // each scenario's hash, as the code before the refactor gave it
+  const GOLDEN: Record<string, number> = {
+    'a quiet day': 2152159180,
+    'closing, the night, opening': 3910038221,
+    'you on his door spot as he would step out': 3354587716,
+    'your car on the ring as he is halfway through his door': 1545157514,
+    'someone standing on the middle of the yard': 908550073,
+    'you by his door, on foot, now and then': 331429039,
+    'stars, then a parked car on his way, then blocked': 1920391490,
+  };
+  for (const [name, run] of Object.entries(scenarios)) it(name, () => expect(run()).toBe(GOLDEN[name]));
 });

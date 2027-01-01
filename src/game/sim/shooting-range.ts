@@ -96,6 +96,7 @@ export const PAVILION = {
   depthM: 3.5,
   heightM: 2.6,
   wallM: 0.15,
+  floorM: 0.15, // its board floor, under the walls too, above the ground at its middle
   roofOverhangM: 0.4, // past the walls at the sides and the back,
   roofFrontM: 1, // and further out over the open front, the shooters' shade
   benchTopM: 0.89, // the shooting bench along the open side: its top above the ground, where the weapon table's guns lie,
@@ -103,8 +104,16 @@ export const PAVILION = {
   benchDepthM: 0.6, // and its depth
   doorFromM: -1.5, // the doorway in the side wall nearest the firing line, behind the bench: from and to down the lanes
   doorToM: -0.1, // from the pavilion's middle, wide enough to walk in by (m)
-  doorHeightM: 2,
+  doorHeightM: 2.5, // above the ground: 2.35 m over the floor, which Galne Gunnar's banner, held high, clears
 };
+/** How far the pavilion's board floor stands above the ground at (x, z): its thickness inside it, 0 outside (m). */
+export function pavilionFloorAt(x: number, z: number) {
+  const dx = x - PAVILION.x,
+    dz = z - PAVILION.z,
+    across = dx * ACROSS.x + dz * ACROSS.z,
+    down = dx * DOWN.x + dz * DOWN.z;
+  return Math.abs(across) <= PAVILION.widthM / 2 && Math.abs(down) <= PAVILION.depthM / 2 ? PAVILION.floorM : 0;
+}
 /** The pavilion's left-hand side wall, nearest the firing line, in its two pieces either side of the doorway: from and to down the lanes, from the pavilion's middle (m). */
 export const PAVILION_DOOR_WALLS = [
   { fromM: -PAVILION.depthM / 2, toM: PAVILION.doorFromM },
@@ -452,8 +461,17 @@ export function rangeBox(
 }
 
 /**
- * The range's solid parts as boxes for the physics world, so a shot stops at them: the pavilion's back wall, its sides,
- * the wall over its doorway and its roof. The banks are hills in the ground (range-hills.ts), which the physics world
+ * The shooting bench along the pavilion's open side, in the range's frame: its middle line down the lanes, and its width
+ * across, a metre short of the pavilion's (m). Its depth and top are PAVILION's benchDepthM and benchTopM.
+ */
+const pavilionBench = () => ({
+  downM: PAVILION.downM + PAVILION.depthM / 2 - PAVILION.benchInM,
+  widthM: PAVILION.widthM - 1,
+});
+
+/**
+ * The range's solid parts as boxes for the physics world, so a shot stops at them and the player's car with them: the
+ * pavilion's back wall, its sides, the wall over its doorway, its roof and the shooting bench along its open side. The banks are hills in the ground (range-hills.ts), which the physics world
  * gets as triangles.
  */
 export function rangeBlocks(groundAt: (x: number, z: number) => number): RangeBlock[] {
@@ -462,7 +480,8 @@ export function rangeBlocks(groundAt: (x: number, z: number) => number): RangeBl
     wall = p.wallM / 2,
     roof = roofBox(),
     h = p.heightM / 2,
-    overDoorHalf = (p.heightM - p.doorHeightM) / 2;
+    overDoorHalf = (p.heightM - p.doorHeightM) / 2,
+    bench = pavilionBench();
   return [
     rangeBox(p.acrossM, p.downM - p.depthM / 2, py + h, p.widthM / 2, h, wall),
     rangeBox(p.acrossM - p.widthM / 2, p.downM, py + h, wall, h, p.depthM / 2),
@@ -478,6 +497,7 @@ export function rangeBlocks(groundAt: (x: number, z: number) => number): RangeBl
       (p.doorToM - p.doorFromM) / 2,
     ),
     rangeBox(p.acrossM, p.downM + roof.z, py + roof.y, roof.widthM / 2, roof.thickM / 2, roof.depthM / 2),
+    rangeBox(p.acrossM, bench.downM, py + p.benchTopM / 2, bench.widthM / 2, p.benchTopM / 2, p.benchDepthM / 2),
   ];
 }
 
@@ -568,7 +588,23 @@ export const CLUBHOUSE = {
   wallM: 2.4, // from the footing to the eaves
   ridgeM: 4.4, // from the ground to the ridge
   overhangM: 0.3, // the roof past the walls, all round
+  doorWM: 0.9, // its door, on the left-hand gable, centred on it
+  doorHM: 2.35, // from its sill on the footing: Galne Gunnar's banner, held high, clears it as he steps through
+  stepOutM: 0.5, // the stone step before the door: how far out from the gable,
+  stepWM: 1.1, // how wide,
+  stepM: 0.15, // and how high, above the ground at the cottage's middle, as it is built
 };
+/** The cottage's door sill, on top of its footing, in the world (m): the floor he steps onto through the door. */
+export const cottageSillAt = (groundAt: (x: number, z: number) => number) =>
+  groundAt(CLUBHOUSE.x, CLUBHOUSE.z) + CLUBHOUSE.plinthM;
+/** The top of the cottage's door step at (x, z) in the world (m), or null off it: built level, as render/range-grounds.ts lays it. */
+export function cottageStepAt(x: number, z: number, groundAt: (x: number, z: number) => number): number | null {
+  const c = CLUBHOUSE,
+    { acrossM, downM } = rangeLocal(x, z),
+    out = acrossM - (c.acrossM + c.widthM / 2);
+  if (out < 0 || out > c.stepOutM || Math.abs(downM - c.downM) > c.stepWM / 2) return null;
+  return groundAt(c.x, c.z) + c.stepM;
+}
 /** The privy behind the cottage, turned a little off square, as if it had settled over the years (m, rad). */
 const OUTHOUSE_AT = { acrossM: -36, downM: -24 };
 export const OUTHOUSE = {
@@ -938,14 +974,13 @@ const outline = (acrossM: number, downM: number, w: number, d: number, turnRad =
 
 /**
  * What a player, a car or an animal can't walk through on the grounds, as outlines in the world (flat x, z, ...): the
- * pavilion's walls, its doorway left open, and the shooting bench along its open side, so you take a gun from in front of
- * the bench or from behind it; the cottage, the privy, the woodpile, the bench, the pit's wall and the moose's screens.
+ * pavilion's walls, its doorway left open, the shooting bench along its open side, so you take a gun from in front of
+ * the bench or from behind it, and the gun bench inside; the cottage, the privy, the woodpile, the bench, the pit's wall and the moose's screens.
  */
 export function rangeSolids(): number[][] {
   const p = PAVILION,
     wallM = Math.max(p.wallM, SOLID_WALL_MIN_M),
-    benchW = p.widthM - 1,
-    benchDown = p.downM + p.depthM / 2 - p.benchInM,
+    bench = pavilionBench(),
     pitMid = (PIT.acrossFromM + PIT.acrossToM) / 2;
   return [
     outline(p.acrossM, p.downM - p.depthM / 2, p.widthM, wallM),
@@ -953,7 +988,8 @@ export function rangeSolids(): number[][] {
     ...PAVILION_DOOR_WALLS.map(s =>
       outline(p.acrossM + p.widthM / 2, p.downM + (s.fromM + s.toM) / 2, wallM, s.toM - s.fromM),
     ),
-    outline(p.acrossM, benchDown, benchW, p.benchDepthM),
+    outline(p.acrossM, bench.downM, bench.widthM, p.benchDepthM),
+    outline(GUN_BENCH.acrossM, GUN_BENCH.downM, GUN_BENCH.widthM, GUN_BENCH.depthM),
     outline(CLUBHOUSE.acrossM, CLUBHOUSE.downM, CLUBHOUSE.widthM, CLUBHOUSE.depthM),
     outline(OUTHOUSE.acrossM, OUTHOUSE.downM, OUTHOUSE.sizeM, OUTHOUSE.sizeM, OUTHOUSE.turnRad),
     outline(WOODPILE.acrossM, WOODPILE.downM, WOODPILE.lengthM, WOODPILE.depthM),

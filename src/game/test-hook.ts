@@ -33,7 +33,11 @@ import type { Sky } from './render/sky';
 import type { SunStreaks } from './render/sun-streaks';
 import type { GatewayId } from './sim/gateways';
 import type { Loader } from './sim/loader';
+import type { MeleeMove } from './sim/melee';
+import type { NoteId } from './sim/notes';
 import type { Perf } from './sim/perf';
+import type { Speech } from './sim/speech';
+import type { SniperReport } from './sniper';
 import type { GameState, ViewState } from './state';
 import type { StreetLamps } from './street-lamps';
 import type { Owner } from './yard-owner';
@@ -48,23 +52,32 @@ export interface TestHookDeps {
   labs: readonly string[]; // the lab experiments switched on
   readonly mapOpen: boolean; // the map over the game is shown (#707)
   readonly inventoryOpen: boolean; // the inventory screen is shown (#713)
+  readonly minimapLayers: readonly string[]; // the ids of the minimap's layers that are on (minimap-layers.ts)
   readonly menuTab: MenuTab | null; // the menu's open tab, null while it's closed (#1471)
   readonly waypoint: { x: number; z: number } | null; // the spot set on the map, or none
   readonly cockpit: boolean; // the camera is in the driver's seat (#473)
   readonly rider: BikeRider['state']; // you on the motocross bike: getting on, riding, off, and how high it flies (#299)
   readonly carEntry: CarEntry['state']; // climbing into a car or out of it, and how far its door is open; null while nothing climbs (#548)
+  readonly climb: { readonly ladder: number; readonly t: number } | null; // the ladder you're on (0 the diving tower's, then the jetty's bathing ladders) and how high up it your feet are (m); null off every ladder (#2603)
   readonly firstPerson: boolean; // the camera is at your eyes on foot
+  readonly swing: MeleeMove | null; // the melee move under way (a shove, a kick, the shovel's swing), or null (#2185)
   readonly styled: boolean; // frames are drawn through the cel-shaded style (#206): on unless the player turned it off in Graphics
   readonly remotePlayers: number | null; // other players shown (lab: multiplayer); null until its code has loaded
   readonly remoteOnFoot: number | null; // of them, the ones drawn on foot now: not in a car, a safehouse or on the title screen
   readonly multiplayer: NetPhase | null; // where multiplayer is, as the menu's Friends tab says it: connecting, ready or stopped; null without its lab, or until its code has loaded
   readonly ragdolls: number; // people knocked over right now
+  readonly drops: { readonly lying: readonly string[]; readonly placed: number }; // what lies dropped, by kind, oldest first, and the ostkaka still set out in the village (src/game/drops.ts)
+  readonly thrownOff: boolean; // you thrown off the bike as a ragdoll, until you are up (thrown-rider.ts)
   readonly pedestrians: number; // people in the crowd around the player, as many as the area and the hour want (#1779)
+  readonly speech: Pick<Speech, 'now'>; // what is being said just now (#213): the hook's `sayings`
   readonly rapier: RapierLabState | null; // Rapier's world, once it has loaded (#54)
   readonly loader: Pick<Loader, 'parts' | 'isStartReady' | 'startProgress'>; // what the game is loading (#542)
   readonly webgpu: GpuBackend; // the WebGPU renderer's backend: 'webgpu' or 'webgl2'
+  readonly pixelRatio: number; // what the canvas is drawn at (sim/pixel-ratio.ts)
   readonly pickadoll: object | null; // the weapons: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
   readonly gallery: object | null; // a round at the range, whether it runs, its score, the time left and the lit boards (#545)
+  // prickskytt (src/game/sniper.ts): how the exercise stands (calm, alarm, won, failed), the verdict once won, how many are painted and how many funktionärer are suspicious; null while it is off
+  readonly sniper: SniperReport | null;
   // the arena (src/game/arena.ts): whether it is on, how many cars drive in traffic and how many people walk, how many Halmgubbar and obstacles are spawned, the challenge round's state (running, won, lost), how many Halmgubbar are up and how many aim, and the first Halmgubbe's fighter
   readonly arena: {
     readonly on: boolean;
@@ -78,22 +91,23 @@ export interface TestHookDeps {
     readonly fighter: object | null;
   };
   readonly gunBench: object | null; // the range's gun bench (#511): whether it's open, on which gun, how many needed parts are off, and builds tried
-  readonly rc: object | null; // ?lab=rc once its code runs: the toy you steer, the remote's signal, how often a toy broke, where the RC car, plane and helicopter are, and how the plane and the helicopter last came down; with ?lab=multiplayer, its stand and the others' toys as drawn here
-  readonly gateway: { near: GatewayId | null; on: GatewayId | null }; // the gateway in reach and the one whose mode you're in, by id (#2211)
-  readonly rings: object | null; // ?lab=rc once the ring course's code runs (#2068): whether you fly it, the next ring (0-based), the run's clock and penalties (s), the best total kept, and the last finished run
-  readonly trial: object | null; // ?lab=rc once the challenges' code runs: the RC car's time trial, as `rings` is, with each lap's time
-  readonly delivery: object | null; // ?lab=rc once the challenges' code runs: the RC helicopter's delivery round: whether it is on, carrying, the next drop (0-based), the clock (s), parcels broken, the best kept and the last finished round
+  readonly rc: object | null; // once the RC toys' code runs: the toy you steer, the remote's signal, how often a toy broke, where the RC car, plane and helicopter are, and how the plane and the helicopter last came down; with ?lab=multiplayer, its stand and the others' toys as drawn here
+  readonly pastorn: { x: number; z: number; node: string | null }; // where Pastorn strolls, and the node of his conversation you're at, null when you aren't talking (#719)
+  readonly gateway: { near: GatewayId | null; on: GatewayId | null; reading: NoteId | null }; // the gateway in reach and the one whose mode you're in, by id (#2211), and the note open to read (#2677)
+  readonly rings: object | null; // once the ring course's code runs (#2068): whether you fly it, the next ring (0-based), the run's clock and penalties (s), the best total kept, and the last finished run
+  readonly trial: object | null; // once the challenges' code runs: the RC car's time trial, as `rings` is, with each lap's time
+  readonly delivery: object | null; // once the challenges' code runs: the RC helicopter's delivery round: whether it is on, carrying, the next drop (0-based), the clock (s), parcels broken, the best kept and the last finished round
   readonly donuts: object | null; // ?lab=donuts once its code runs: whether a run is on, its score, multiplier and turns
   readonly heist: object | null; // ?lab=heist once its code runs: the heist's phase, whether you carry the loot, how lit you stand, and each patrol's mode
-  readonly witnesses: object | null; // ?lab=witnesses once its code runs: deeds done, people witnessing and calling now, calls through, and who saw and heard the last deed
+  readonly witnesses: object | null; // the witnesses: deeds done, people witnessing and calling now, calls through, and who saw and heard the last deed
   readonly bassBoxSeat: { near: boolean; on: boolean; fired: number; mode: string; shots: number } | null; // ?lab=crews once its code runs: a box you could climb onto, whether you man one, what it fires (music or fire) and its blasts and paint shots (#2140)
   readonly crews: CrewsReport | null; // ?lab=crews once its code runs: each crew's mode (HANG, BOARD, CRUISE, STRANDED), laps left and its car
   readonly knallen: KnallenReport | null; // ?lab=knallen once its code runs: what Knallen is doing and where, the day's stops, and what Draugr is doing
   readonly character: string | null; // who you play as with ?lab=characters (#1872): you, conny, lillebror or kaparen; null without the lab
   readonly conny: object | null; // ?character=conny once its code runs: the gas meter, hovering, slamming, and the boosts and slams so far
   readonly lillebror: object | null; // ?character=lillebror once its code runs: his charges, whether he's bursting, and the bursts so far
-  readonly cloak: object | null; // ?lab=powers with the bracelet at tier 2 or more, once its code runs: whether you're unseen, the next vanish's charge, and the vanishes so far
-  readonly worn: object; // each item's tier, 0 when not worn: ?character=conny wears the rocket, ?character=lillebror the sneakers, ?lab=powers any
+  readonly cloak: object | null; // ?lab=characters&wear= with the bracelet at tier 2 or more, once its code runs: whether you're unseen, the next vanish's charge, and the vanishes so far
+  readonly worn: object; // each item's tier, 0 when not worn: ?character=conny wears the rocket, ?character=lillebror the sneakers, ?wear= any
   readonly standIn: string | null; // who stands in your place while the character builder shows them (#1875): you, conny, lillebror or kaparen; null for your own body
   readonly kaparen: boolean | null; // ?character=kaparen once his body is built: whether it is the player's model (#1717); null when you play someone else
   readonly sound: {
@@ -119,6 +133,7 @@ export interface TestHookDeps {
     readonly bassBoxes: number;
   }; // the audio context's state ('none' until Start makes it), the voices playing, the sounds started so far (src/game/audio/player.ts), the nearest house on each side that sound comes back off (Infinity with none in range), what is around the camera with the ambient beds playing there (src/game/audio/ambience-sound.ts), the footsteps and landings that started a sound (src/game/audio/step-sound.ts), how many other cars are heard with the sounds they started (src/game/audio/other-cars.ts), whether the engine of the car you drive plays (src/game/audio/engine-sound.ts), and the piece in the music slot with its sting and the bar it is in, null when none plays (src/game/audio/music.ts), and the piece heard from a place in the village with how many such sources there are (src/game/audio/placed-music.ts), and how many cars play a bass box (src/game/bass-boxes.ts)
   readonly stars: number;
+  readonly roadblocks: readonly { readonly x: number; readonly z: number; readonly passed: boolean }[]; // the police's roadblocks ahead of you at three stars (#2764), where each stands and whether you're past it
   readonly track: { onTrack(x: number, z: number): boolean }; // Hagabanan's dirt (#117), read by the smoke tests
   readonly cats: number;
   readonly ownCat: boolean;
@@ -181,6 +196,15 @@ export interface TestHookDeps {
   readonly day: { readonly hour: number; readonly night: number; readonly sunLight: number }; // the clock (src/game/day-cycle.ts), its hour through the night skip too (hourOf), and the sun's share of its light
   // its hours, how far its gate has slid across (0 open, 1 shut), and Plåt-Pelle as his rules move him (yard-owner.ts)
   readonly skroten: { readonly open: boolean; readonly gateClosedShare: number; readonly owner: Readonly<Owner> };
+  // the empty cans (src/game/sim/cans.ts): how many lie about the village now, how many are in your bag, and Hemköp's
+  // pantmaskin (pant.ts): open by the shop's hours, still taking cans in, and the receipt waiting on it (riksdaler)
+  readonly pant: {
+    readonly cansLying: number;
+    readonly cansCarried: number;
+    readonly open: boolean;
+    readonly feeding: boolean;
+    readonly owedKr: number;
+  };
   readonly kioskKeeper: {
     readonly look: KioskKeeperId | null;
     readonly shutterDown: number;
@@ -368,6 +392,7 @@ export function installTestHook(g: TestHookDeps) {
         started: game.started,
         mapOpen: g.mapOpen,
         inventoryOpen: g.inventoryOpen,
+        minimapLayers: [...g.minimapLayers],
         menuTab: g.menuTab,
         waypoint: g.waypoint && { x: g.waypoint.x, z: g.waypoint.z },
         paused: game.paused,
@@ -375,6 +400,7 @@ export function installTestHook(g: TestHookDeps) {
         cockpit: g.cockpit,
         rider: g.rider,
         carEntry: g.carEntry,
+        climb: g.climb && { ladder: g.climb.ladder, t: g.climb.t },
         firstPerson: g.firstPerson,
         styled: g.styled,
         remotePlayers: g.remotePlayers,
@@ -382,7 +408,11 @@ export function installTestHook(g: TestHookDeps) {
         multiplayer: g.multiplayer,
         sound: g.sound,
         ragdolls: g.ragdolls,
+        drops: g.drops,
+        thrownOff: g.thrownOff,
         pedestrians: g.pedestrians,
+        // who says which line now, oldest first: a speaker's kind and id, and the line's id
+        sayings: g.speech.now.map(s => ({ kind: s.speaker.kind, id: s.speaker.id, line: s.line.id })),
         loading: {
           ready: g.loader.isStartReady,
           progress: g.loader.startProgress,
@@ -410,10 +440,12 @@ export function installTestHook(g: TestHookDeps) {
         },
         pickadoll: g.pickadoll,
         gallery: g.gallery,
+        sniper: g.sniper,
         arena: g.arena,
         gunBench: g.gunBench,
         rc: g.rc,
         gateway: g.gateway,
+        pastorn: g.pastorn,
         rings: g.rings,
         trial: g.trial,
         delivery: g.delivery,
@@ -431,10 +463,12 @@ export function installTestHook(g: TestHookDeps) {
         standIn: g.standIn,
         kaparen: g.kaparen,
         webgpu: g.webgpu,
+        pixelRatio: g.pixelRatio,
         x: player.x,
         z: player.z,
         y: player.y,
         crouched: !!player.crouched, // ducked down on foot (Z, or Option on a Mac, held, player.ts)
+        swimming: !!player.swimming, // afloat in deep water (#92, player.ts)
         emote: player.emote ? player.emote.id : null,
         floor: player.floor, // how high what you stand on is: a car's top on a car (#451)
         yaw: view.camYaw,
@@ -450,9 +484,11 @@ export function installTestHook(g: TestHookDeps) {
         flickDir: game.pcar ? game.pcar.flickDir : 0,
         flickHeld: game.pcar ? game.pcar.flickHeld : 0,
         stars: g.stars,
+        roadblocks: g.roadblocks.map(b => ({ x: b.x, z: b.z, passed: b.passed })),
         cats: g.cats,
         treats: treatsOf(game.inventory),
         held: game.inventory.held, // the item in your hands, by id (sim/inventory.ts), or null
+        swing: g.swing,
         owned: { ...game.inventory.counts }, // how many of each item you own, by id
         kr: g.kr,
         banknotes: g.banknotes,
@@ -476,8 +512,8 @@ export function installTestHook(g: TestHookDeps) {
         activeVehicle: game.pcar ? vehicleVisuals.state(game.pcar) : null,
         body: game.pcar ? bodyMotion.state(game.pcar) : null,
         wheelbase: (game.pcar || displayCar)?.T.handling.wheelbaseM ?? 0,
-        carCount: cars.length,
-        remoteCars: cars.filter(c => c.mode === CarMode.REMOTE).map(c => ({ x: c.x, z: c.z })),
+        carCount: cars.filter(c => !c.T.toy).length, // the RC toys left out: they arrive with their download, and show under `rc`
+        remoteCars: cars.filter(c => c.mode === CarMode.REMOTE && !c.T.toy).map(c => ({ x: c.x, z: c.z })),
         startGapM,
         lift: g.lift && { x: g.lift.x, z: g.lift.z, inX: g.lift.inX, inZ: g.lift.inZ },
         bike: (b => (b ? { x: b.x, z: b.z } : null))(cars.find(c => c.T.twoWheel && c.mode === CarMode.PARKED)), // the motocross bike parked by Torget (#299), null once ridden off
@@ -492,6 +528,7 @@ export function installTestHook(g: TestHookDeps) {
           gateClosedShare: g.skroten.gateClosedShare,
           owner: { ...g.skroten.owner },
         },
+        pant: { ...g.pant },
         kioskKeeper: {
           look: g.kioskKeeper.look,
           shutterDown: g.kioskKeeper.shutterDown,

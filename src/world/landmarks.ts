@@ -2,13 +2,15 @@
 // sawmill, the school, the industrial estate, the health centre, the sports hall, the pizzeria, the care home, the
 // antique shop, the works on Stockarydsvägen and the clubhouse at Tallåsen. OSM gives each one outline and a guessed height; here each is split into the masses it is built of, with their
 // own eaves and roofs. Pure: no three.js. src/game/render/landmarks.ts draws them, on these masses.
+import type { StandingSolid } from './buildings';
 import { withChurchyard } from './churchyard';
 import { type Building, LandUse, ParkingKind, Surface, type WorldData } from './data';
 import { HALO_DROP_M } from './furniture/definitions';
 import { lampPoolAcrossM } from './furniture/placement';
 import type { Heightfield } from './heightfield';
-import { pointInPolygon } from './polygon';
+import { fromFrame, inFrame, pointInPolygon } from './polygon';
 import { SignFace, SignLayout, type SignLook } from './signage';
+import { BIN, PICNIC_TABLES } from './slattsjon';
 import { withTorgetGround } from './torget-ground';
 
 export const RoofKind = {
@@ -269,6 +271,8 @@ export const TORGET_1 = landmark({
 
 /** the shed for the supermarket's trolleys, by its entrance */
 export const TROLLEY_SHED = { u0: -28.2, u1: -25.4, v0: 15.9, v1: 18 };
+/** the pantmaskin by the supermarket's door, against the entrance's gable west of it: its footprint, its face to +v */
+export const PANTMASKIN = { u0: -38.75, u1: -37.85, v0: 15.4, v1: 16.02 };
 /** Torget 5, the supermarket: an old two-storey corner house, the entrance built on to its south, and the store behind. */
 export const TORGET_5 = landmark({
   at: [{ x: 54, z: 44.5 }],
@@ -283,7 +287,10 @@ export const TORGET_5 = landmark({
     stock: box(-0.5, 7.1, 0, 10.2, 3.4),
   },
   grounds: [{ sf: Surface.PAVING, p: [-41.6, -14.5, -38.7, -14.5, -38.7, 15, -24, 15, -24, 18.6, -42, 18.6] }],
-  solids: [rect(TROLLEY_SHED.u0, TROLLEY_SHED.u1, TROLLEY_SHED.v0, TROLLEY_SHED.v1)],
+  solids: [
+    rect(TROLLEY_SHED.u0, TROLLEY_SHED.u1, TROLLEY_SHED.v0, TROLLEY_SHED.v1),
+    rect(PANTMASKIN.u0, PANTMASKIN.u1, PANTMASKIN.v0, PANTMASKIN.v1),
+  ],
 });
 
 /** Torget 8, the brick corner house with the pizzeria. */
@@ -331,7 +338,7 @@ export const TORGET_8 = landmark({
   ],
 });
 
-/** Torget 9, south of the square: the long white panelled house and the lower beige one. */
+/** Torget 9 and 11, south of the square: Torget 9's long white panelled house and the lower beige one, Torget 11, where the salon is. */
 export const TORGET_9 = landmark({
   at: [{ x: -7.4, z: 75.8 }],
   x: -41.8,
@@ -1259,6 +1266,28 @@ export const MISSIONSKYRKAN = landmark({
   signs: [],
 });
 
+// ---------- by Slättsjön (#2602): OSM's outline, the walls and roofs off Lantmäteriet's orthophoto ----------
+/**
+ * The red shed between Slättsjövägen and the bathing place's grass, OSM way 57935194: two low falu-red wooden sheds end
+ * to end under grey roofs, as the photo has them, on OSM's outline. A door each towards the grass (a guess: the photo
+ * shows only the roofs). Nothing inside yet; #2605's ice-cream kiosk may open a hatch in it.
+ */
+const SLATTSJON_FRAME = { x: -624.2, z: -906.7, angle: 1.0249 };
+/** The bathing place's picnic tables and its bin, in the shed's frame, which draws them (src/world/slattsjon.ts has where they stand). */
+export const SLATTSJON_TABLES = PICNIC_TABLES.map(t => inFrame(SLATTSJON_FRAME, t.x, t.z));
+export const SLATTSJON_BIN = inFrame(SLATTSJON_FRAME, BIN.x, BIN.z);
+export const SLATTSJON_SHED = landmark({
+  at: [{ x: -617.55, z: -900.28 }],
+  ...SLATTSJON_FRAME,
+  main: 'south',
+  noPlot: true,
+  masses: {
+    north: box(0, 8.9, -4.67, 0, 2.4, GABLE, 0.9),
+    south: box(8.9, 17.9, -4.67, 0, 2.4, GABLE, 0.9),
+  },
+  solids: [...SLATTSJON_TABLES.map(t => ({ ...t, r: 1.2 })), { ...SLATTSJON_BIN, r: 0.3 }].map(round),
+});
+
 export const LANDMARKS: readonly Landmark[] = [
   CHURCH,
   INN,
@@ -1294,13 +1323,12 @@ export const LANDMARKS: readonly Landmark[] = [
   CLUB_CABIN,
   PINGSTKYRKAN,
   MISSIONSKYRKAN,
+  SLATTSJON_SHED,
 ];
 
-/** The world point at (u, v) in a landmark's frame. */
-export function landmarkPoint({ x, z, angle }: Landmark, u: number, v: number) {
-  const c = Math.cos(angle),
-    s = Math.sin(angle);
-  return { x: x + u * c - v * s, z: z + u * s + v * c };
+/** The world point at (u, v) in a landmark's frame, or any other frame with an origin and an angle. */
+export function landmarkPoint(frame: Pick<Landmark, 'x' | 'z' | 'angle'>, u: number, v: number) {
+  return fromFrame(frame, u, v); // a new point each time: callers spread it
 }
 
 /** The highest ground at a mass's corners, which its heights count from (m), as BuildingShape's `hi`; or the ground at the landmark's `floor`. */
@@ -1490,8 +1518,16 @@ export function withoutBareLandmarks<F extends { outline: readonly number[] }>(
 const inWorld = (l: Landmark, p: readonly number[]) =>
   p.flatMap((u, k) => (k % 2 ? [] : Object.values(landmarkPoint(l, u, p[k + 1]))));
 
-/** The outlines of the things beside the landmarks that stop you, for BuildingIndex.addSolid. */
-export const landmarkSolids = () => LANDMARKS.flatMap(l => (l.solids ?? []).map(p => inWorld(l, p)));
+/**
+ * How tall the things beside the landmarks stand in the physics world (m): the café chairs' backs reach 1.08 m, the
+ * lowest that fills its outline, and the car's body, from about 0.43 m up, can't ride over it as it could a lower box.
+ * The taller ones (the tank, the silo, the stacks) stop a car as well at this height.
+ */
+const LANDMARK_SOLID_M = 1.1;
+
+/** The things beside the landmarks that stop you. */
+export const landmarkSolids = (): StandingSolid[] =>
+  LANDMARKS.flatMap(l => (l.solids ?? []).map(p => ({ p: inWorld(l, p), heightM: LANDMARK_SOLID_M })));
 
 /** The landmarks' ways in, for industrialFences. */
 export const landmarkWaysIn = () =>

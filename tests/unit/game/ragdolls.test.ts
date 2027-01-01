@@ -1,18 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { LOST_MAX_S, type Npc } from '#game/pedestrians';
-import { Ragdolls } from '#game/ragdolls';
-import { FIGHTER } from '#game/sim/fighter';
-import { HIT_MIN_MS, type HitCar } from '#game/sim/ragdoll';
+import { GRUMBLE_NEAR_M, JoltBy, Ragdolls } from '#game/ragdolls';
+import { FIGHTER, isUtslagen, newFighter, stepFighter, Team } from '#game/sim/fighter';
+import { DOWN_SHOVE, HIT_MIN_MS, type HitCar } from '#game/sim/ragdoll';
 
 // Flat ground with no houses; your car drives north (towards -z) at 14 m/s, 2 m south of each person it hits.
 const flat = { groundAt: () => 0, collide: () => false };
 const person = (x = 0): Npc => ({ x, z: 0, h: 0, scale: 1, idle: 0 }) as Npc;
 
-/** `starNow` false: each knock-down gives no star itself, as with the witnesses lab, where its deeds tell crashes apart */
+/** `starNow` false: each knock-down gives no star itself, as with the witnesses, whose deeds tell crashes apart */
 function setUp(coarse = false, starNow = true) {
   const npcs: Npc[] = [];
   const drive = { pcar: { x: 0, z: 2, v: 14, vh: 0 } as HitCar | null };
   let stars = 0;
+  const knocked: Npc[] = []; // who each knock-down was asked about
   const ragdolls = new Ragdolls({
     world: flat,
     crowd: { npcs },
@@ -20,7 +21,8 @@ function setUp(coarse = false, starNow = true) {
     get pcar() {
       return drive.pcar;
     },
-    knockedDown: () => {
+    knockedDown: n => {
+      knocked.push(n);
       stars++;
       return starNow;
     },
@@ -32,15 +34,17 @@ function setUp(coarse = false, starNow = true) {
     if (down) n.down = true;
     return down;
   };
-  return { ragdolls, npcs, drive, hit, stars: () => stars };
+  return { ragdolls, npcs, drive, hit, stars: () => stars, knocked };
 }
 
 describe('Ragdolls', () => {
   it('knocks over a person your car hits at speed, and that costs a star', () => {
-    const { ragdolls, hit, stars } = setUp();
-    expect(hit(person())).toBe(true);
+    const { ragdolls, hit, stars, knocked } = setUp();
+    const n = person();
+    expect(hit(n)).toBe(true);
     expect(ragdolls.count).toBe(1);
     expect(stars()).toBe(1);
+    expect(knocked).toEqual([n]); // the star is asked about them: the witnesses leave out one your shot floored
   });
 
   it('gives one star for everyone hit in the same crash, and another for a later one', () => {
@@ -61,13 +65,13 @@ describe('Ragdolls', () => {
     expect(stars()).toBe(2);
   });
 
-  it('keeps a car knock and a knock on foot (lab melee) close together to one star', () => {
+  it('keeps a car knock and a knock on foot (melee) close together to one star', () => {
     const { ragdolls, hit, stars } = setUp();
     hit(person(0));
-    ragdolls.costStar(); // a kick a moment later
+    ragdolls.costStar(person(1)); // a kick a moment later
     expect(stars()).toBe(1);
     ragdolls.update(3.1);
-    ragdolls.costStar();
+    ragdolls.costStar(person(1));
     expect(stars()).toBe(2);
   });
 
@@ -104,6 +108,22 @@ describe('Ragdolls', () => {
     expect(n.down).toBe(false);
     expect(n.x).toBeGreaterThan(1); // landed east of where they stood
     expect(Math.abs(n.z)).toBeLessThan(n.x); // and more east than north or south
+  });
+
+  it('costs a star for your own shot that knocks someone over, one for a run of them, and none for a fighter', () => {
+    const { ragdolls, npcs, stars } = setUp();
+    const a = person(),
+      b = person(3),
+      f = person(6);
+    f.fighter = newFighter(Team.TARGETS, FIGHTER.DUMMY_HP);
+    npcs.push(a, b, f);
+    expect(ragdolls.push(a, 1, 0, 10, true)).toBe(true);
+    expect(stars()).toBe(1);
+    expect(ragdolls.push(b, 1, 0, 10, true)).toBe(true); // the same run of shots: the same crime
+    expect(stars()).toBe(1);
+    ragdolls.update(4); // past the star's cooldown
+    expect(ragdolls.push(f, 1, 0, 10, true)).toBe(true);
+    expect(stars()).toBe(1);
   });
 
   it('refuses a push slower than a car must be to knock anyone over', () => {
@@ -200,5 +220,220 @@ describe('Ragdolls', () => {
     npcs.length = 0;
     ragdolls.update(1 / 60);
     expect(ragdolls.count).toBe(0);
+  });
+});
+
+describe('Ragdolls.nudge: a hit on someone already down (#2909)', () => {
+  // the game's frames: update steps the physics at most four steps a call
+  const tick = (ragdolls: Ragdolls, seconds: number) => {
+    for (let t = 0; t < seconds - 1e-9; t += 1 / 60) ragdolls.update(1 / 60);
+  };
+  function downed(starNow = true) {
+    const rig = setUp(false, starNow),
+      jolts: { speedMs: number; line: string | null }[] = [];
+    const g = (rig.ragdolls as unknown as { g: { jolted: unknown; hearer: unknown; toasting: boolean } }).g,
+      you = { x: 0, z: 0 };
+    g.hearer = you;
+    g.toasting = false;
+    g.jolted = (_n: Npc, _x: number, _z: number, speedMs: number, line: { sv: string } | null) =>
+      jolts.push({ speedMs, line: line?.sv ?? null });
+    const n = person();
+    rig.hit(n);
+    tick(rig.ragdolls, 2); // landed and lying
+    return { ...rig, n, jolts, you, g };
+  }
+
+  it("moves the body of someone down, adding none, and refuses someone who isn't", () => {
+    const { ragdolls, n, jolts } = downed(),
+      at = { x: 0, z: 0 };
+    ragdolls.hipsOf(n, at);
+    const fromX = at.x;
+    expect(ragdolls.nudge(n, 1, 0, 4)).toBe(true);
+    expect(ragdolls.count).toBe(1);
+    tick(ragdolls, 1);
+    ragdolls.hipsOf(n, at);
+    expect(at.x).toBeGreaterThan(fromX + 0.3);
+    expect(jolts.length).toBe(1);
+    expect(jolts[0]!.speedMs).toBe(4);
+    expect(ragdolls.nudge(person(5), 1, 0, 4)).toBe(false);
+    expect(ragdolls.hipsOf(person(5), at)).toBe(false);
+  });
+
+  it('caps the jolt it reports, and moves a body once per cooldown, as a minigun stream hits it', () => {
+    const { ragdolls, n, jolts } = downed();
+    let moved = 0;
+    for (let t = 0; t < 1; t += 1 / 60) {
+      if (ragdolls.nudge(n, 1, 0, 40)) moved++;
+      tick(ragdolls, 1 / 60);
+    }
+    expect(moved).toBeLessThanOrEqual(Math.ceil(1 / DOWN_SHOVE.COOL_S));
+    expect(Math.max(...jolts.map(j => j.speedMs))).toBe(DOWN_SHOVE.MAX_MS);
+  });
+
+  it('a run of kicks on someone down is one knock-down crime, a fighter none', () => {
+    const { ragdolls, n, stars } = downed();
+    tick(ragdolls, 1.1); // past the car's crash's STAR_COOL_S
+    const was = stars();
+    for (let i = 0; i < 5; i++) {
+      ragdolls.nudge(n, 1, 0, 3, JoltBy.YOUR_KNOCK);
+      tick(ragdolls, 0.3);
+    }
+    expect(stars()).toBe(was + 1); // the first kick's, the rest within its STAR_COOL_S
+    tick(ragdolls, 1.6); // past it
+    ragdolls.nudge(n, 1, 0, 3, JoltBy.YOUR_KNOCK);
+    expect(stars()).toBe(was + 2);
+    const f = downed();
+    f.n.fighter = newFighter(Team.TARGETS, FIGHTER.DUMMY_HP);
+    tick(f.ragdolls, 1.1);
+    const fWas = f.stars();
+    f.ragdolls.nudge(f.n, 1, 0, 3, JoltBy.YOUR_KNOCK);
+    expect(f.stars()).toBe(fWas);
+  });
+
+  it("your shot adds no crime of its own (the shot is one already), nor does anyone else's jolt", () => {
+    const { ragdolls, n, stars } = downed(),
+      was = stars();
+    tick(ragdolls, 3.1);
+    ragdolls.nudge(n, 1, 0, 3, JoltBy.YOUR_SHOT);
+    tick(ragdolls, 0.3);
+    ragdolls.nudge(n, 1, 0, 3);
+    expect(stars()).toBe(was);
+  });
+
+  // jolts for 6 s, one every 0.3 s, by `by`: how many of them came with a line
+  const grumbles = (rig: ReturnType<typeof downed>, by: JoltBy) => {
+    for (let t = 0; t < 6; t += 0.3) {
+      rig.ragdolls.nudge(rig.n, 1, 0, 2, by);
+      tick(rig.ragdolls, 0.3);
+    }
+    return rig.jolts.filter(j => j.line).length;
+  };
+
+  it('they grumble now and then at your jolts, not at every one, and a fighter never does', () => {
+    const rig = downed(),
+      lines = grumbles(rig, JoltBy.YOUR_SHOT);
+    expect(lines).toBeGreaterThan(0);
+    expect(lines).toBeLessThan(rig.jolts.length / 2);
+    const f = downed();
+    f.n.fighter = newFighter(Team.TARGETS, FIGHTER.DUMMY_HP);
+    expect(grumbles(f, JoltBy.YOUR_KNOCK)).toBe(0);
+  });
+
+  it("don't grumble at someone else's jolt, out of your hearing, nor over a toast", () => {
+    expect(grumbles(downed(), JoltBy.OTHER)).toBe(0);
+    const far = downed();
+    far.you.x = GRUMBLE_NEAR_M + 5;
+    expect(grumbles(far, JoltBy.YOUR_KNOCK)).toBe(0);
+    const toasting = downed();
+    toasting.g.toasting = true;
+    expect(grumbles(toasting, JoltBy.YOUR_KNOCK)).toBe(0);
+  });
+
+  it('nobody stays down past DOWN_MAX_S from the fall, but a fighter floored for the round still lies there', () => {
+    const { ragdolls, n } = downed();
+    for (let t = 0; t < DOWN_SHOVE.DOWN_MAX_S + 3 && n.down; t += 0.3) {
+      ragdolls.nudge(n, 1, 0, 2);
+      tick(ragdolls, 0.3);
+    }
+    expect(n.down).toBe(false);
+    const f = downed();
+    f.n.fighter = { ...newFighter(Team.TARGETS, FIGHTER.DUMMY_HP, true), outS: Infinity };
+    for (let t = 0; t < 20; t += 0.3) {
+      f.ragdolls.nudge(f.n, 1, 0, 2);
+      tick(f.ragdolls, 0.3);
+    }
+    expect(f.n.down).toBe(true);
+    expect(f.ragdolls.nudge(f.n, 1, 0, 2)).toBe(true); // and still jolts
+  });
+
+  it('gets a fighter up on his own clock, FIGHTER_DOWN_MAX_S from the fall, however he is hit lying there', () => {
+    const { ragdolls, hit } = setUp(),
+      n = person();
+    n.fighter = newFighter(Team.TARGETS, FIGHTER.DUMMY_HP);
+    hit(n);
+    let t = 0;
+    for (; t < DOWN_SHOVE.DOWN_MAX_S && n.down; t += 0.3) {
+      ragdolls.nudge(n, 1, 0, 2);
+      tick(ragdolls, 0.3);
+    }
+    expect(n.down).toBe(false);
+    expect(t).toBeLessThan(DOWN_SHOVE.FIGHTER_DOWN_MAX_S + 2); // a settle and a get-up past it, not the villagers' 8 s
+  });
+
+  it('lays a fighter down with his health to wait for a hit, then gets him up on his own clock from it', () => {
+    const { ragdolls, npcs } = setUp(),
+      n = person();
+    npcs.push(n);
+    n.fighter = newFighter(Team.TARGETS, FIGHTER.DUMMY_HP);
+    expect(ragdolls.layDown(n, 0, 1)).toBe(true);
+    expect(n.down).toBe(true);
+    expect(ragdolls.layDown(n, 0, 1)).toBe(false); // down already
+    tick(ragdolls, 20); // left alone, far past any clock: he waits
+    expect(n.down).toBe(true);
+    expect(n.fighter.hp).toBe(FIGHTER.DUMMY_HP);
+    n.fighter.hp -= 20; // a kick takes some of his health where he lies
+    expect(ragdolls.nudge(n, 1, 0, 2)).toBe(true); // and jolts him
+    let t = 0;
+    for (; t < 20 && n.down; t += 0.05) tick(ragdolls, 0.05);
+    expect(n.down).toBe(false);
+    expect(t).toBeLessThan(DOWN_SHOVE.FIGHTER_DOWN_MAX_S + 2); // up on a fighter's clock from the kick
+  });
+
+  it('lays no one down who is no fighter', () => {
+    const { ragdolls } = setUp();
+    expect(ragdolls.layDown(person(), 0, 1)).toBe(false);
+  });
+
+  it('keeps a training dummy knocked out where he lies down while he is out, then gets him up', () => {
+    const { ragdolls, hit } = setUp(),
+      n = person();
+    n.fighter = newFighter(Team.TARGETS, FIGHTER.DUMMY_HP);
+    hit(n);
+    tick(ragdolls, 2); // landed and lying, 2.5 s from getting up on the clock of his fall
+    n.fighter.outS = FIGHTER.UTSLAGEN_S; // the hit that emptied him landed now
+    ragdolls.knockedOutLying(n, false);
+    let t = 0;
+    for (; t < 20 && n.down; t += 0.05) {
+      if (isUtslagen(n.fighter)) expect(n.down).toBe(true);
+      stepFighter(n.fighter, 0.05);
+      tick(ragdolls, 0.05);
+    }
+    expect(n.down).toBe(false);
+    expect(t).toBeGreaterThan(FIGHTER.UTSLAGEN_S);
+    expect(t).toBeLessThan(DOWN_SHOVE.FIGHTER_DOWN_MAX_S + 2); // a get-up past it, not for good
+  });
+
+  it('puts a training dummy knocked out as he got up back down until he comes to', () => {
+    const { ragdolls, hit } = setUp(),
+      n = person();
+    n.fighter = newFighter(Team.TARGETS, FIGHTER.DUMMY_HP);
+    hit(n);
+    const body = (ragdolls as unknown as { bodies: { r: { state: string } }[] }).bodies[0]!;
+    for (let t = 0; t < 10 && body.r.state !== 'up'; t += 0.05) tick(ragdolls, 0.05);
+    expect(body.r.state).toBe('up');
+    n.fighter.outS = FIGHTER.UTSLAGEN_S;
+    ragdolls.knockedOutLying(n, false);
+    tick(ragdolls, 0.1);
+    expect(body.r.state).not.toBe('up');
+    for (let t = 0; t < FIGHTER.UTSLAGEN_S; t += 0.05) {
+      expect(n.down).toBe(true);
+      stepFighter(n.fighter, 0.05);
+      tick(ragdolls, 0.05);
+    }
+    tick(ragdolls, 5);
+    expect(n.down).toBe(false);
+  });
+
+  it('puts a challenge fighter knocked out as he got up back down, for good', () => {
+    const { ragdolls, hit } = setUp(),
+      n = person();
+    n.fighter = newFighter(Team.TARGETS, FIGHTER.DUMMY_HP, true);
+    hit(n);
+    const body = (ragdolls as unknown as { bodies: { r: { state: string } }[] }).bodies[0]!;
+    for (let t = 0; t < 10 && body.r.state !== 'up'; t += 0.05) tick(ragdolls, 0.05);
+    expect(body.r.state).toBe('up');
+    n.fighter.outS = Infinity; // the hit that emptied him landed now
+    tick(ragdolls, 20);
+    expect(n.down).toBe(true);
   });
 });

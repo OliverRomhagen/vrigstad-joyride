@@ -19,9 +19,10 @@ Third-party components keep their own licenses:
 - Elevation tiles: Mapzen terrarium terrain tiles on AWS Open Data.
   See the dataset's terms before reusing them.
 - The plans and roofs of the village's landmarks (src/world/landmarks.ts),
-  the ground on Torget (src/world/torget-ground.ts) and the layout of
+  the ground on Torget (src/world/torget-ground.ts), the layout of
   Tallåsen's ground (src/world/tallasen.ts, src/world/tallasen-markings.ts
-  and src/world/furniture/tallasen.ts): traced from the
+  and src/world/furniture/tallasen.ts) and the layout of Slättsjön's beach
+  (src/world/slattsjon.ts): traced from the
   orthophoto in Lantmäteriets Min karta (https://minkarta.lantmateriet.se/),
   ©Lantmäteriet, licensed under CC BY 4.0:
   https://creativecommons.org/licenses/by/4.0/ . The information has been
@@ -39,6 +40,9 @@ Third-party components keep their own licenses:
 - Fonts on the shop signs: Archivo Black, Arimo, Caprasimo and Lobster, under
   the SIL Open Font License 1.1 (copyrights and full text below), served
   beside the pages from their npm packages (src/fonts/signs.ts).
+- Font on the handwritten notes: Caveat © 2014 The Caveat Project Authors,
+  under the SIL Open Font License 1.1 (full text below), served beside the
+  pages from its npm package (src/fonts/handwriting.ts).
 - Font: Allo © 2026 Josh Puckett and © 2016 The Inter Project Authors,
   under the SIL Open Font License 1.1, as a latin subset in the type
   plan's specimens (docs/plans/type/allo/, with its OFL.txt). Not in the
@@ -117,6 +121,16 @@ https://creativecommons.org/licenses/by/4.0/
 Attribution: "Vehicle models by Axel Tidehorn, CC BY 4.0". Changed for the game:
 turned to face -Z, nodes renamed, tangents dropped, meshopt-compressed
 (tools/vehicles/mcb_1189.py). No endorsement by the MCB or Sachs marks is implied.
+
+Regional bus model (media/vehicles/jlt-coach.glb)
+------------------------------------------------
+Regional coach in Jönköpings Länstrafik's colours: Copyright (c) 2026 Axel Tidehorn,
+made for the game "Somewhere" (github.com/AxelTidehorn/open-walking-sim, commit d4fdc31)
+and licensed under CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+Attribution: "Vehicle models by Axel Tidehorn, CC BY 4.0". Changed for the game:
+turned to face -Z, nodes renamed, lamps split out, destination boards written,
+meshopt-compressed (tools/vehicles/jlt_coach.py). The livery is stylized artwork; no
+endorsement by Jönköpings Länstrafik is implied.
 
 The original vehicle generator scripts by Axel Tidehorn in the source revisions
 listed in docs/vehicle-fleet.md
@@ -227,12 +241,12 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-Barlow, Saira, Archivo Black, Arimo, Caprasimo and Lobster (fonts)
-------------------------------------------------------------------
+Barlow, Saira, Archivo Black, Arimo, Caprasimo, Lobster and Caveat (fonts)
+-------------------------------------------------------------------------
 Sources: https://github.com/jpt/barlow, https://github.com/Omnibus-Type/Saira,
 https://github.com/Omnibus-Type/ArchivoBlack, https://github.com/googlefonts/arimo,
 https://github.com/docrepair-fonts/caprasimo-fonts,
-https://github.com/impallari/The-Lobster-Font
+https://github.com/impallari/The-Lobster-Font, https://github.com/googlefonts/caveat
 
 Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
 Copyright 2020 The Saira Project Authors (https://github.com/Omnibus-Type/Saira)
@@ -240,6 +254,7 @@ Copyright 2017 The Archivo Black Project Authors (https://github.com/Omnibus-Typ
 Copyright 2020 The Arimo Project Authors (https://github.com/googlefonts/arimo)
 Copyright 2023 The Caprasimo Project Authors (https://github.com/docrepair-fonts/caprasimo-fonts)
 Copyright 2010 The Lobster Project Authors (https://github.com/impallari/The-Lobster-Font), with Reserved Font Name "Lobster".
+Copyright 2014 The Caveat Project Authors (https://github.com/googlefonts/caveat)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

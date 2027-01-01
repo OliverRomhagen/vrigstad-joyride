@@ -1,15 +1,20 @@
 // Gateways (#2211): places and people in the village where E switches you into a mode, as open-world games have, such
 // as Lillebror lending you his RC toys by the car park south of Torget. Each gateway is plain data: what the prompt says, the
-// console lines it runs on the way in, the lab experiment it needs, if any, and who stands at it. Where it stands is
-// fixed (Lillebror's spot) or worked out from the world (a raceway's start) by the site functions below. The page module that runs them is
-// src/game/gateways.ts. A feat PR that adds a mode places its gateway here too, where a place for one makes sense.
+// console lines it runs on the way in, the lab experiment it needs, if any, and who stands at it. Most switch you into a mode; a try
+// gateway has none, and only switches its experiment on. Where it stands is fixed (Lillebror's spot) or worked out from the world (a
+// raceway's start) by the site functions below. The page module that runs them is src/game/gateways.ts. A feat PR that
+// adds a mode places its gateway here too, where a place for one makes sense.
 
-import { TALLASEN_LINES } from '#game/built-in-macros';
+import { TALLASEN_LINES, WITNESS_LINES } from '#game/built-in-macros';
 import { CROUCH_KEY } from '#game/car-keys';
+import { HOME } from '#game/player';
+import { CHURCH_SCAFFOLD } from '#world/church-scaffold';
+import { CHURCH, landmarkPoint } from '#world/landmarks';
 import { A_PLAN, pitchPoint } from '#world/tallasen';
-import { ARENA } from './arena-stages';
 import { DONUT_RAGGARE } from './donuts';
-import { ACROSS_HEADING, GUN_BENCH, PAVILION, rangeAt } from './shooting-range';
+import { NoteId } from './notes';
+import { PADDOCK_GATEWAY_AT } from './paddock';
+import { ACROSS_HEADING, GUN_BENCH, PAVILION, RANGE_HEADING, rangeAt } from './shooting-range';
 
 /** The gateways, by id: kebab-case, as people read them in a link (`?gateway=`) and the test hook. */
 export const GatewayId = {
@@ -17,38 +22,90 @@ export const GatewayId = {
   HAGABANAN: 'hagabanan',
   SKJUTBANAN: 'skjutbanan',
   ARENA: 'arena',
+  TRAINING: 'training',
+  GILLET_NOTICE: 'gillet-notice',
   BOSSMAKARN: 'bossmakarn',
   DONUTS: 'donuts',
   TALLASEN: 'tallasen',
+  PADDOCK: 'paddock',
+  VATTENSKOTER: 'vattenskoter',
+  PRICKSKYTT: 'prickskytt',
+  WITNESS: 'witness',
 } as const;
 export type GatewayId = (typeof GatewayId)[keyof typeof GatewayId];
 
 /** Who stands at a gateway, drawn there; a gateway without one is its ring alone. */
-export const GatewayHost = { LILLEBROR: 'lillebror', RAGGARE: 'raggare' } as const;
-export type GatewayHost = (typeof GatewayHost)[keyof typeof GatewayHost];
+export const GatewayHost = { LILLEBROR: 'lillebror', GUNNAR: 'gunnar', RAGGARE: 'raggare' } as const;
+type GatewayHost = (typeof GatewayHost)[keyof typeof GatewayHost];
 
-/** One gateway: what it offers and what it runs. Where it stands is its site's. */
-export interface Gateway {
+/**
+ * The kinds of gateway: one that switches you into a mode, and one with no mode, for a lab experiment that adds something
+ * to try at a place.
+ */
+export const GatewayKind = { MODE: 'mode', TRY: 'try' } as const;
+type GatewayKind = (typeof GatewayKind)[keyof typeof GatewayKind];
+
+/** What every gateway has: its name, what E offers, and who stands at it. */
+interface GatewayBase {
+  readonly kind: GatewayKind;
   readonly id: GatewayId;
-  /** the mode's name, as the HUD, the menu and the lab notice show it */
+  /** the mode's name, or the experiment's, as the HUD, the menu and the lab notice show it */
   readonly name: string;
   /** what the E prompt offers on the way in, after the key */
   readonly enter: string;
+  readonly host?: GatewayHost;
+  /** the toast while E waits for the mode's code to download, and when that download failed; a plain line by its name without them */
+  readonly saysLoading?: string;
+  readonly saysFailed?: string;
+}
+
+/** A gateway that switches you into a mode: E there again, or the Play tab's Leave, takes you out. */
+export interface ModeGateway extends GatewayBase {
+  readonly kind: typeof GatewayKind.MODE;
   /** what the E prompt offers while you are in its mode, after the key */
   readonly leave: string;
   /** console lines run on the way in, as a key press: a showcase macro for a mode (`macro hagabanan`), or its own lines */
   readonly lines: string;
+  /**
+   * the other modes (showcase macros, by name) that are its mode, beside the one named as its id: `?mode=` or the
+   * console's `macro` for one of them shows its plate, and Leave puts you back beside it
+   */
+  readonly modes?: readonly string[];
+  /** the gateway whose mode this one's is, when both set up the same (Gunnar's notice leads to his arena): one mode, whichever you came in by */
+  readonly modeOf?: GatewayId;
   /** console lines that tidy up the mode's own things on the way out (the RC remote put down), before you're put back beside it */
   readonly leaveLines?: string;
   /** the lab experiment its mode needs (an id in LAB_EXPERIMENTS): a notice first, and a reload when it's off */
   readonly lab?: string;
-  readonly host?: GatewayHost;
+  /** the note pinned up at it (sim/notes.ts): E opens it to read first, and its button is the way in */
+  readonly note?: NoteId;
   /** what the host says, or the toast says, on the way in and on the way out, in turn, a line each time */
   readonly saysIn: readonly string[];
   readonly saysOut: readonly string[];
   /** said when getting caught (Gripen!) ends its mode; a knock-out or going back to Torget ends it without a line */
   readonly saysEnded: string;
+  /** said instead on the way out, or when getting caught ends its mode, while its host is away (Gunnar home at night) */
+  readonly saysAway?: { readonly out: readonly string[]; readonly ended: string };
 }
+
+/**
+ * A try gateway: one with no mode, for a lab experiment that adds something to try at a place rather than a mode to be in (the
+ * horses in their paddock, #97): its notice, then a reload with the lab on, and its line once the lab's code is in. It
+ * shows only while its lab is off, as there is nothing to go into once it's on.
+ */
+export interface TryGateway extends GatewayBase {
+  readonly kind: typeof GatewayKind.TRY;
+  /** the lab experiment it switches on (an id in LAB_EXPERIMENTS) */
+  readonly lab: string;
+  /** what the toast says once the lab is on: what there is to try, and where */
+  readonly says: string;
+}
+
+/** One gateway: what it offers and what it runs. Where it stands is its site's. */
+export type Gateway = ModeGateway | TryGateway;
+
+/** Whether a gateway switches you into a mode, rather than only switching its lab on. */
+export const hasMode = (g: Gateway): g is ModeGateway => g.kind === GatewayKind.MODE;
 
 /** A gateway where it stands: the spot E is pressed at, and the way it faces (radians: 0 north, π/2 east). */
 export interface GatewaySite {
@@ -56,6 +113,8 @@ export interface GatewaySite {
   readonly x: number;
   readonly z: number;
   readonly h: number;
+  /** a note's board is nailed to a tree's trunk here, so it has no post of its own */
+  readonly onTree?: boolean;
 }
 
 /** how near a gateway you press E (m): a step inside its ring, which is drawn this wide */
@@ -65,15 +124,26 @@ export const GATEWAY_BACK_M = 1.2;
 /** the URL parameter a lab gateway's reload carries, so its way in runs once the page is back and the lab's code is in */
 export const GATEWAY_PARAM = 'gateway';
 
+// the arena's way in and out, from Gunnar at the range or his notice at Torget: the `arena` mode (in front of Halmgubben
+// with the pickadoll lent, the village switched off), then its setup screen; out, the village back and the pickadoll with
+// the range
+const ARENA_LINES = 'macro arena; arena setup',
+  ARENA_LEAVE_LINES = 'arena off',
+  // the arena's one word on crouching, which no other text says: bales hide you only crouched
+  ARENA_RULES = `Crouch behind a bale to hide: ${CROUCH_KEY.LABEL}, or the Crouch button.`;
+
+/** The gateways that switch you into the arena or its training room: Gunnar, his notice, and the training room's. */
+export const ARENA_GATEWAYS: readonly GatewayId[] = [GatewayId.ARENA, GatewayId.GILLET_NOTICE, GatewayId.TRAINING];
+
 export const GATEWAYS: readonly Gateway[] = [
   {
     id: GatewayId.RC_STAND,
+    kind: GatewayKind.MODE,
     name: 'RC toys',
     enter: "Borrow Lillebror's RC toys",
     leave: 'Give the RC toys back',
     lines: 'go rc; rc setup', // behind the plane at the stand, the remote put down, and Lillebror's screen: a toy, its build, and free roam or its challenge
-    leaveLines: 'go rc', // the remote put down and the plane brought home, whatever you were flying
-    lab: 'rc', // a gate of lab rc too, beside its lab.on('rc') checks: the gateway shows its notice and reloads with it on
+    leaveLines: 'rc back', // the remote put down, every toy home, and Lillebror out on his laps with the car again
     host: GatewayHost.LILLEBROR,
     saysIn: [
       'Lillebror: ”Du får låna dom. Men krascha inte planet, va!”',
@@ -86,9 +156,12 @@ export const GATEWAYS: readonly Gateway[] = [
       'Lillebror: ”Tack för lånet. Du får låna igen. Kanske.”',
     ],
     saysEnded: 'Lillebror: ”Haha, där åkte du dit! Ge hit, nu ä dä min tur.”',
+    saysLoading: 'Lillebror is fetching his toys…',
+    saysFailed: "Lillebror's toys didn't load. Reload the page to try again.",
   },
   {
     id: GatewayId.HAGABANAN,
+    kind: GatewayKind.MODE,
     name: "Hagabanan's motocross",
     enter: 'Ride the motocross',
     leave: 'Leave the motocross',
@@ -99,6 +172,7 @@ export const GATEWAYS: readonly Gateway[] = [
   },
   {
     id: GatewayId.SKJUTBANAN,
+    kind: GatewayKind.MODE,
     name: 'Skjutbanan',
     enter: 'Borrow a weapon at the range',
     leave: 'Give the weapon back',
@@ -110,20 +184,61 @@ export const GATEWAYS: readonly Gateway[] = [
   },
   {
     id: GatewayId.ARENA,
+    kind: GatewayKind.MODE,
     name: 'The arena',
-    enter: 'Into the arena',
+    enter: 'Join the guild: into the arena',
     leave: 'Leave the arena',
-    lines: 'macro arena; arena setup', // the `arena` mode (in front of Halmgubben with the pickadoll lent, the village switched off), then its setup screen
-    leaveLines: 'arena off', // the village back, and the pickadoll with the range
-    // the arena's one word on crouching, which no other text says: bales hide you only crouched
+    lines: ARENA_LINES,
+    leaveLines: ARENA_LEAVE_LINES,
+    modes: ['arena-challenge', 'arena-knocked-down'], // its harder round, and a Halmgubbe lying there, on the same grounds
+    host: GatewayHost.GUNNAR,
+    // his lines from the writer agent (docs/plans/npc-drafts/galne-gunnar.md), then the arena's one word on crouching
     saysIn: [
-      `The arena: no traffic, people or police while you are in it. Shoot Halmgubben. Crouch behind a bale to hide: ${CROUCH_KEY.LABEL}, or the Crouch button.`,
+      `Gunnar: ”Ansökan bifalles. Här ä ditt medlemskort.” ${ARENA_RULES}`,
+      `Gunnar: ”Avgiften? Den efterskänks. Styrelsen ä enig.” ${ARENA_RULES}`,
+      `Gunnar: ”Välkommen. Du ä första levande medlemmen på länge.” ${ARENA_RULES}`,
     ],
+    saysOut: [
+      'Gunnar: ”Mötet ajourneras. Kom tebaks te årsmötet!”',
+      'Gunnar: ”Hälsa i byn att gillet lever!”',
+      'Gunnar: ”Bössan stannar hos gillet. Du ä alltid välkommen.”',
+    ],
+    saysEnded: 'Gunnar: ”Polisen i hälarna? Kom tebaks när du ä ensam.”',
+    // left by the Play tab, or caught, while he's away from his post (home at night, or walking there or back): nobody sees you off
+    saysAway: { out: ["You've left the arena. Gunnar is off duty."], ended: "You're out of the arena." },
+  },
+  {
+    kind: GatewayKind.MODE,
+    id: GatewayId.GILLET_NOTICE,
+    name: 'The arena',
+    enter: "Go to the guild's arena",
+    leave: 'Leave the arena',
+    lines: ARENA_LINES,
+    leaveLines: ARENA_LEAVE_LINES,
+    note: NoteId.GILLET,
+    modeOf: GatewayId.ARENA,
+    saysIn: [`The arena: no traffic, people or police while you are in it. Shoot Halmgubben. ${ARENA_RULES}`],
     saysOut: ["You've left the arena: the village is back."],
     saysEnded: "You're out of the arena.",
   },
   {
+    kind: GatewayKind.MODE,
+    id: GatewayId.TRAINING,
+    name: 'The training room',
+    enter: 'Into the training room',
+    leave: 'Leave the training room',
+    lines: 'macro arena-mixed; arena setup', // the `arena-mixed` mode (the mixed track, laid in the training room out past the village), then its setup screen
+    modes: ['arena-mixed'],
+    leaveLines: ARENA_LEAVE_LINES, // out of the room, the village back, and the lent guns with the gun club
+    saysIn: [
+      `The training room: run the track start to finish. Each stripe across the floor wakes the Halmgubbar past it. ${ARENA_RULES}`,
+    ],
+    saysOut: ["You've left the training room: the village is back."],
+    saysEnded: "You're out of the training room.",
+  },
+  {
     id: GatewayId.BOSSMAKARN,
+    kind: GatewayKind.MODE,
     name: 'Bössmakarn',
     enter: 'Build a gun at the bench',
     leave: 'Leave the gun bench',
@@ -134,6 +249,7 @@ export const GATEWAYS: readonly Gateway[] = [
     saysEnded: 'You’re away from the gun bench.',
   },
   {
+    kind: GatewayKind.MODE,
     id: GatewayId.DONUTS,
     name: 'Donut challenge',
     enter: 'Take on the donut challenge',
@@ -150,6 +266,7 @@ export const GATEWAYS: readonly Gateway[] = [
   },
   {
     id: GatewayId.TALLASEN,
+    kind: GatewayKind.MODE,
     name: 'Tallåsen',
     enter: 'Drive onto the pitch',
     leave: 'Leave the pitch',
@@ -157,6 +274,53 @@ export const GATEWAYS: readonly Gateway[] = [
     saysIn: ["Tallåsen, Vrigstads IF's ground: the pitch is yours."],
     saysOut: ["You've left Tallåsen's pitch."],
     saysEnded: "You're off Tallåsen's pitch.",
+  },
+  {
+    kind: GatewayKind.TRY,
+    id: GatewayId.PADDOCK,
+    name: 'The horse paddock',
+    enter: 'Visit the horses',
+    lab: 'horses', // a gate of lab horses, beside its lab.on('horses') checks: the gateway shows its notice and reloads with it on
+    says: 'Walk up to the fence and a horse comes over. Press E to pet it.',
+  },
+  {
+    id: GatewayId.VATTENSKOTER,
+    kind: GatewayKind.MODE,
+    name: 'Jetski on Slättsjön',
+    enter: 'Hire the jetski',
+    leave: 'Hand the jetski back',
+    lines: 'macro vattenskoter', // the `vattenskoter` mode: on the hire jetski at its mooring off the camping
+    leaveLines: 'go vattenskoter', // handed back: the jetski at its mooring again, wherever you left it
+    saysIn: ['Hired from the camping. Ride in to the shore to get off.'],
+    saysOut: ['The jetski is back at its mooring.'],
+    saysEnded: 'The camping took its jetski back.',
+  },
+  {
+    id: GatewayId.PRICKSKYTT,
+    kind: GatewayKind.MODE,
+    name: 'Prickskytt',
+    enter: "Up the scaffold for the gun club's exercise",
+    leave: 'Leave the exercise',
+    lines: 'macro prickskytt', // the `prickskytt` mode: up on the scaffold, the party laid out at the inn
+    leaveLines: 'prickskytt off', // the party gone, the rifles back with the gun club, the village back
+    saysIn: [
+      'Prickskytt: paint Målgubben, the Halmgubbe all in red, at the inn, once he is out of his car. Each loud shot turns the funktionärer up here.',
+    ],
+    saysOut: ["You've left the exercise: the village is back."],
+    saysEnded: "You're out of the exercise.",
+  },
+  {
+    id: GatewayId.WITNESS,
+    kind: GatewayKind.MODE,
+    name: 'Bakgården',
+    enter: 'Try taking a car unseen',
+    leave: 'Stop trying',
+    lines: WITNESS_LINES, // the `witness` mode's setup, without its noon
+    saysIn: [
+      'Bakgården: nobody can see this car from the street, so take it. Then try the Volvo on Torget, where people can.',
+    ],
+    saysOut: ["You've stopped trying cars."],
+    saysEnded: 'Somebody saw you after all.',
   },
 ];
 
@@ -218,12 +382,85 @@ export function skjutbananSite(): GatewaySite {
   };
 }
 
-/** how far north of Halmgubben the arena's gateway stands (m): towards the road you come from, behind where it puts you */
-const ARENA_GATE_M = 20;
+/** how far in from the pavilion's inner walls Galne Gunnar's gateway stands (m): its back wall behind him, and across from its doorway */
+const GUNNAR_OFF_BACK_M = 1, // his ring reaches half a metre past the back wall, and the guns' 2 m off
+  GUNNAR_OFF_DOOR_M = 1.6;
+/**
+ * Where Galne Gunnar stands at the range (the range's frame, m): in the pavilion, by its back wall, facing the doorway in
+ * its side wall, so you meet him as you step in from the parking. Across the pavilion from the gun bench, and 2 m behind
+ * the nearest gun on the shooting bench, so his E and its don't overlap. Leaving puts you just inside the doorway, facing him.
+ */
+const GUNNAR_AT = {
+  acrossM: PAVILION.acrossM + PAVILION.widthM / 2 - PAVILION.wallM / 2 - GUNNAR_OFF_DOOR_M,
+  downM: PAVILION.downM - PAVILION.depthM / 2 + PAVILION.wallM + GUNNAR_OFF_BACK_M,
+};
 
-/** The arena's gateway: north of Halmgubben, facing north, so leaving puts you a step towards the road. */
+/** The arena's gateway: Galne Gunnar at the range; his way in puts you at the arena, half a kilometre north-west. */
 export function arenaSite(): GatewaySite {
-  return { gateway: gatewayById(GatewayId.ARENA)!, x: ARENA.x, z: ARENA.z - ARENA_GATE_M, h: 0 };
+  return { gateway: gatewayById(GatewayId.ARENA)!, ...rangeAt(GUNNAR_AT.acrossM, GUNNAR_AT.downM), h: ACROSS_HEADING };
+}
+
+/**
+ * Gunnar's notice at Torget, when it has no tree (world, m): on a notice board on its own post, 5 m in front of where you
+ * start, a little left of where the camera first looks, its face to you. Far enough that the first prompt is still the
+ * car's; clear of the car park, the benches and Torggrillen. From the level-designer agent.
+ */
+const GILLET_NOTICE_AT = { x: -6.5, z: 25.5, h: Math.atan2(-2.4, -4.6) };
+/**
+ * The tree Gunnar nailed his notice to: the big one on the lawn 8 m west of where you start (world, m). main.ts takes the
+ * landmark town tree (one that doesn't snap) whose foot is within `findM` of here, as the vegetation lays them out.
+ */
+export const GILLET_TREE = { x: -15.4, z: 25, findM: 2 };
+/** how high the middle of a note's board is, above the ground at its foot (m): render/notes.ts draws it there */
+export const NOTE_BOARD_Y_M = 1.5;
+
+/** A trunk a note is nailed to: its middle at the board's height, and its radius there (world, m). */
+export interface NoteTrunk {
+  readonly x: number;
+  readonly z: number;
+  readonly rM: number;
+}
+
+/**
+ * The notice's gateway: its board, in the middle of its ring, so leaving puts you a step back from it, facing it. On the
+ * tree's trunk, on the side towards where you start, and facing there; on its own post without one.
+ */
+export function gilletNoticeSite(trunk: NoteTrunk | null): GatewaySite {
+  const gateway = gatewayById(GatewayId.GILLET_NOTICE)!;
+  if (!trunk) return { gateway, ...GILLET_NOTICE_AT };
+  const dx = HOME.x - trunk.x,
+    dz = HOME.z - trunk.z,
+    d = Math.hypot(dx, dz);
+  return {
+    gateway,
+    x: trunk.x + (dx / d) * trunk.rM,
+    z: trunk.z + (dz / d) * trunk.rM,
+    h: Math.atan2(dx, -dz),
+    onTree: true,
+  };
+}
+
+/**
+ * how far out from the pavilion's doorway wall, and back from its back wall, the training room's gateway stands (m): on
+ * the grass by the fork in the worn path from the parking, where the way to the firing line splits off. From the
+ * level-designer agent
+ */
+const TRAINING_OFF_DOOR_M = 10,
+  TRAINING_BEHIND_M = 3;
+
+/**
+ * The training room's gateway: at the range, beside the path you walk in on, behind the firing line and clear of
+ * Gunnar's walk home. Facing down the lanes, so leaving the room puts you a step towards them, looking back up the range at the ring.
+ */
+export function trainingSite(): GatewaySite {
+  return {
+    gateway: gatewayById(GatewayId.TRAINING)!,
+    ...rangeAt(
+      PAVILION.acrossM + PAVILION.widthM / 2 + TRAINING_OFF_DOOR_M,
+      PAVILION.downM - PAVILION.depthM / 2 - TRAINING_BEHIND_M,
+    ),
+    h: RANGE_HEADING,
+  };
 }
 
 /** how far out from the pavilion's right-hand wall the gun bench's gateway stands (m): outside, where the bench is through the wall */
@@ -257,6 +494,18 @@ export function tallasenSite(): GatewaySite {
   };
 }
 
+/**
+ * Where the `witness` mode puts you (m): in the yard behind Torget's east block, facing north, with someone's car parked
+ * to your right (`car` parks it `CAR_BY_YOU_M` east of you, cars.ts). Houses hide the car from every street and path
+ * within a pedestrian's sight (35 m), by the map's footprints alone, before any hedge or fence (`go bakgarden`).
+ */
+export const WITNESS_YARD = { x: 51, z: 11, h: 0 } as const;
+
+/** The `witness` mode's gateway: a few steps north-west of where it puts you, facing that spot (south-east). */
+export function witnessSite(): GatewaySite {
+  return { gateway: gatewayById(GatewayId.WITNESS)!, x: 48, z: 7, h: (3 * Math.PI) / 4 };
+}
+
 /** A gateway's mark (its ring on the ground), by its id. */
 export const gatewayMark = (s: Pick<GatewaySite, 'gateway'>) => 'gateway:' + s.gateway.id;
 
@@ -279,6 +528,14 @@ export function siteInReach(
   return best;
 }
 
+/** how far behind the mark's centre its host stands (m): a step back, inside the ring, so you walk up to them */
+const HOST_BACK_M = 0.4;
+
+/** Where a gateway's host stands (world, m), facing the way the gateway does: a step back from its ring's middle. */
+export function hostSpot(s: GatewaySite): { x: number; z: number; h: number } {
+  return { x: s.x - Math.sin(s.h) * HOST_BACK_M, z: s.z + Math.cos(s.h) * HOST_BACK_M, h: s.h };
+}
+
 /** Where leaving puts you: in front of the gateway, facing it, as `go` takes a heading. */
 export function spotBeside(s: GatewaySite): { x: number; z: number; h: number } {
   return {
@@ -288,5 +545,44 @@ export function spotBeside(s: GatewaySite): { x: number; z: number; h: number } 
   };
 }
 
+/** The horse paddock's gateway (lab horses): outside its gate, by the track, facing it (sim/paddock.ts). */
+export function paddockSite(): GatewaySite {
+  return { gateway: gatewayById(GatewayId.PADDOCK)!, ...PADDOCK_GATEWAY_AT };
+}
+
 /** The raggare on the car park, who offers the donut challenge. */
 export const donutSite = (): GatewaySite => ({ gateway: gatewayById(GatewayId.DONUTS)!, ...DONUT_RAGGARE });
+
+/**
+ * Where the camping's hire jetski lies moored (#2786), world m: 3 m out on Slättsjön north of the camping, facing out
+ * over the lake. Measured on the data (WaterBodies.lakeShoreDistance), as the bathing shore there runs east-west.
+ */
+export const JETSKI_MOORING = { x: -468.8, z: -668.7, h: 0 };
+/** how far south of the mooring, up the shore, `go vattenskoter` stands you (m): dry, and in reach of the jetski */
+export const JETSKI_SHORE_M = 4.2;
+/** how far south of the mooring its gateway stands (m): a few steps up the bank, facing the jetski */
+const JETSKI_GATE_M = 6;
+
+/** The jetski's gateway: on the bank behind its mooring, facing it, so leaving puts you a step towards the water. */
+export function vattenskoterSite(): GatewaySite {
+  return {
+    gateway: gatewayById(GatewayId.VATTENSKOTER)!,
+    x: JETSKI_MOORING.x,
+    z: JETSKI_MOORING.z + JETSKI_GATE_M,
+    h: JETSKI_MOORING.h,
+  };
+}
+
+/** how far north of the scaffold ladder's foot its gateway stands (m): clear of the rungs, so E there is its own */
+const SCAFFOLD_FOOT_M = 1.4;
+
+/** Prickskytt's gateway: in the churchyard at the foot of the scaffold's ladder up the church tower, facing the ladder. */
+export function prickskyttSite(): GatewaySite {
+  const { u, runM } = CHURCH_SCAFFOLD.ladder,
+    at = landmarkPoint(CHURCH, u, CHURCH_SCAFFOLD.v0 - runM - SCAFFOLD_FOOT_M);
+  return {
+    gateway: gatewayById(GatewayId.PRICKSKYTT)!,
+    ...at,
+    h: Math.atan2(-Math.sin(CHURCH.angle), -Math.cos(CHURCH.angle)),
+  };
+}

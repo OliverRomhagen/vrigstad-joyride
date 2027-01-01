@@ -2,7 +2,7 @@
 // (shots.ts) are made from it, and they are default builds whose parts give exactly the numbers they were tuned to,
 // which a unit test holds them to. Each number belongs to one slot, which sets it; other slots only multiply it; the
 // result is capped, then rounded to a fixed step (docs/plans/builds.md). Plain data and functions: no three.js, no DOM.
-import { GunBarrel, GunBody, type GunBuild, GunFeed, GunPower, GunSight, GunUnder } from './gun-builds';
+import { GunBarrel, GunBody, type GunBuild, GunFeed, GunMuzzle, GunPower, GunSight, GunUnder } from './gun-builds';
 import { blotPushOf, Landing, type SplatDef } from './splat';
 
 /** What a body sets: the wait between pulls, and whether both hands hold it. It multiplies the spread. */
@@ -107,6 +107,23 @@ const UNDERS: Record<GunUnder, { readonly spreadK: number }> = {
   [GunUnder.GRIP]: { spreadK: 0.75 }, // steadier, though not rested on anything as the legs are
 };
 
+/**
+ * What a muzzle part multiplies: the speed, as the suppressor's gas, held back to quiet the shot, pushes the bullet less
+ * (a moose rifle's 912 m/s to about 730, which drops it a hand's width more at 150 m). `fits` lists the only barrels
+ * it screws onto: one bore, not two or six, nor the pea shower's open spout.
+ */
+const MUZZLES: Record<GunMuzzle, { readonly speedK: number; readonly fits?: readonly GunBarrel[] }> = {
+  [GunMuzzle.NONE]: { speedK: 1 },
+  [GunMuzzle.SUPPRESSOR]: {
+    speedK: 0.8,
+    fits: [GunBarrel.SHORT, GunBarrel.LONG, GunBarrel.SPRING, GunBarrel.VENT_RIB, GunBarrel.CARBINE],
+  },
+};
+
+/** Whether `muzzle` goes on `barrel`: the model draws a suppressor only where it screws on (render/gun-models.ts). */
+export const muzzleFits = (muzzle: GunMuzzle, barrel: GunBarrel): boolean =>
+  MUZZLES[muzzle].fits?.includes(barrel) ?? true;
+
 // the caps and floors, so no combination runs away
 const SPEED_MIN_MS = 8,
   SPEED_MAX_MS = 912, // the Älgstudsare's, the fastest the game has: retuning it retunes the moose rifle
@@ -146,6 +163,7 @@ export interface GunStats {
 /** Why a build can't be made. */
 export const GunRefusal = {
   WRONG_BODY: 'wrong-body', // a special part on a body it doesn't go on (BarrelPart.fits)
+  WRONG_BARREL: 'wrong-barrel', // a muzzle part on a barrel it doesn't screw onto (MUZZLES' fits)
 } as const;
 export type GunRefusal = (typeof GunRefusal)[keyof typeof GunRefusal];
 
@@ -173,13 +191,16 @@ export function gunStats(build: GunBuild): GunResult {
     feed = FEEDS[build.feed],
     power = POWERS[build.power],
     sight = SIGHTS[build.sight],
-    under = UNDERS[build.under];
+    under = UNDERS[build.under],
+    muzzle = MUZZLES[build.muzzle];
   if (barrel.fits && !barrel.fits.includes(build.body)) return { stats: null, refusal: GunRefusal.WRONG_BODY };
+  if (!muzzleFits(build.muzzle, build.barrel)) return { stats: null, refusal: GunRefusal.WRONG_BARREL };
 
   const isRain = barrel.landing === Landing.RAIN,
     blotsPerPull = barrel.blots * feed.burst;
   const speedMs = onStep(
-      clamp(barrel.speedMs * power.speedK, SPEED_MIN_MS, isRain ? RAIN_SPEED_MAX_MS : SPEED_MAX_MS),
+      // the cap first, then the muzzle: a suppressor slows a moose rifle from its capped 912, not from 1020
+      clamp(barrel.speedMs * power.speedK, SPEED_MIN_MS, isRain ? RAIN_SPEED_MAX_MS : SPEED_MAX_MS) * muzzle.speedK,
       SPEED_STEPS_PER_MS,
     ),
     spreadRad = clamp(barrel.spreadRad * body.spreadK * sight.spreadK * under.spreadK, 0, SPREAD_MAX_RAD);

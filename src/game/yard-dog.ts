@@ -9,7 +9,7 @@
 import { wrap } from '#world/math';
 import type { Rnd } from '#world/random';
 import { type BoxPart, type Taper, TaperTo } from './box-part';
-import { mirrored } from './cast/body';
+import { eyeGlint, mirrored } from './cast/body';
 import { GREY_BEARD, PELLE_RED } from './cast/plat-pelle';
 import { type Cat, CatState, dogFriends } from './cats';
 import { awaySide, carComing, type DodgeRule, dodgeBy, type Incoming } from './sim/dodge';
@@ -158,9 +158,9 @@ export interface Dog extends Point {
 /** What Bulten reads from the rest of the game. The getters are read when used, so main.ts can declare those later. */
 export interface YardDogDeps extends YardGround {
   rnd: Rnd; // his own stream (AGENTS.md, rule 5)
-  readonly you: Point; // where you are: on foot, or the car you drive
+  readonly you: Point; // where you are: on foot, or what you ride
   readonly owner: Point; // Plåt-Pelle, whom he likes to hang about
-  readonly inCar: boolean;
+  readonly riding: boolean;
   readonly stars: number;
   readonly sentAfterYou: boolean; // Plåt-Pelle has run out of patience after closing (closing-time.ts)
   readonly cars: readonly DogCar[]; // every car: one coming at him makes him leap aside
@@ -226,7 +226,7 @@ export class YardDog {
     const { g, dog } = this,
       d = Math.hypot(g.you.x - dog.x, g.you.z - dog.z);
     return (
-      !g.inCar &&
+      !g.riding &&
       !this.hostile &&
       dog.mode !== DogMode.PETTED &&
       d < PET_M &&
@@ -263,7 +263,7 @@ export class YardDog {
       d = Math.hypot(you.x - dog.x, you.z - dog.z),
       youInYard = g.inYard(you.x, you.z),
       near = d < NOTICE_M || youInYard,
-      heard = d < (g.inCar ? HEAR_CAR_M : HEAR_M) || youInYard;
+      heard = d < (g.riding ? HEAR_CAR_M : HEAR_M) || youInYard;
     dog.modeS += dt;
     dog.waitS = Math.max(0, dog.waitS - dt);
     this.barkS = Math.max(0, this.barkS - dt);
@@ -321,7 +321,7 @@ export class YardDog {
         // over to you, or to the inside of the gate, level with you, while you're still outside
         let tx = you.x,
           tz = you.z,
-          stop = g.inCar ? CAR_KEEP_M : GREET_M;
+          stop = g.riding ? CAR_KEEP_M : GREET_M;
         if (!youInYard) {
           worldToYard(you.x, you.z, _uv);
           const at = yardToWorld(Math.max(-YARD.gateHalf + 1, Math.min(YARD.gateHalf - 1, _uv.u)), GATE_IN_M, _p);
@@ -404,12 +404,12 @@ export class YardDog {
           this.face(you, dt);
           break;
         }
-        const keep = g.inCar ? CAR_KEEP_M : CHASE_KEEP_M;
+        const keep = g.riding ? CAR_KEEP_M : CHASE_KEEP_M;
         if (d > keep)
           this.moveTo(you.x, you.z, RUN_MS, dt, d - keep, you); // eyes on you, sliding along the fence too
         else this.face(you, dt);
         this.bark(GROWLS);
-        if (!g.inCar && d < NIP_M && this.nipS <= 0) this.nip();
+        if (!g.riding && d < NIP_M && this.nipS <= 0) this.nip();
         break;
       }
       case DogMode.GUARD: {
@@ -578,7 +578,7 @@ export class YardDog {
   private companyAt(who: Company): Point | null {
     const { g } = this;
     if (who === Company.OWNER) return g.owner;
-    if (who === Company.YOU && !g.inCar && g.inYard(g.you.x, g.you.z)) return g.you;
+    if (who === Company.YOU && !g.riding && g.inYard(g.you.x, g.you.z)) return g.you;
     return null;
   }
 
@@ -752,7 +752,8 @@ export function dogParts(): BoxPart[] {
       { to: TaperTo.X_PLUS, tip: [0.5, 0.5], lean: [0, -0.015, 0.01] },
     ]),
     [0.07, 0.05, 0.04, 0, 0.585, -0.635, '#141414'], // a big black nose, the clearest "dog"
-    ...mirrored([0.04, 0.04, 0.01, 0.06, 0.635, -0.515, '#141414']), // eyes, as big as the cast's, to read at 10 m
+    ...DOG_EYES, // as big as the cast's, to read at 10 m
+    ...DOG_EYES.map(e => eyeGlint(e, TaperTo.Z_MINUS)),
     [0.09, 0.045, 0.05, -0.065, 0.68, -0.52, pale, brow(-1)], // bushy brows, jutting out a little over his eyes
     [0.09, 0.045, 0.05, 0.07, 0.685, -0.52, pale, brow(1)],
     // the left ear flopped, the right half up and folded over
@@ -761,6 +762,9 @@ export function dogParts(): BoxPart[] {
     [0.07, 0.03, 0.06, 0.11, 0.775, -0.39, dark, { to: TaperTo.X_PLUS, tip: [0.4, 0.4], lean: [0, -0.02, 0] }],
   ];
 }
+
+/** His eyes. */
+const DOG_EYES = mirrored([0.04, 0.04, 0.01, 0.06, 0.635, -0.515, '#141414']);
 
 /** How high his legs turn, at the top of each, just inside his body (m). */
 const DOG_HIP_Y = 0.26;

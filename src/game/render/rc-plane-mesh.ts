@@ -1,4 +1,4 @@
-// The RC plane's mesh (#703, lab rc): drawn from its build's parts (./toy-parts-mesh.ts), the trainer's or the glider's
+// The RC plane's mesh (#703): drawn from its build's parts (./toy-parts-mesh.ts), the trainer's or the glider's
 // body with its motor at the nose and a gegga gun under the wing on each mount its build has one on; what other
 // players' guns did to it, splats of paint and, worn, soot and a loose flap, on whichever body it has; and the cross
 // ahead of it where its guns aim, which flashes in the ammo's colour on a hit. Reads the plane's pose, never writes it;
@@ -128,6 +128,11 @@ export class RcPlaneMesh implements ToyPlaneMesh {
   private paintAmmo: AmmoId | null = null; // the ammo the splats are coloured for
   private wear = 0;
   private flapT = 0;
+
+  /** Whether it is drawn: not while it waits at home with Lillebror, before you borrow the toys. */
+  set shown(isShown: boolean) {
+    this.root.visible = isShown;
+  }
 
   /** In `scene`, built as `build` until build() puts another on: the stand's plane by default. */
   constructor(scene: THREE.Scene, build: ToyBuild = DEFAULT_BUILDS.RC_PLANE) {

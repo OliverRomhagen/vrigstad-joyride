@@ -805,8 +805,10 @@ describe('Session over the loopback connector', () => {
       { snap: { ...snap, car: { ...car, look: { ...look, type: 'constructor' } } } },
       { cars: 'all of them' },
       { cars: [{ ...rest, look: { ...look, type: 'tank' } }] },
-      // a toy (lab rc), which a player without the lab has no model for
+      // a toy, which travels in the toys' own messages (net/toys.ts), never as a car someone drives
       { snap: { ...snap, car: { ...car, look: { ...look, type: 'rc' } } } },
+      // the bus, which only stands at its stop
+      { snap: { ...snap, car: { ...car, look: { ...look, type: 'buss' } } } },
       // numbers that would overflow the blending or speed a car up
       { snap: { ...snap, x: 1e308 } },
       { snap: { ...snap, v: 9000 } },

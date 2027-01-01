@@ -1,4 +1,4 @@
-// Multiplayer prototype (lab: multiplayer) with the RC toys (lab rc, #703): planes shooting each other. The shooter
+// Multiplayer prototype (lab: multiplayer) with the RC toys (#703): planes shooting each other. The shooter
 // sees its own shots pass another player's plane as it draws it, and counts them: a running total per victim, which
 // rides its plane in every snapshot (net/toys.ts, HitsOn), so no hit needs a message of its own, and a lost or late
 // snapshot loses none and repeats none. The plane's owner checks the totals against what it sees, and takes the hits

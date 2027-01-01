@@ -4,7 +4,7 @@
 import { CarMode } from '#game/cars';
 import { AmmoId, type AmmoRule } from './ammo';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './car-body';
-import { buildKey, GUN_BUILDS, type GunBuild, gunTraits } from './gun-builds';
+import { buildKey, GUN_BUILDS, type GunBuild, type GunTraits, gunTraits, TYSTA_TORA_BUILD } from './gun-builds';
 import { type GunStats, gunStats } from './gun-stats';
 import { type Home, type HomingSpec, lockHome, steerHome } from './homing';
 import { type StandingTarget, SurfaceKind } from './physics-world';
@@ -49,8 +49,7 @@ export interface Weapon extends AmmoRule {
  * build, or one whose parts refuse to go together, throws here, so the game fails as it loads instead of firing a gun
  * nobody built.
  */
-function builtStats(id: WeaponId): GunStats {
-  const build = GUN_BUILDS[id];
+function statsOf(id: WeaponId, build: GunBuild | undefined = GUN_BUILDS[id]): GunStats {
   if (!build) throw new Error(`Weapon ${id} has no build`);
   const { stats, refusal } = gunStats(build);
   if (!stats) throw new Error(`Weapon ${id}'s build is refused: ${refusal}`);
@@ -59,11 +58,11 @@ function builtStats(id: WeaponId): GunStats {
 
 /** A built gun's row in WEAPONS, but for what no part sets (its name, its ammo, and the throwables' fields). */
 function built(id: WeaponId) {
-  return partsRow(builtStats(id));
+  return partsRow(statsOf(id), gunTraits(GUN_BUILDS[id]));
 }
 
-/** The fields of a weapon's row that a build's parts set. */
-function partsRow({ splat, auto, bounces, scope, scatterNearM, twoHanded }: GunStats) {
+/** The fields of a weapon's row that a build's parts set: its numbers, and what its parts' traits do to its shot. */
+function partsRow({ splat, auto, bounces, scope, scatterNearM, twoHanded }: GunStats, traits: GunTraits) {
   return {
     ...shotOf(splat),
     auto,
@@ -71,8 +70,35 @@ function partsRow({ splat, auto, bounces, scope, scatterNearM, twoHanded }: GunS
     scope,
     scatterNearM,
     ...(twoHanded && { twoHanded: true as const }), // left out, not false, for a one-handed gun (`'twoHanded' in`)
+    // a suppressor's shot draws no streak that gives away where it came from, and makes no bang (heardAsShot)
+    ...(traits.suppressed && { streakM: 0, suppressed: true as const }),
   };
 }
+
+/** Tysta Tora's numbers from its parts, with the slower bolt of his rifle (s): no part sets that, nor its scope */
+const TYSTA_TORA_STATS = statsOf(WeaponId.TYSTA_TORA, TYSTA_TORA_BUILD),
+  TYSTA_TORA_BEAT_S = 1.8,
+  TYSTA_TORA_SCOPE = 12;
+
+/**
+ * How big each gun's shot in flight is drawn, as the real gun's calibre (mm across): the paint gun's .68 paintball, a
+ * pea for the pea shooters, and the bore of the gun each is modelled on (the Kpisten's m/45 9 mm, the Ak 5's 5.56 for
+ * Repan, the Älgstudsare's 9.3×62, a minigun's 7.62, 00 buckshot, an air rifle's 4.5). Only its look: what it hits and how
+ * hard is its blot's (splatM, its push) and, on a Halmgubbe, its gun's (sim/fighter.ts FIGHTER_HP_BY_WEAPON). A gun
+ * not here, the thrown ones and the toys' shots, keeps the size its blot gives it (shotM)
+ */
+export const CALIBRE_MM_BY_WEAPON: Partial<Record<WeaponId, number>> = {
+  [WeaponId.ARTPUFFRA]: 8,
+  [WeaponId.GULDARTPUFFRA]: 8,
+  [WeaponId.PICKADOLL]: 17.3,
+  [WeaponId.KPISTEN]: 9,
+  [WeaponId.REPAN]: 5.56,
+  [WeaponId.HAGELBOSSA]: 8.4,
+  [WeaponId.LUFTGEVAR]: 4.5,
+  [WeaponId.ALGSTUDSARE]: 9.3,
+  [WeaponId.TYSTA_TORA]: 9.3,
+  [WeaponId.MINIGUN]: 7.62,
+};
 
 /**
  * The pistol ladder from #17, a scatter gun, the village-built bazooka, a minigun, a legendary, a pistol that fires as
@@ -153,23 +179,22 @@ export const WEAPONS = [
     ammo: null,
   },
   // Kaparen's own (?character=kaparen, #1484): the club's Älgstudsare he took to the woods, blacked over, with a suppressor and
-  // a stronger scope. The same shot; slower to work its bolt, and nobody sees or hears where the shot came from
+  // a stronger scope. The same blot, a slower shot for the suppressor, slower to work its bolt, and nobody sees or hears
+  // where the shot came from
   {
     id: WeaponId.TYSTA_TORA,
     name: 'Tysta Tora',
-    // the Älgstudsare's splat from its parts, so it hits as that does even when that is retuned; its bolt is slower to work
-    ...shotOf({ ...builtStats(WeaponId.ALGSTUDSARE).splat, beatS: 1.8 }),
-    streakM: 0, // suppressed: no streak gives away where the shot came from
-    auto: false,
+    // the Älgstudsare's parts and a suppressor (TYSTA_TORA_BUILD), so it hits as that does even when that is retuned,
+    // and is silent for its part, as any gun with a suppressor is
+    ...partsRow(
+      { ...TYSTA_TORA_STATS, splat: { ...TYSTA_TORA_STATS.splat, beatS: TYSTA_TORA_BEAT_S } },
+      gunTraits(TYSTA_TORA_BUILD),
+    ),
     blastM: 0,
-    bounces: 0,
     thrown: false,
     fuseS: 0,
-    scope: 12,
-    scatterNearM: 0,
+    scope: TYSTA_TORA_SCOPE,
     ammo: null,
-    suppressed: true,
-    twoHanded: true,
   },
   // Kaparen's boarding hook (?character=kaparen, #1494): a grappling hook on a line of baler twine, welded from a speargun
   // and a tractor's winch. It doesn't splat or hurt: where it catches, it reels him there (sim/hook.ts)
@@ -247,14 +272,16 @@ export const WEAPONS = [
 ] as const satisfies readonly Weapon[];
 
 /** how each weapon's shots home, from its build's parts, by index (gunAt): none for most */
-const HOMING_BY_WEAPON: (HomingSpec | undefined)[] = WEAPONS.map(w => gunTraits(GUN_BUILDS[w.id]).homing);
+const HOMING_BY_WEAPON: (HomingSpec | undefined)[] = WEAPONS.map(
+  w => gunTraits(w.id === WeaponId.TYSTA_TORA ? TYSTA_TORA_BUILD : GUN_BUILDS[w.id]).homing,
+);
 /** whether the shots of the weapon at `weapon` (gunAt) home on a target: the Guldärtpuffran's peas */
 export const shotsHome = (weapon: number) => HOMING_BY_WEAPON[weapon] !== undefined;
 /** how the shots of the weapon at `weapon` (gunAt) home, or undefined for one whose shots fly straight */
 export const homingOf = (weapon: number): HomingSpec | undefined => HOMING_BY_WEAPON[weapon];
 /** whether firing `weapon` is a shot, a crime for whoever sees it (DeedKind.SHOT): a gun's is; a throw (a grenade, caltrops) and the grappling hook aren't */
 export const firesShot = (weapon: Weapon) => !weapon.thrown && !('hook' in weapon);
-/** whether firing `weapon` is also heard as a shot (NoiseKind.SHOT): a gun is, but for a suppressed one (Tysta Tora) */
+/** whether firing `weapon` is also heard as a shot (NoiseKind.SHOT): a gun is, but for one with a suppressor (Tysta Tora's, or one fitted at the gun bench) */
 export const heardAsShot = (weapon: Weapon) => firesShot(weapon) && !('suppressed' in weapon);
 
 // A player's own builds of a gun (the gun bench, #511): each build that isn't its gun's default gets a row of its own,
@@ -284,10 +311,10 @@ export function fitWeapon(id: WeaponId, build: GunBuild): number | null {
   if (seen !== undefined) return seen;
   const { stats } = gunStats(build);
   if (!stats) return null;
-  // its gun's row, less a two hands its own parts may not need, with what its parts set over it
-  const { twoHanded: _twoHanded, ...rest }: Weapon = WEAPONS[base],
+  // its gun's row, less a two hands and a silence its own parts may not have, with what its parts set over it
+  const { twoHanded: _twoHanded, suppressed: _suppressed, ...rest }: Weapon = WEAPONS[base],
     index = WEAPONS.length + FITTED.length;
-  FITTED.push({ ...rest, ...partsRow(stats) });
+  FITTED.push({ ...rest, ...partsRow(stats, gunTraits(build)) });
   HOMING_BY_WEAPON[index] = gunTraits(build).homing;
   fittedByKey.set(fitKey, index);
   return index;
@@ -317,6 +344,20 @@ export const MUZZLE_M = 1.35; // a shot leaves this far above a grown-up shooter
 /** How far above the feet a shot leaves a shooter `sizeK` times a grown-up's size (m): from their own shoulder. */
 export const muzzleAboveFeetM = (sizeK: number) => MUZZLE_M * sizeK;
 const RANGE_S = 4; // a shot that has hit nothing by then is gone; a bounce starts the count again
+/** how much longer than its reach at its gun's speed a pea locked on the range flies: its curve is longer than the line, and one fired from a reversing car leaves slower */
+const RANGE_FLIGHT_SPARE = 1.2;
+/**
+ * How long shot `s` flies before it is gone, having hit nothing: RANGE_S, or for one locked on a range board or moving
+ * target, long enough at its gun's speed to cover its homing's reach there (rangeReachM), which is farther than
+ * RANGE_S flies (#2690). A lock it lets go of, or one on a person or car, keeps RANGE_S, as a pea in the village does
+ */
+function flightS(s: Shot, world: ShotWorld, homing: HomingSpec | undefined): number {
+  const t = s.home;
+  if (!t || !homing?.rangeReachM) return RANGE_S;
+  // `includes` compares by identity and makes no closure: this runs on every sub-step of a locked pea
+  const onRange = !!world.boards?.includes(t as StandingTarget) || !!world.movers?.includes(t as StandingTarget);
+  return onRange ? Math.max(RANGE_S, (RANGE_FLIGHT_SPARE * homing.rangeReachM) / gunAt(s.weapon).speedMs) : RANGE_S;
+}
 const BOUNCE_KEEP = 0.78, // the share of its speed a shot keeps in a bounce
   THROWN_BOUNCE_KEEP = 0.4, // and a thrown thing, which thuds: it lands near where it was thrown at
   BOUNCE_MIN_MS = 4, // slower than this after a bounce, it stops there
@@ -366,13 +407,183 @@ export interface Shot {
   burnS?: number; // s it flies on its motor without falling, from when it left: an RC toy's missile
 }
 
+/**
+ * Someone lying on the ground (knocked over, utslagen), as a shot meets them: a round body `radiusM` thick from their
+ * head at (headX, headY, headZ) to between their feet at (feetX, feetY, feetZ) (world m), so one in the air or getting
+ * up slopes as they do. `person` is their index in ShotWorld.people.
+ */
+export interface LyingBody {
+  person: number;
+  headX: number;
+  headY: number;
+  headZ: number;
+  feetX: number;
+  feetY: number;
+  feetZ: number;
+  radiusM: number;
+}
+
+const _toLying = { t: 0, u: 0 };
+
+/**
+ * Where along the line from (x0, y0, z0) to (x1, y1, z1), as a share of it and no further than `maxT`, it first comes
+ * within a lying body: written to `out` as a hit on that person, its normal from the body's middle line out to the
+ * point, and the share returned; null when it meets none of them first.
+ */
+function lyingHit(
+  x0: number,
+  y0: number,
+  z0: number,
+  x1: number,
+  y1: number,
+  z1: number,
+  lying: readonly LyingBody[],
+  maxT: number,
+  out: ShotHit,
+): number | null {
+  let best = -1,
+    bestT = maxT;
+  for (let i = 0; i < lying.length; i++) {
+    const b = lying[i],
+      d = closestOnSegments(x0, y0, z0, x1, y1, z1, b.headX, b.headY, b.headZ, b.feetX, b.feetY, b.feetZ, _toLying);
+    if (d <= b.radiusM) {
+      const t = entryT(x0, y0, z0, x1, y1, z1, b, d, _toLying.t);
+      if (t <= bestT) {
+        best = i;
+        bestT = t;
+      }
+    }
+  }
+  if (best < 0) return null;
+  const b = lying[best],
+    t = bestT,
+    px = x0 + (x1 - x0) * t,
+    py = y0 + (y1 - y0) * t,
+    pz = z0 + (z1 - z0) * t,
+    // out from the body's middle line where the shot goes in: back towards the shooter, mostly
+    ax = b.feetX - b.headX,
+    ay = b.feetY - b.headY,
+    az = b.feetZ - b.headZ,
+    a2 = ax * ax + ay * ay + az * az,
+    u = a2 > 1e-9 ? clamp01(((px - b.headX) * ax + (py - b.headY) * ay + (pz - b.headZ) * az) / a2) : 0,
+    nx = px - (b.headX + ax * u),
+    ny = py - (b.headY + ay * u),
+    nz = pz - (b.headZ + az * u),
+    len = Math.hypot(nx, ny, nz),
+    sx = x1 - x0,
+    sy = y1 - y0,
+    sz = z1 - z0,
+    sLen = Math.hypot(sx, sy, sz) || 1,
+    flat = Math.hypot(x1 - x0, z1 - z0);
+  out.x = px;
+  out.y = py;
+  out.z = pz;
+  out.dx = flat > 1e-6 ? (x1 - x0) / flat : 0;
+  out.dz = flat > 1e-6 ? (z1 - z0) / flat : -1;
+  // dead on the middle line (a shot from right above, say): straight back along the shot
+  if (len > 1e-6) surface(out, HitKind.PERSON, b.person, nx / len, ny / len, nz / len);
+  else surface(out, HitKind.PERSON, b.person, -sx / sLen, -sy / sLen, -sz / sLen);
+  return t;
+}
+
+// the share of the way along P0–P1 where it goes into body b, having come within `d` of its middle line at share `t`:
+// back from there by how far it travels inside the round body to that point, along the part of its way across the body
+function entryT(
+  x0: number,
+  y0: number,
+  z0: number,
+  x1: number,
+  y1: number,
+  z1: number,
+  b: LyingBody,
+  d: number,
+  t: number,
+): number {
+  const sx = x1 - x0,
+    sy = y1 - y0,
+    sz = z1 - z0,
+    sLen = Math.hypot(sx, sy, sz);
+  if (sLen < 1e-9) return t;
+  const ax = b.feetX - b.headX,
+    ay = b.feetY - b.headY,
+    az = b.feetZ - b.headZ,
+    aLen = Math.hypot(ax, ay, az) || 1,
+    along = (sx * ax + sy * ay + sz * az) / (sLen * aLen), // the cosine between the shot and the body
+    across = Math.sqrt(Math.max(1e-6, 1 - along * along)), // the share of the shot's way that crosses the body
+    inM = Math.sqrt(Math.max(0, b.radiusM * b.radiusM - d * d)) / across;
+  return Math.max(0, t - inM / sLen);
+}
+
+/**
+ * How near the segments P0–P1 and Q0–Q1 come (m), with where along each, as shares, in `out` (t on P, u on Q): the
+ * usual closest points of two segments, clamped to their ends.
+ */
+function closestOnSegments(
+  px0: number,
+  py0: number,
+  pz0: number,
+  px1: number,
+  py1: number,
+  pz1: number,
+  qx0: number,
+  qy0: number,
+  qz0: number,
+  qx1: number,
+  qy1: number,
+  qz1: number,
+  out: { t: number; u: number },
+): number {
+  const dx = px1 - px0,
+    dy = py1 - py0,
+    dz = pz1 - pz0,
+    ex = qx1 - qx0,
+    ey = qy1 - qy0,
+    ez = qz1 - qz0,
+    rx = px0 - qx0,
+    ry = py0 - qy0,
+    rz = pz0 - qz0,
+    a = dx * dx + dy * dy + dz * dz,
+    e = ex * ex + ey * ey + ez * ez,
+    f = ex * rx + ey * ry + ez * rz;
+  let t = 0,
+    u = 0;
+  if (a <= 1e-12) u = e > 1e-12 ? clamp01(f / e) : 0;
+  else {
+    const c = dx * rx + dy * ry + dz * rz;
+    if (e <= 1e-12) t = clamp01(-c / a);
+    else {
+      const b = dx * ex + dy * ey + dz * ez,
+        den = a * e - b * b;
+      t = den > 1e-12 ? clamp01((b * f - c * e) / den) : 0;
+      u = (b * t + f) / e;
+      if (u < 0) {
+        u = 0;
+        t = clamp01(-c / a);
+      } else if (u > 1) {
+        u = 1;
+        t = clamp01((b - c) / a);
+      }
+    }
+  }
+  out.t = t;
+  out.u = u;
+  return Math.hypot(rx + dx * t - ex * u, ry + dy * t - ey * u, rz + dz * t - ez * u);
+}
+
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+
 /** What a shot can hit. */
 export interface ShotWorld {
   groundAt(x: number, z: number): number;
   /** pushes the circle `o` (radius r, m) out of any house it overlaps, true on contact: BuildingIndex.collide */
   collide(o: { x: number; z: number }, r: number): boolean;
-  /** who stands in the way: `scale` is their size, 1 for the standard person; `down` ones lie on the ground and aren't hit */
+  /**
+   * who stands in the way: `scale` is their size, 1 for the standard person; `down` ones lie on the ground, and are hit
+   * only as `lying` has them
+   */
   people: readonly { x: number; z: number; scale: number; down?: boolean }[];
+  /** those of `people` lying on the ground, as their bodies lie: a shot or the line of sight meets them there */
+  lying?: readonly LyingBody[];
   cars: readonly CarBody[];
   /** the car in `cars` whose body is passed through: the one a shot left, which stepShot keeps only until it first bounces; null for none */
   passCar?: CarBody | null;
@@ -483,6 +694,16 @@ export const stumbles = (pushNs: number) => pushNs >= STUMBLE_FROM_NS;
 const KNOCK_DOWN_FROM_NS = 100;
 /** Whether a knock (gegga) that pushes `pushNs` (N·s, a headshot's extra included) puts who it hits on the ground. */
 export const knocksDown = (pushNs: number) => pushNs >= KNOCK_DOWN_FROM_NS;
+
+// a shot on someone lying on the ground jolts the body (#2909) at this speed for each N·s of its push: the Minigun's
+// 16 N·s a twitch, the Pickadoll's 40 N·s 3 m/s, about a metre, and from about 67 N·s (a rifle) the cap on a jolt,
+// sim/ragdoll.ts' DOWN_SHOVE.MAX_MS
+const DOWN_JOLT_MS_PER_NS = 0.075;
+/**
+ * How fast a shot that pushes `pushNs` (N·s) jolts someone lying on the ground (m/s, before the jolt's cap): 0 for one
+ * too light to make someone standing stumble, an RC toy's pellet or a drop of a rain.
+ */
+export const downJoltMsOf = (pushNs: number) => (stumbles(pushNs) ? pushNs * DOWN_JOLT_MS_PER_NS : 0);
 
 const CAR_HOLD_NS = 60, // a parked car's brakes hold against a smaller push: a light shot marks it, a rifle's shoves it
   CAR_SLIDE_M_PER_NS = 0.0035; // past that, it slides this far for each N·s of the push
@@ -600,10 +821,27 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit, ownCar: C
     const hit = cast
       ? castOrGround(cast, x0, y0, z0, s.x, s.y, s.z, world, out, DRAWN_GROUND_STEP_M, STEP_CLEAR_OF_GROUND_M)
       : hitAt(s, world, out);
-    // you, for a shot that can hit you: when you are nearer along the step than what it met, cover and all, it meets you
-    if (world.you && hitsYou(s, x0, y0, z0, world.you, hit, cast ? out : null, out)) {
+    // someone lying on the ground, nearer along the step than what it met
+    // a shot with a fuse goes on to the ground past them and lies there, as it does past anyone lying down
+    let onBody = false;
+    if (world.lying?.length && !fuseS) {
+      const len = Math.hypot(s.x - x0, s.y - y0, s.z - z0),
+        hitT = !hit ? 1 : len > 1e-6 ? Math.hypot(hit.x - x0, hit.y - y0, hit.z - z0) / len : 0;
+      // out may hold the cast's hit, but its share is read: written over only when the body is nearer
+      onBody = lyingHit(x0, y0, z0, s.x, s.y, s.z, world.lying, hitT, out) !== null;
+    }
+    // you, for a shot that can hit you: when you are nearer along the step than what it met, cover and all, it meets
+    // you. A body lying between is cover too (#2825): out then holds where the shot meets it
+    if (world.you && hitsYou(s, x0, y0, z0, world.you, onBody ? out : hit, onBody ? out : cast ? out : null, out)) {
       surface(out, HitKind.PERSON, YOU_TARGET, -out.dx, 0, -out.dz);
       out.fliesOn = false;
+      return ShotStep.HIT;
+    }
+    if (onBody) {
+      s.x = out.x;
+      s.y = out.y;
+      s.z = out.z;
+      out.fliesOn = false; // a paintball bursts on a body
       return ShotStep.HIT;
     }
     if (hit) {
@@ -625,7 +863,7 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit, ownCar: C
       }
       return ShotStep.HIT;
     }
-    if (s.ageS > RANGE_S) return ShotStep.GONE;
+    if (s.ageS > RANGE_S && s.ageS > flightS(s, world, homing)) return ShotStep.GONE;
   }
   return ShotStep.FLYING;
 }
@@ -1040,6 +1278,7 @@ export function sight(
       SIGHT_DRAWN_GROUND_STEP_M,
       0, // a line hundreds of metres long can pass over a rise between its ends
     );
+    if (sightLying(x, y, z, dx, dy, dz, fromM, toM, world, met !== null, out)) return true;
     if (met) return true;
     return miss(x, y, z, dx, dy, dz, toM, out);
   }
@@ -1061,9 +1300,45 @@ export function sight(
     s.x = x + dx * d;
     s.y = y + dy * d;
     s.z = z + dz * d;
-    if (hitAt(s, world, out, _nearPeople, _nearCars)) return true;
+    if (hitAt(s, world, out, _nearPeople, _nearCars)) {
+      sightLying(x, y, z, dx, dy, dz, fromM, toM, world, true, out);
+      return true;
+    }
   }
+  if (sightLying(x, y, z, dx, dy, dz, fromM, toM, world, false, out)) return true;
   return miss(x, y, z, dx, dy, dz, toM, out);
+}
+
+// the line of sight from `fromM` to `toM` along (dx, dy, dz) meets someone lying on the ground before what `out` holds
+// (`met`: it holds something, else nothing): written over it, and true
+function sightLying(
+  x: number,
+  y: number,
+  z: number,
+  dx: number,
+  dy: number,
+  dz: number,
+  fromM: number,
+  toM: number,
+  world: ShotWorld,
+  met: boolean,
+  out: ShotHit,
+): boolean {
+  if (!world.lying?.length || toM <= fromM) return false;
+  const maxT = met ? (Math.hypot(out.x - x, out.y - y, out.z - z) - fromM) / (toM - fromM) : 1;
+  return (
+    lyingHit(
+      x + dx * fromM,
+      y + dy * fromM,
+      z + dz * fromM,
+      x + dx * toM,
+      y + dy * toM,
+      z + dz * toM,
+      world.lying,
+      maxT,
+      out,
+    ) !== null
+  );
 }
 
 // the line of sight met nothing: `out` is its far end
@@ -1143,6 +1418,21 @@ export function aimAtMoving(
     az = nz;
   }
   return aimAt(speedMs, x, y, z, ax, ty, az, out);
+}
+
+/**
+ * Whether what the crosshair is on counts as a target: a car, or a person who isn't lying on the ground (`lying`, as
+ * ShotWorld.lying has them). Someone lying takes paint and nothing more, so the crosshair isn't on a target there, and
+ * on a touch screen the assist (assistTarget) still looks past them for one standing.
+ */
+export function isAimTarget(
+  hit: Pick<ShotHit, 'kind' | 'target'>,
+  lying: readonly Pick<LyingBody, 'person'>[] | undefined,
+): boolean {
+  if (hit.kind === HitKind.CAR) return true;
+  if (hit.kind !== HitKind.PERSON) return false;
+  if (lying) for (const l of lying) if (l.person === hit.target) return false;
+  return true;
 }
 
 /**

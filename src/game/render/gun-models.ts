@@ -18,11 +18,13 @@ import {
   type GunBuild,
   GunCharm,
   GunFeed,
+  GunMuzzle,
   GunPower,
   GunSight,
   GunSlot,
   GunUnder,
 } from '#game/sim/gun-builds';
+import { muzzleFits } from '#game/sim/gun-stats';
 import { WeaponId } from '#game/sim/shots';
 import { col } from '#world/three-legacy';
 import {
@@ -1374,6 +1376,42 @@ const FORE_GRIP_M = 0.075; // the fore grip's post, under its clamp
 
 // ---------- charms ----------
 
+/**
+ * The suppressor, Tysta Tora's kin (render/kaparen-body.ts): a black iron tube about twice the barrel's width, screwed
+ * onto its end with a band in the body maker's trim, gunmetal caps at both ends and the bore in front. As long as a
+ * fifth of the long rifle, as his is (m, in the workshop's frame).
+ */
+const SUPPRESSOR = { LENGTH_M: 0.16, R_M: 0.016, CAP_M: 0.008, BAND_M: 0.01 };
+
+/**
+ * A muzzle part on the barrel's end, at `endZ`, and the end of the gun it makes, where the shot now leaves. None on a
+ * barrel it doesn't screw onto, which the gun bench can still show while it says the parts won't go together: a
+ * suppressor on the double barrel's top bore would cut through the lower one.
+ */
+function muzzlePart(
+  kind: GunMuzzle,
+  barrel: GunBarrel,
+  y: number,
+  endZ: number,
+  trim: string,
+): Piece & { endZ: number } {
+  if (kind === GunMuzzle.NONE || !muzzleFits(kind, barrel)) return { parts: [], endZ };
+  const { LENGTH_M: len, R_M: r, CAP_M: cap, BAND_M: band } = SUPPRESSOR,
+    end = endZ - len;
+  return {
+    parts: [
+      // the thread's band, where it screws on: wider than every barrel's tip (the vent-rib's 12.5 mm the widest), so it
+      // shows as a collar on each
+      [tubeZ(endZ + band, endZ, r * 0.85, r * 0.85, y), trim],
+      [tubeZ(endZ, endZ - cap, r, r, y), GUNMETAL],
+      [tubeZ(endZ - cap, end + cap, r, r, y), IRON],
+      [tubeZ(end + cap, end, r, r * 0.9, y), GUNMETAL],
+      [tubeZ(end - 0.0005, end - 0.0015, r * 0.4, r * 0.4, y), BORE],
+    ],
+    endZ: end,
+  };
+}
+
 function charm(kind: GunCharm, m: Mounts): Piece {
   if (kind === GunCharm.NONE) return { parts: [] };
   const [x, y, z] = m.charm,
@@ -1536,6 +1574,7 @@ function assembleSlots(build: GunBuild): { slots: Record<GunSlot, SlotPiece>; mu
     ],
     un = under(build.under, underAt[2], underAt[1], m.trim),
     ch = charm(build.charm, m),
+    mz = muzzlePart(build.muzzle, build.barrel, m.muzzle[1], br.endZ, m.trim),
     held = [...fittings(m), ...b.parts],
     only = (paint: GunPart[]): SlotPiece => ({ paint, ammo: [], glass: [] });
   return {
@@ -1560,8 +1599,10 @@ function assembleSlots(build: GunBuild): { slots: Record<GunSlot, SlotPiece>; mu
       ),
       // an eyelet from the body's side out to where the charm's string starts
       [GunSlot.CHARM]: only(ch.parts.length ? [...ch.parts, ...bracket(m.charm, Axis.X, 1, 0, b.parts, m.trim)] : []),
+      [GunSlot.MUZZLE]: only(mz.parts),
     },
-    muzzle: [0, m.muzzle[1], br.endZ],
+    // the shot leaves from the suppressor's end when one is on, else the barrel's
+    muzzle: [0, m.muzzle[1], mz.endZ],
   };
 }
 
@@ -1611,11 +1652,13 @@ interface GunModel {
 }
 // by weapon and build (modelKey): a player's own build of a gun (the gun bench) is a model of its own
 const madeModels = new Map<string, GunModel>();
-const modelKey = (weapon: WeaponId, build: GunBuild) => `${weapon}:${buildKey(build)}`;
+/** A model's key, by weapon and build: the HUD's pictures of it are keyed the same (weapon-icons.ts). */
+export const modelKey = (weapon: WeaponId, build: GunBuild) => `${weapon}:${buildKey(build)}`;
 // a gun's default build is kept for good; of a player's own builds only the last of each gun, since a refit replaces
 // the one before and nothing draws it again: the key of each gun's last own build, by weapon
 const fittedKeyByWeapon = new Map<WeaponId, string>();
-const isDefault = (weapon: WeaponId, build: GunBuild) => {
+/** Whether `build` is `weapon`'s default, kept for good, rather than a player's own (the gun bench). */
+export const isDefault = (weapon: WeaponId, build: GunBuild) => {
   const standard = GUN_BUILDS[weapon];
   return !!standard && buildKey(standard) === buildKey(build);
 };

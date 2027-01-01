@@ -25,7 +25,7 @@ const BODY_LAYER = 2;
 
 export interface FirstPersonDeps {
   camera: THREE.PerspectiveCamera;
-  game: Pick<GameState, 'started' | 'inCar'>;
+  game: Pick<GameState, 'started' | 'ride'>;
   view: Pick<ViewState, 'camYaw' | 'zoom'>;
   player: { mesh: THREE.Object3D & { blob: THREE.Object3D } }; // your body, hidden from the eye's own view
   readonly feet: Readonly<{ x: number; z: number }>; // where your feet are drawn, between the game's steps (loop.ts), which a crouch moves the body back from
@@ -35,7 +35,7 @@ export interface FirstPersonDeps {
   readonly inside: boolean; // in a safehouse
   readonly showroom: boolean; // the garage is open
   readonly posing: boolean; // the character builder is open, its camera on your front, or you play with your cat: your body has to show
-  readonly steeringToy?: boolean; // you steer a toy by remote, or its build mode is open (lab rc): the camera follows or circles the toy, not your eyes
+  readonly steeringToy?: boolean; // you steer a toy by remote, or its build mode is open: the camera follows or circles the toy, not your eyes
   waterLevelAt(x: number, z: number): number; // the water's surface (m) where it is wet, -Infinity where it is dry
 }
 
@@ -54,6 +54,11 @@ export class FirstPerson {
     this.g = g;
     this.near = g.camera.near;
     this.zoomSwitch = new ZoomSwitch(g.view);
+  }
+
+  /** Whether first person is chosen, though you may be in a car now: you step out into it. */
+  get chosen() {
+    return this.isChosen;
   }
 
   /** Whether the camera is at your eyes this frame. */
@@ -107,7 +112,7 @@ export class FirstPerson {
 
   private get onFoot() {
     const { game } = this.g;
-    return game.started && !game.inCar && !this.g.inside && !this.g.showroom && !this.g.posing && !this.g.steeringToy;
+    return game.started && !game.ride && !this.g.inside && !this.g.showroom && !this.g.posing && !this.g.steeringToy;
   }
 
   private enter() {

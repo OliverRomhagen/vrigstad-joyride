@@ -587,7 +587,7 @@ describe('your cat rides along', () => {
       car: CatCar = { type, x: 6, z: 0, h: 0, v: 0 };
     t.drive.cars.push(car);
     t.c.adopt(t.cat);
-    t.drive.inCar = true;
+    t.drive.riding = true;
     t.drive.pcar = car;
     return { ...t, car };
   }
@@ -608,6 +608,24 @@ describe('your cat rides along', () => {
     });
   }
 
+  it("gets into the flakmoped's load bed, though you sit on its saddle", () => {
+    const { c, cat, car, player } = getIn('flakmoped');
+    car.T = { saddle: {} };
+    run(c, player, 3);
+    expect(cat.ride).toBe(car);
+    expect(cat.seat?.y).toBeCloseTo(0.47);
+    expect(cat.seat?.z).toBeLessThan(0); // ahead of the handlebars
+    expect(cat.seat?.inside).toBeFalsy();
+  });
+
+  it("doesn't get onto a saddled moped without a flak", () => {
+    const { c, cat, car, player } = getIn('scooter');
+    car.T = { saddle: {} };
+    run(c, player, 3);
+    expect(cat.ride).toBeNull();
+    expect(car.cat).toBeFalsy();
+  });
+
   it("doesn't board a two-wheeler", () => {
     const { c, cat, car, player } = getIn('crosser');
     car.T = { twoWheel: true };
@@ -619,7 +637,7 @@ describe('your cat rides along', () => {
   it('gets out when you do, and follows you again', () => {
     const { c, cat, car, player, drive } = getIn('volvo');
     run(c, player, 3);
-    drive.inCar = false;
+    drive.riding = false;
     drive.pcar = null;
     run(c, player, 4);
     expect(cat.ride).toBeNull();
@@ -634,7 +652,7 @@ describe('your cat rides along', () => {
     run(c, player, 3);
     player.x = car.x + 2 * side;
     player.z = car.z;
-    drive.inCar = false;
+    drive.riding = false;
     drive.pcar = null;
     run(c, player, 0.6); // the hop down
     expect((cat.x - car.x) * side).toBeLessThan(0);
@@ -660,7 +678,7 @@ describe('your cat rides along', () => {
       expect(cat.ride).toBe(car);
       player.x = car.x - 2 * side; // you got out on the other side
       player.z = car.z;
-      drive.inCar = false;
+      drive.riding = false;
       drive.pcar = null;
       run(c, player, 4);
       expect((cat.x - at) * side).toBeLessThan(0); // on the car's side of it
@@ -692,7 +710,7 @@ describe('your cat rides along', () => {
     const you = o.you ?? { right: -2, back: 0 };
     player.x = car.x + Math.cos(H) * you.right - Math.sin(H) * you.back;
     player.z = car.z + Math.sin(H) * you.right + Math.cos(H) * you.back;
-    drive.inCar = false;
+    drive.riding = false;
     drive.pcar = null;
     c.update(player, 1 / 30);
     return { ...frame(cat.hop!.tx, cat.hop!.tz), turn: Math.atan2(Math.sin(cat.h - H), Math.cos(cat.h - H)) };
@@ -804,7 +822,7 @@ describe('sending your cat home, calling it and setting it free', () => {
     const { c, cat, player, drive } = colony();
     const car: CatCar = { type: 'volvo', x: 2, z: 0, h: 0, v: 0 };
     c.adopt(cat);
-    drive.inCar = true;
+    drive.riding = true;
     drive.pcar = car;
     run(c, player, 3);
     expect(cat.ride).toBe(car);
@@ -813,7 +831,7 @@ describe('sending your cat home, calling it and setting it free', () => {
     expect(c.cats).not.toContain(cat);
     expect(car.cat).toBeNull();
     expect(cat.ride).toBeNull();
-    drive.inCar = false;
+    drive.riding = false;
     drive.pcar = null;
     c.call(player);
     expect(c.home).toBe(false);
@@ -850,10 +868,10 @@ describe('sending your cat home, calling it and setting it free', () => {
 });
 
 describe('strays on the EPA flak', () => {
-  // a standing EPA by a sitting stray, the player out of the way
-  function epaScene() {
+  // a standing EPA (or another car) by a sitting stray, the player out of the way
+  function epaScene(type = 'epa') {
     const t = colony(),
-      car: CatCar = { type: 'epa', x: 4, z: 0, h: 0, v: 0 };
+      car: CatCar = { type, x: 4, z: 0, h: 0, v: 0 };
     t.drive.cars.push(car);
     t.player.x = -20;
     return { ...t, car };
@@ -880,6 +898,40 @@ describe('strays on the EPA flak', () => {
       off = !cat.ride && cat.state !== CatState.HOP && !car.cat;
     }
     expect(off).toBe(true);
+  });
+
+  for (const [type, takes] of [
+    ['flakmoped', true],
+    ['volvo', false],
+  ] as const)
+    it(`${takes ? 'hops' : "doesn't hop"} onto a standing ${type}`, () => {
+      const { c, cat, car, player } = epaScene(type);
+      for (let i = 0; i < 3000 && !cat.ride; i++) {
+        if (cat.state === CatState.WALK || cat.state === CatState.FLEE) {
+          cat.state = CatState.SIT;
+          cat.t = 99;
+        }
+        c.update(player, 1 / 30);
+      }
+      expect(cat.ride).toBe(takes ? car : null);
+      if (takes) expect(cat.seat?.y).toBeCloseTo(0.47);
+    });
+
+  it("waits beside the flakmoped's bed, not behind it, and sits in the bed", () => {
+    const { c, cat, car, player } = epaScene('flakmoped');
+    let from: { x: number; z: number } | null = null;
+    for (let i = 0; i < 3000 && !cat.ride; i++) {
+      if (cat.state === CatState.WALK || cat.state === CatState.FLEE) {
+        cat.state = CatState.SIT;
+        cat.t = 99;
+      }
+      c.update(player, 1 / 30);
+      if (cat.state === CatState.HOP && !from) from = { x: cat.hop!.x0, z: cat.hop!.z0 };
+    }
+    expect(cat.ride).toBe(car);
+    expect(Math.hypot(from!.x - (car.x + 1.1), from!.z - -0.62)).toBeLessThan(0.6); // the moped faces north: its right side
+    expect(Math.abs(cat.seat!.z - -0.62)).toBeLessThanOrEqual(0.2);
+    expect(Math.abs(cat.seat!.x)).toBeLessThanOrEqual(0.2);
   });
 
   it('adopted mid-hop onto the flak, it lands on the ground and leaves the EPA free', () => {
@@ -922,7 +974,7 @@ describe('strays on the EPA flak', () => {
     const { c, cat, car, player, drive } = epaScene();
     c.adopt(cat);
     cat.x = 2; // within hopping reach of the EPA
-    drive.inCar = true;
+    drive.riding = true;
     drive.pcar = car;
     c.update(player, 1 / 30);
     expect(cat.hop?.onto).toBe(car);
@@ -1236,11 +1288,11 @@ describe('your cat and Bulten, as the review found', () => {
       mine: CatCar = { type: 'volvo', x: 1, z: 1, h: 0, v: 0 };
     t.drive.cars.push(mine);
     t.c.scare(DOG);
-    t.drive.inCar = true;
+    t.drive.riding = true;
     t.drive.pcar = mine;
     run(t.c, t.player, 1.5);
     expect(t.cat.ride).toBe(mine);
-    t.drive.inCar = false;
+    t.drive.riding = false;
     t.drive.pcar = null;
     run(t.c, t.player, 1);
     expect(t.cat.ride).toBe(null);
@@ -1386,7 +1438,7 @@ describe('a startled cat', () => {
       other: CatCar = { type: 'volvo', x: 11, z: 0, h: 0, v: 8 };
     t.drive.cars.push(yourCar, other);
     t.c.adopt(t.cat);
-    t.drive.inCar = true;
+    t.drive.riding = true;
     t.drive.pcar = yourCar;
     t.c.update(t.player, 1 / 30);
     expect(t.cat.state).toBe(CatState.FREEZE);

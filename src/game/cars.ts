@@ -3,7 +3,7 @@
 // The Fleet owns the list of cars (#297): main.ts's addCar makes one with newCar, gives it its meshes, then adds it.
 import { clampInside, insideBounds } from '#world/bounds';
 import type { BuildingIndex } from '#world/buildings';
-import { OneWay, ROAD_WIDTH_M as ROAD_W, type WorldBounds } from '#world/data';
+import { OneWay, ROAD_WIDTH_M as ROAD_W, RoadClass, type WorldBounds } from '#world/data';
 import { clamp, wrap } from '#world/math';
 import { BoundaryKind } from '#world/plot-boundaries';
 import { segmentDistance } from '#world/polygon';
@@ -19,6 +19,7 @@ import {
   bodyReach,
   type CarBody,
   nearestBetweenSpines,
+  PERSON_RADIUS_M,
   pushBodyOut,
   spineAhead,
   spineHalf,
@@ -27,6 +28,7 @@ import { type CarParts, noParts } from './sim/car-part-types';
 import { approach, limitYawRate, rearPivotShift, yawRate } from './sim/handling';
 import type { Decal } from './sim/paint-jobs';
 import { BASS_BOX_START_STEP } from './sim/parts/bass-box';
+import { Keeper } from './sim/riding';
 import {
   accelOf,
   brakeShare,
@@ -39,15 +41,23 @@ import {
   steerResponseOf,
   topSpeedOf,
 } from './sim/upgrades';
-import { type CarType, newCarPaints, specFor, type VehicleSpec } from './sim/vehicle-spec';
+import { type CarType, Locomotion, newCarPaints, specFor, type VehicleSpec } from './sim/vehicle-spec';
+import { isAground, type ShoreDistance, stepOnWater } from './sim/water-drive';
 
 const WIDEST_ROAD_M = Math.max(...Object.values(ROAD_W)); // the widest road's width (m)
 
+/** the car command parks this far to your side (m), east of you */
+export const CAR_BY_YOU_M = 3.5;
+const PARK_CLEAR_M = 2.6; // a parked car stands this clear of any wall
+/** m: a car the car command parked within this of where it parks the next stands on that spot (a car's width and a little) */
+const CAR_SPOT_M = 2;
+/** what `car` takes to park a car that isn't yours: taking it is then a theft (the `witness` mode) */
+export const SOMEONES_CAR = 'someones';
+
+export const PARK_HALF_LENGTH_M = 2.75; // half the longest model (impala1970, 5.49 m): it can stand across a crossing road's edge
+
 // Drifting (player only): brake plus steering at speed breaks the rear loose. The car keeps sliding along its line of
 // travel (c.vh) while the nose (c.h) swings into the turn. Holding a slide charges a mini-turbo, fired when the brake is let go.
-const CAR_BY_YOU_M = 3.5, // the car command parks this far to your side
-  PARK_CLEAR_M = 2.6; // a parked car stands this clear of any wall
-export const PARK_HALF_LENGTH_M = 2.75; // half the longest model (impala1970, 5.49 m): it can stand across a crossing road's edge
 /**
  * The driving model's numbers, in one object so the tunables registry can change them while the game runs; drive()
  * reads them every frame as plain properties. Each one's unit, range and meaning are in sim/car-tunables.ts, and only
@@ -88,7 +98,7 @@ export const DRIVING = {
   DIRT_SHARE: 0.5, // #117: on Hagabanan's dirt, better than grass, worse than asphalt
 };
 /** The most sideways pull a car's tyres hold gripping on dry asphalt (m/s²): its type's own, else DRIVING.LAT_MAX_MS2. */
-export function latMaxMs2(c: Car): number {
+function latMaxMs2(c: Car): number {
   return c.T.handling.latMaxMs2 ?? DRIVING.LAT_MAX_MS2;
 }
 /** the fastest a car goes in water (m/s): it wades */
@@ -100,10 +110,14 @@ export const REVERSE_TOP_MS = 7;
 export const ON_ROAD_M = 0.6;
 /** the speed (m/s) past which a car that hits a police car rams it, and the driver gets a star for it */
 export const RAM_MS = 6;
+/**
+ * Whether a type's rear can break loose at all, by braking in a turn or by a weight flick: not the cargo moped's, whose
+ * top speed is just over the drift's start (a flakmoped doesn't drift), nor a type that `grips`, such as the RC car.
+ */
+const slides = (T: VehicleSpec) => !T.saddle && !T.grips;
 /** Whether braking with this much steering (-1 to 1) would break the rear loose: fast enough, turning, and not in water. */
-// not on the cargo moped: its top speed is just over the drift's start, and a flakmoped doesn't drift
 const startsDrift = (c: Car, steer: number) =>
-  !c.T.saddle && c.v > DRIVING.DRIFT_MIN_V && Math.abs(steer) > 0.3 && !c.wet;
+  slides(c.T) && c.v > DRIVING.DRIFT_MIN_V && Math.abs(steer) > 0.3 && !c.wet;
 export const TURBO_AT = [1, 2.2] as const; // s of sliding for a blue / an orange spark
 export const TURBO_S = [0.7, 1.3] as const; // s each of those boosts lasts
 // a flat tyre (c.flat) takes off top speed, for the player, the police and traffic alike
@@ -127,6 +141,8 @@ const FLAT_NAMES = {
 const _pivot = { dx: 0, dz: 0 }; // rearPivotShift writes here: no allocation per car per frame
 const _onC = { x: 0, z: 0 },
   _onO = { x: 0, z: 0 }; // nearestBetweenSpines writes the nearest points of two cars here
+const _tip = { x: 0, z: 0 }; // the point of a car's outline that keptOffDeck tries
+const noShore: ShoreDistance = () => Number.POSITIVE_INFINITY; // with no lakes to keep to, a hull goes where it's steered
 const _touch = { x: 0, z: 0 }; // where a crash touched, handed to `crash`, which reads it at once: the next crash reuses it
 /** `_touch` set to `p` moved `r` along the unit direction (dx, dz): a body's surface out from its spine. */
 const touchAt = (p: { x: number; z: number }, dx: number, dz: number, r: number) => {
@@ -152,7 +168,8 @@ const BRAKE_LIGHT_DECEL_MS2 = 2.5;
 const LOOK_CAR_M = 11,
   LOOK_CAR_SIDE_M = 1.7; // a car this far ahead, and this close to the line ahead, stops traffic
 const LOOK_PLAYER_M = 9,
-  LOOK_PLAYER_SIDE_M = 1.8; // the same for you on foot
+  LOOK_PLAYER_SIDE_M = 1.8; // the same for you on foot, and for anyone else walking: a pedestrian at a crossing or back from a fall
+const WALKER_GAP_M = 3; // a fast traffic car's reach past its stopping distance: its position trails its speed by up to 2 m, so it stops about 1 m short
 // you on foot this close (m) to a traffic car's driver's door stop it too, when it is slower than DOOR_STOP_MS (m/s), so
 // you can take it (#1763); faster, it drives past
 const DOOR_PLAYER_M = 2.5,
@@ -227,7 +244,7 @@ export interface Car extends Point {
   boost: number; // s of turbo left
   mode: CarMode;
   wet: boolean;
-  owned: boolean; // you've taken it: stolen, bought or parked by the `car` command
+  keeper: Keeper; // whose it is (sim/riding.ts): yours once you've taken it, bought it or parked it with the `car` command
   bought: boolean; // Skroten sold it to you: it stays yours, so pruneAbandoned never takes it away
   lent?: boolean; // the donut challenge's loan: Skroten won't buy it
   saleKr: number; // what Plåt-Pelle asks for it on Skroten's lot; 0 when it isn't for sale
@@ -289,7 +306,7 @@ export function newCar(
     boost: 0,
     mode,
     wet: false,
-    owned: false,
+    keeper: Keeper.VILLAGE,
     bought: false,
     saleKr: 0,
     blocked: 0,
@@ -313,6 +330,16 @@ export function newCar(
     engineOff: false,
   };
 }
+/** Whether someone on foot (dx, dz) from a traffic car facing (fx, fz) stands in its path, close enough that it stops. */
+const walkerAhead = (dx: number, dz: number, fx: number, fz: number, c: Car) => {
+  const fw = dx * fx + dz * fz,
+    // at speed, as far as it needs to stop short of them
+    reach = Math.max(
+      LOOK_PLAYER_M,
+      c.T.lengthM / 2 + PERSON_RADIUS_M + WALKER_GAP_M + (c.v * c.v) / (2 * TRAFFIC_BRAKE_MS2),
+    );
+  return fw > 0 && fw < reach && Math.abs(-dx * fz + dz * fx) < LOOK_PLAYER_SIDE_M;
+};
 /** Where a car or a walker is on the street network: road ri, from vertex a towards a + dir. */
 export interface OnRoad {
   ri: number;
@@ -333,12 +360,15 @@ export interface TrafficCar extends Car, OnRoad {
  * The callbacks are function properties, not methods: the Fleet calls them detached, without `this`.
  */
 export interface FleetDeps {
-  roads: Pick<RoadNetwork, 'lines' | 'junctions' | 'driveable' | 'nearestRoad' | 'forEachSegmentNear'>;
+  roads: Pick<RoadNetwork, 'lines' | 'junctions' | 'driveable' | 'nearestRoad' | 'forEachSegmentNear' | 'segmentsAt'>;
   onTrack?: (x: number, z: number) => boolean; // on the raceway's dirt (src/world/race-track.ts); absent in tests
   groundAt?: (x: number, z: number) => number; // the ground a car stands on, for airtime; absent in tests, where cars never leave it
   canLaunch?: (x: number, z: number) => boolean; // a take-off lip (src/world/race-track.ts launchAt)
+  /** keeps a car just moved from (x0, z0), `above` m over the ground there, off a jetty it can't climb (Decks.keepOff): true when it did */
+  offDeck?: (o: Point, x0: number, z0: number, above: number) => boolean;
   buildings: Pick<BuildingIndex, 'collide'>;
   water: Pick<Water, 'inWater'>;
+  shoreDistance?: ShoreDistance; // metres to a lake's waterline, positive on the water (WaterBodies.lakeShoreDistance): what keeps a vehicle that floats on its lake; absent where none does
   bounds: WorldBounds; // the world's [x0, z0, x1, z1] (m)
   rnd: () => number; // the game's seeded stream, so the rolls stay in the order they were
   paceRnd?: () => number; // traffic drivers' own stream for their pace, so rolling it shifts none of `rnd`'s rolls; absent in tests, where every driver keeps the limit
@@ -358,7 +388,10 @@ export interface FleetDeps {
   canPark: (x: number, z: number) => boolean; // not on a curb, verge or pavement
   boundariesTouching: (x: number, z: number, r: number) => number; // the hedges, fences and walls round the plots and along the fields a circle there touches, as bits: 1 << BoundaryKind
   readonly player: Point;
-  readonly inCar: boolean;
+  /** whether you ride something (game.ride), not on foot */
+  readonly riding: boolean;
+  /** the pedestrians, whom traffic stops for as it does for you on foot; one knocked over (down) lies in the ragdolls' hands. Absent, traffic stops for nobody else */
+  readonly walkers?: readonly (Point & { down?: boolean })[];
 }
 
 /** A car on Skroten's lot: where it stands, nose towards h, its model and paint, and its price (kr). */
@@ -395,6 +428,8 @@ export class Fleet {
   // cars whose sale parks no new one: the car command's and another player's, which were never the village's, and traffic you
   // took, which replaceTaken already replaced
   private readonly noReplacement = new WeakSet<Car>();
+  /** the car command's cars, which the next one on the same spot takes the place of while nobody has got in (dropCommandCarAt) */
+  private readonly commandParked = new WeakSet<Car>();
   private readonly collideBuildings = (o: Point, r: number) => this.g.buildings.collide(o, r); // once, not a bind per car per frame
 
   constructor(g: FleetDeps) {
@@ -404,7 +439,9 @@ export class Fleet {
   /**
    * car [model] [paint]: parks a car next to you, already yours, so getting in gives no star: for trying out Skroten, the models and
    * the paints. They come in either order, and one left out is rolled. `models` maps each model's id to its type; `paints` each paint's name to its colours
-   * (skroten.ts paintsByName); `facing` is the way the car points; `carName` names it in the reply.
+   * (skroten.ts paintsByName); `facing` is the way the car points; `carName` names it in the reply. With `drop`, which
+   * takes a car out of the game, a car the command parked before and that still stands where the new one parks goes, so
+   * a mode run twice (witness) parks no car inside another, and `car` again swaps the car beside you.
    */
   registerCommands(
     commands: Pick<Commands, 'register'>,
@@ -413,6 +450,7 @@ export class Fleet {
     facing: () => number,
     carName: (c: Car) => string,
     roll: Rnd, // the command's own stream, made in main.ts: the shared `rnd()` repeats the same first rolls on every load (#908)
+    drop?: (c: Car) => void,
   ) {
     const pick = <T>(a: readonly T[]) => a[Math.floor(roll() * a.length)]!;
     const ids = [...models.keys()],
@@ -421,14 +459,23 @@ export class Fleet {
       'car',
       command({
         help: 'park a car next to you',
-        details: 'Give both in either order, or one, or neither: what is left out is randomized.',
-        examples: ['car', 'car volvo240', 'car guldmetallic', 'car volvo240 guldmetallic'],
+        details:
+          'Give the model and paint in either order, or one, or neither: what is left out is randomized. It is yours, unless you add ' +
+          `${SOMEONES_CAR}: then taking it is a theft, for whoever sees it.`,
+        examples: [
+          'car',
+          'car volvo240',
+          'car guldmetallic',
+          'car volvo240 guldmetallic',
+          `car volvo240 ${SOMEONES_CAR}`,
+        ],
         args: [
           optional(described(choice('model', ids), 'traktor is a car type, which picks its model')),
           optional(choice('paint', names)), // no paint shares a model's name (a test checks), so one word is whichever it names
+          optional(choice('owner', [SOMEONES_CAR])),
         ],
-        run: ({ model, paint }) => {
-          if (this.g.inCar) return 'Get out of the car first.';
+        run: ({ model, paint, owner }) => {
+          if (this.g.riding) return 'Get out of the car first.';
           const choices = paint === undefined ? undefined : paints.get(paint)!;
           // a model of a type that is itself on the list (jd6820, of traktor) isn't rolled too, or that type comes up twice as often
           const rolled = (i: string) => i === models.get(i) || !models.has(models.get(i)!);
@@ -440,13 +487,34 @@ export class Fleet {
               : pick(newCarPaints(specFor(type))); // no paint given: rolled here, not by addCar from the shared stream
           const o = { x: this.g.player.x + CAR_BY_YOU_M, z: this.g.player.z };
           this.g.buildings.collide(o, PARK_CLEAR_M);
+          if (drop) this.dropCommandCarAt(o, drop);
           const c = this.g.addCar(type, o.x, o.z, facing(), CarMode.PARKED, id === type ? undefined : id, colour); // a type picks one of its models
-          c.owned = true;
+          c.keeper = owner === undefined ? Keeper.PLAYER : Keeper.VILLAGE;
           this.noReplacement.add(c);
-          return 'Parked a ' + carName(c) + (paint ? ' in ' + paint : '') + ' next to you.';
+          this.commandParked.add(c);
+          return (
+            'Parked ' +
+            (c.keeper === Keeper.PLAYER ? 'a ' : "someone's ") +
+            carName(c) +
+            (paint ? ' in ' + paint : '') +
+            ' next to you.'
+          );
         },
       }),
     );
+  }
+
+  /**
+   * Takes away, through `drop`, the car command's cars that nobody has got into and that stand within CAR_SPOT_M of `o` now.
+   * Getting in ends PARKED for good (out again, a car is IDLE), so a car someone drove is kept wherever it is left.
+   */
+  private dropCommandCarAt(o: Point, drop: (c: Car) => void) {
+    // backwards, so a removal doesn't shift the cars still to come
+    for (let i = this.cars.length - 1; i >= 0; i--) {
+      const c = this.cars[i];
+      if (this.commandParked.has(c) && c.mode === CarMode.PARKED && Math.hypot(c.x - o.x, c.z - o.z) <= CAR_SPOT_M)
+        drop(c);
+    }
   }
 
   /** Parks Skroten's cars for sale on its lot, at their asking price. Selling one back to Skroten parks no new car in the village. */
@@ -537,7 +605,7 @@ export class Fleet {
     return null;
   }
   // no car within SPAWN_CLEAR_M of (x, z), so a new one there doesn't stand inside it
-  private isClear(x: number, z: number) {
+  isClear(x: number, z: number) {
     return !this.cars.some(c => Math.hypot(c.x - x, c.z - z) < SPAWN_CLEAR_M);
   }
   // a car at (x, z) reaches onto the asphalt of a road other than `own`: the kerb offset only clears the road a car was placed along, not one crossing it, which a car parked along its street meets end-on
@@ -658,6 +726,23 @@ export class Fleet {
     // its left: (-cos h, -sin h)
     return { x: best.x - Math.cos(best.h) * DOOR_STAND_M, z: best.z - Math.sin(best.h) * DOOR_STAND_M };
   }
+
+  /** Whether (x, z) is on a road traffic drives, within half its width of its centre line. */
+  private onCarriageway(x: number, z: number) {
+    const { roads } = this.g;
+    const list = roads.segmentsAt(x, z); // a plain loop: a visitor would be a new closure every frame
+    if (list)
+      for (let i = 0; i < list.length; i += 5) {
+        const r = roads.lines[list[i + 4]!]!;
+        if (
+          r.c <= RoadClass.STREET &&
+          segmentDistance(x, z, list[i]!, list[i + 1]!, list[i + 2]!, list[i + 3]!) < ROAD_W[r.c] / 2
+        )
+          return true;
+      }
+    return false;
+  }
+
   updateTraffic(c: TrafficCar, dt: number) {
     const {
         roads: { lines: R },
@@ -690,16 +775,22 @@ export class Fleet {
           }
         }
       }
-      if (!blocked && !this.g.inCar) {
+      if (!blocked && !this.g.riding) {
         const { player } = this.g, // getters: read only when this car can see the player
           dx = player.x - c.x,
-          dz = player.z - c.z,
-          fw = dx * fx + dz * fz;
-        if (fw > 0 && fw < LOOK_PLAYER_M && Math.abs(-dx * fz + dz * fx) < LOOK_PLAYER_SIDE_M) blocked = true;
+          dz = player.z - c.z;
+        if (walkerAhead(dx, dz, fx, fz, c) && this.onCarriageway(player.x, player.z)) blocked = true;
         // at its driver's door, on its left: (fz, -fx)
         else if (c.v < DOOR_STOP_MS && Math.hypot(dx - fz * DOOR_SIDE_M, dz + fx * DOOR_SIDE_M) < DOOR_PLAYER_M)
           blocked = true;
       }
+      // anyone walking in its lane (on the carriageway: at a bend the far pavement is straight ahead too): it waits for them rather than push them along in front of it
+      if (!blocked && this.g.walkers)
+        for (const n of this.g.walkers)
+          if (!n.down && walkerAhead(n.x - c.x, n.z - c.z, fx, fz, c) && this.onCarriageway(n.x, n.z)) {
+            blocked = true;
+            break;
+          }
     }
     c.blocked = blocked ? c.blocked + dt : 0;
     if (c.blocked > STUCK_S) {
@@ -754,9 +845,77 @@ export class Fleet {
     if (!c.T.twoWheel) return held;
     return held && (c.drift !== 0 || startsDrift(c, steer));
   }
+  /**
+   * Keeps a car just driven from (x0, z0), heading h0, over ground at g0, off a jetty's side: its middle, and the
+   * corners and midpoints of both flanks, so they don't move in under the planks; a point already under them (a car that
+   * drove off and landed beside them) is let go. All step up by where the car's wheels are, so a car on the deck is never
+   * held. True when stopped.
+   */
+  private keptOffDeck(c: Car, x0: number, z0: number, h0: number, g0: number) {
+    const { offDeck, groundAt } = this.g;
+    if (!offDeck) return false;
+    let held = offDeck(c, x0, z0, c.air);
+    const halfW = bodyRadius(c);
+    for (let end = -1; end <= 1; end++)
+      for (let side = -1; side <= 1; side += 2) {
+        const reach = spineAhead(c) + (end * c.T.lengthM) / 2,
+          out = side * halfW,
+          wasX = x0 + Math.sin(h0) * reach + Math.cos(h0) * out,
+          wasZ = z0 - Math.cos(h0) * reach + Math.sin(h0) * out,
+          x = c.x + Math.sin(c.h) * reach + Math.cos(c.h) * out,
+          z = c.z - Math.cos(c.h) * reach + Math.sin(c.h) * out,
+          above = g0 + c.air - (groundAt?.(wasX, wasZ) ?? 0);
+        _tip.x = wasX;
+        _tip.z = wasZ;
+        if (offDeck(_tip, wasX, wasZ, above)) continue; // under them already
+        _tip.x = x;
+        _tip.z = z;
+        if (!offDeck(_tip, wasX, wasZ, above)) continue;
+        c.x += _tip.x - x;
+        c.z += _tip.z - z;
+        held = true;
+      }
+    return held;
+  }
+
+  /**
+   * One step of the shared driving model, for the player, the police and traffic: the type's own way of moving
+   * (`locomotion`: on the ground, or on water), then what every vehicle runs into, whichever way it moves.
+   */
   drive(c: Car, thr: number, steer: number, brake: boolean, dt: number, canDrift = false) {
-    const { roads, water, bounds, crash, rammed, placeCar } = this.g,
-      cars = this.cars,
+    if (c.T.locomotion === Locomotion.WATER) this.moveOnWater(c, thr, steer, brake, dt);
+    else this.moveOnGround(c, thr, steer, brake, dt, canDrift);
+    this.contacts(c, dt);
+  }
+
+  /**
+   * Moves a vehicle that floats (sim/water-drive.ts): it answers the controls as late as a car does, keeps to the lake,
+   * and is never wet the way a car in the lake is, wading on the bed. Run up onto the bank, it is stranded there: its jet
+   * neither pushes nor steers, and only handing it back at its gateway floats it again.
+   */
+  private moveOnWater(c: Car, thr: number, steer: number, brake: boolean, dt: number) {
+    const shore = this.g.shoreDistance ?? noShore;
+    // the engine is dead, at once, or its jet sucks air: it only glides to a stop
+    if (wrecked(c)) thr = c.thr = 0;
+    else if (isAground(c, shore)) thr = 0;
+    c.thr = Math.abs(thr - c.thr) < 0.02 ? thr : approach(c.thr, thr, c.T.handling.throttleResponseS, dt);
+    c.st = approach(c.st, clamp(steer, -1, 1), steerResponseOf(c), dt);
+    c.wet = false;
+    c.air = c.vy = c.drift = c.boost = c.loose = 0;
+    c.brk = brake || (thr < 0 && c.v > 0.5);
+    const lx = c.x,
+      lz = c.z,
+      h0 = c.h,
+      // damage takes top speed off, as for a car; a wreck's share is 0, which the drag divides by, and it has no thrust
+      top = topSpeedOf(c) * (topSpeedShare(c.dmg) || 1);
+    stepOnWater(c, c.thr, c.st, brake, dt, top, accelOf(c), shore);
+    clampInside(this.g.bounds, c, 4);
+    if (this.keptOffDeck(c, lx, lz, h0, this.g.groundAt?.(lx, lz) ?? 0)) c.v *= 0.02 ** dt; // a jetty's side is a wall to a hull too
+  }
+
+  /** Moves a car on wheels: the throttle and brake, the road's and the surface's limits, hills, drifts, airtime and the jetties' sides. */
+  private moveOnGround(c: Car, thr: number, steer: number, brake: boolean, dt: number, canDrift: boolean) {
+    const { roads, water, bounds } = this.g,
       v0 = c.v;
     c.thr = thr = Math.abs(thr - c.thr) < 0.02 ? thr : approach(c.thr, thr, c.T.handling.throttleResponseS, dt);
     const pull = flatPull(c); // a flat tyre drags the car towards its side
@@ -791,7 +950,7 @@ export class Fleet {
           c.flickT < DRIVING.FLICK_S &&
           c.flickHeld >= DRIVING.FLICK_LOAD_S &&
           c.v > DRIVING.DRIFT_MIN_V &&
-          !c.T.saddle &&
+          slides(c.T) &&
           !c.drift &&
           !c.wet
         ) {
@@ -851,6 +1010,8 @@ export class Fleet {
     c.yr = yawRate(c.v, s, c.T.handling.wheelbaseM) * (c.drift ? (c.T.drift?.yaw ?? DRIVING.DRIFT_YAW) : 1); // rad/s
     // the player's car only (canDrift): a police chase never brakes for a turn, so capped it would circle wide. A drift keeps its own slide
     if (canDrift && !c.drift) c.yr = limitYawRate(c.yr, c.v, latMaxMs2(c));
+    const maxYaw = c.T.handling.maxYawRadS; // a type's own ceiling, at any speed and for anyone at the wheel
+    if (maxYaw) c.yr = clamp(c.yr, -maxYaw, maxYaw);
     const h0 = c.h;
     if (c.loose > 0) {
       c.loose -= dt;
@@ -891,11 +1052,18 @@ export class Fleet {
     c.x += Math.sin(c.vh) * c.v * dt;
     c.z -= Math.cos(c.vh) * c.v * dt;
     clampInside(bounds, c, 4);
+    if (this.keptOffDeck(c, lx, lz, h0, g0)) c.v *= 0.02 ** dt; // in the lake at a jetty's side: held as by a wall, with no crash, as it rolled in at wading speed
     if (this.g.groundAt && this.g.canLaunch) {
       const landedMs = stepAir(c, g0, this.g.groundAt(c.x, c.z), dt, this.g.canLaunch(lx, lz));
       const felt = landedMs * landingShare(c.parts); // long-travel suspension takes some of it
       if (felt > 0 && landingKind(felt) === LandingKind.CRASH) this.g.crash(c, null, felt, c); // it lands on its own wheels: the touch is under the car
     }
+  }
+
+  /** What a car runs into after it moved, whichever way it moves: walls, hedges and fences, and the other cars. */
+  private contacts(c: Car, dt: number) {
+    const { crash, rammed, placeCar } = this.g,
+      cars = this.cars;
     const vx = Math.sin(c.vh) * c.v,
       vz = -Math.cos(c.vh) * c.v,
       bx = c.x,
@@ -931,7 +1099,7 @@ export class Fleet {
         const push = apart - d,
           oh = o.mode === CarMode.AI ? o.h : o.vh; // traffic steers by h alone
         if (o.T.toy && !c.T.toy) {
-          // a toy (lab rc) is shoved aside whole, and neither takes damage: it weighs two kilos
+          // a toy is shoved aside whole, and neither takes damage: it weighs two kilos
           o.x -= nx * push;
           o.z -= nz * push;
           pushBodyOut(o, this.collideBuildings);
@@ -945,6 +1113,8 @@ export class Fleet {
           c.v *= 0.02 ** dt;
           continue;
         }
+        // before the crash, which can stop c dead or take it from you (thrown off the bike, #1447), and the star is still yours
+        if (Math.abs(c.v) > RAM_MS && o.mode === CarMode.POLICE) rammed(c, o);
         crash(
           c,
           o,
@@ -953,7 +1123,6 @@ export class Fleet {
         );
         c.x += nx * push;
         c.z += nz * push;
-        if (Math.abs(c.v) > RAM_MS && o.mode === CarMode.POLICE) rammed(c, o);
         // a parked car gives a little; one for sale on Skroten's lot stands like a wall, as nothing would stop it leaving the yard
         if ((o.mode === CarMode.PARKED || o.mode === CarMode.IDLE) && !o.saleKr) {
           o.x -= nx * push * 0.4;

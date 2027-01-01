@@ -142,6 +142,15 @@ export function forEachBuilding(
   }
 }
 
+/**
+ * Something on the ground that stops you and is no building, for BuildingIndex.addSolid and the physics world: its
+ * outline (flat [x, z, …]) and how tall it stands over the ground (m), which the physics world stands it up to.
+ */
+export interface StandingSolid {
+  p: number[];
+  heightM: number;
+}
+
 export interface Footprint extends Bounds {
   p: number[];
 }
@@ -216,6 +225,10 @@ export class BuildingIndex {
   /** outlines you collide with that are no buildings (addSolid), and their grid */
   readonly solids: Footprint[] = [];
   private readonly solidGrid = new Map<string, number[]>();
+  /** by footprint index, where inside it `collide` lets a circle's centre stand (letThrough): rooms' insides and their doorways */
+  private readonly openings: (Openings | undefined)[] = [];
+  /** the footprints that have openings, which a collide given `from` checks the move against */
+  private readonly opened: number[] = [];
   /** `grid` keyed by number (`cellNumber`), for `crossings`, which runs every step; rebuilt once `grid` changes */
   private numberGrid: Map<number, number[]> | null = null;
   /** per footprint, the `crossings` call that last counted it, so one met in two cells counts once */
@@ -252,12 +265,42 @@ export class BuildingIndex {
   /**
    * Pushes the circle `o` (radius r, m) out of any footprint it overlaps. True on contact. `over` lets it pass over the
    * footprints it says are under it, such as a house whose roof you walk on (Roofs.under); solids and barriers stop it still.
+   * `from` is where a body that moves stood before this step (the player, a shoved pedestrian, a ragdoll's point): given,
+   * it can't go into or out of a room's inside other than through a doorway, however far it moved (keepToDoorways). A
+   * probe that only tests a spot leaves it out.
    */
-  collide(o: { x: number; z: number }, r: number, over?: PassesOver) {
-    let hit = pushOut(o, r, this.footprints, this.grid, over);
+  collide(o: { x: number; z: number }, r: number, over?: PassesOver, from?: Readonly<PointXZ>) {
+    let hit = !!from && this.opened.length > 0 && this.keepToDoorways(o, from);
+    if (pushOut(o, r, this.footprints, this.grid, over, this.openings)) hit = true;
     if (pushOut(o, r, this.solids, this.solidGrid)) hit = true;
     for (const b of this.barriers) if (b.collide(o, r)) hit = true;
     return hit;
+  }
+
+  /**
+   * A room's walls are thin (rooms.ts ROOM_WALL_M), and a shove, a knockback or a thrown body moves further than that in
+   * one step: its centre would land on the other side, where the house no longer holds it back, and stay there. So a move
+   * from `from` to `o` that goes into or out of the inside of any room near it, other than through one of that house's
+   * doorways, puts `o` back at `from`, as if that way were blocked. Every house with rooms that either end lies in is
+   * checked, so two such houses side by side each keep their own walls. A move longer than ROOM_JUMP_M is a respawn or a
+   * teleport, not a step, and goes where it was sent. True when it moved `o`.
+   */
+  private keepToDoorways(o: PointXZ, from: Readonly<PointXZ>): boolean {
+    const dx = o.x - from.x,
+      dz = o.z - from.z;
+    if (dx * dx + dz * dz > ROOM_JUMP_M * ROOM_JUMP_M) return false;
+    for (const i of this.opened) {
+      // a move with neither end in open.box, round the house's insides and doorways, enters or leaves none of them; the
+      // footprint's own box won't do, as an outline mapped a little off can lie inside the room
+      const open = this.openings[i]!;
+      if (!inBox(open.box, o) && !inBox(open.box, from)) continue;
+      if (insideAt(open, from.x, from.z) === insideAt(open, o.x, o.z)) continue;
+      if (inAnyOf(open.doorways, from.x, from.z) || inAnyOf(open.doorways, o.x, o.z)) continue;
+      o.x = from.x;
+      o.z = from.z;
+      return true;
+    }
+    return false;
   }
 
   /**
@@ -325,6 +368,27 @@ export class BuildingIndex {
     const { x0, x1, z0, z1 } = polygonBounds(p);
     this.footprints[index] = { p, x0, x1, z0, z1 };
     fileInGrid(this.grid, index, { x0, x1, z0, z1 });
+  }
+
+  /**
+   * Lets a circle whose centre is inside `inside` or one of `doorways` (outlines, flat [x, z, …]) pass the footprint at
+   * `index`, which still stops it everywhere else: a room you walk into, cut out of a building that is otherwise solid
+   * (rooms.ts), whose own walls are solids. A centre goes into `inside` and out of it only through a doorway, however
+   * far it moves in a step, for a collide given where it came from (keepToDoorways). Unlike `stopColliding`, the rest
+   * of the building stays as it is, for a room that is only part of its house. Called again for the same footprint, it
+   * adds another room.
+   */
+  letThrough(index: number, inside: readonly number[], doorways: readonly (readonly number[])[]) {
+    let open = this.openings[index];
+    if (!open) {
+      open = { insides: [], doorways: [], box: { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity } };
+      this.openings[index] = open;
+      this.opened.push(index);
+    }
+    open.insides.push(inside);
+    open.doorways.push(...doorways);
+    polygonBounds(inside, open.box);
+    for (const d of doorways) polygonBounds(d, open.box);
   }
 
   /** Stops the footprint at `index` from colliding; it stays in `footprints`. For a building the game rebuilds as walls you can pass between. */
@@ -451,8 +515,44 @@ function clearIn(list: Footprint[], grid: Map<string, number[]>, key: string): b
   return true;
 }
 
-// pushes the circle o (radius r) out of any outline in list it overlaps, looked up through grid, but for those `over` passes; true on contact
-function pushOut(o: PointXZ, r: number, list: Footprint[], grid: Map<string, number[]>, over?: PassesOver) {
+/** A footprint's openings (BuildingIndex.letThrough): the rooms' insides, and the doorways into them. */
+interface Openings {
+  insides: (readonly number[])[];
+  doorways: (readonly number[])[];
+  /** the bounding box of every inside and doorway, whether or not the footprint's outline covers them */
+  box: Bounds;
+}
+
+/** m: a circle that moves further than this from where it stood before the step jumped there (a respawn, a teleport), rather than stepped; more than any shove or throw moves in a step */
+const ROOM_JUMP_M = 4;
+
+// whether (x, z) is inside any of the outlines; a loop, as pushOut runs every step
+function inAnyOf(outlines: readonly (readonly number[])[], x: number, z: number) {
+  for (const p of outlines) if (pointInPolygon(p, x, z)) return true;
+  return false;
+}
+
+// which of the openings' insides (x, z) is in, by index, or -1 in none
+function insideAt(open: Openings, x: number, z: number) {
+  for (let i = 0; i < open.insides.length; i++) if (pointInPolygon(open.insides[i]!, x, z)) return i;
+  return -1;
+}
+
+// whether o lies in the box b
+function inBox(b: Bounds, o: PointXZ) {
+  return o.x >= b.x0 && o.x <= b.x1 && o.z >= b.z0 && o.z <= b.z1;
+}
+
+// pushes the circle o (radius r) out of any outline in list it overlaps, looked up through grid, but for those `over` passes
+// and those with an opening in `open` (by index) that o's centre is in; true on contact
+function pushOut(
+  o: PointXZ,
+  r: number,
+  list: Footprint[],
+  grid: Map<string, number[]>,
+  over?: PassesOver,
+  open?: readonly (Openings | undefined)[],
+) {
   let hit = false;
   for (let gx = Math.floor((o.x - r) / BUILDING_CELL_M); gx <= Math.floor((o.x + r) / BUILDING_CELL_M); gx++) {
     for (let gz = Math.floor((o.z - r) / BUILDING_CELL_M); gz <= Math.floor((o.z + r) / BUILDING_CELL_M); gz++) {
@@ -461,6 +561,8 @@ function pushOut(o: PointXZ, r: number, list: Footprint[], grid: Map<string, num
       for (const bi of cell) {
         const b = list[bi]!;
         if (o.x < b.x0 - r || o.x > b.x1 + r || o.z < b.z0 - r || o.z > b.z1 + r) continue;
+        const holes = open?.[bi];
+        if (holes && (inAnyOf(holes.insides, o.x, o.z) || inAnyOf(holes.doorways, o.x, o.z))) continue;
         const best = nearestOnOutline(b.p, o.x, o.z, _near);
         const inside = pointInPolygon(b.p, o.x, o.z);
         if (!inside && best >= r) continue;

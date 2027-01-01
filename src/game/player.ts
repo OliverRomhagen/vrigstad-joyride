@@ -5,7 +5,7 @@ import type { WorldBounds } from '#world/data';
 import { wrap } from '#world/math';
 import { ROOF_STEP_M, type RoofEdge } from '#world/roofs';
 import { CarMode, drivenByGame } from './cars';
-import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
+import { bodyRadius, bodyReach, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
 import type { CarParts } from './sim/car-part-types';
 import { roofRiseOf } from './sim/car-parts';
 import { roofBoxHalfWidthM, roofBoxLengthM } from './sim/parts/roof';
@@ -16,6 +16,31 @@ export const HOME = { x: -8.9, z: 30.1 }; // Torget: you start here, and the pol
 const WALK_MS = 4.6; // on foot
 export const RUN_MS = 8, // running (Shift, or the touch joystick)
   WADE_MS = 1.6; // in water
+/** the deepest the box person wades (m): Slättsjön's shelf, its shoulders (1.42 m) still 0.22 m above the surface */
+const WADE_DEEPEST_M = 1.2;
+
+/**
+ * Where a wading body's feet are drawn (m): where they are (`feetY`, the cut bed plus any height in the air), the bed
+ * meeting the water's level at its edge, but never deeper under `levelY` (-Infinity where dry) than WADE_DEEPEST_M
+ * scaled to the body (`sizeK`, Lillebror's 0.66). In the air above that, nothing changes; coming down, it holds you there.
+ */
+export function wadingFeetY(feetY: number, levelY: number, sizeK: number) {
+  return Math.max(feetY, levelY - WADE_DEEPEST_M * sizeK);
+}
+// Swimming (#92): in water this deep at your feet you float at the surface, slower than wading, turning as a body in water
+const SWIM_MS = 1.5, // a little under wading's, with no run and no pace
+  SWIM_TURN_K = 4, // a third of TURN_K: about half a second to turn round
+  SWIM_STROKE_K = Math.PI, // the stroke's phase per metre: a breaststroke every 2 m
+  SWIM_START_DEPTH_M = 0.95, // belly deep on the box person, where a wader's feet are still on the bed
+  SWIM_STOP_DEPTH_M = 0.8; // and back on your feet under this, so a slope between the two doesn't flicker
+
+/**
+ * Whether you swim, given whether you did (`was`), the water's depth at your feet (m; -Infinity or NaN where dry) and
+ * your body's size as a share of the box person's (`sizeK`, Lillebror's 0.66), which scales both depths.
+ */
+export function swimmingNow(was: boolean, depthM: number, sizeK: number) {
+  return depthM >= (was ? SWIM_STOP_DEPTH_M : SWIM_START_DEPTH_M) * sizeK;
+}
 /** crouched (Z or Option held, on your feet), you creep at this share of a walk, never a run */
 const CROUCH_PACE = 0.45;
 /**
@@ -33,7 +58,7 @@ const MANTLE_M = 0.75, // in the air, a car's top this far above your feet is in
   EDGE_IN_M = 0.25, // pulling up onto a car puts your middle this far in from its side
   LAND_M = 0.05, // a top this little above your feet still takes you as you come down onto it
   TOUCH_M = 0.05; // standing this close to a car's side counts as touching it: where loop.ts's push out leaves you
-const EDGE_M = 2; // you stay this far inside the map's edge
+export const EDGE_M = 2; // you stay this far inside the map's edge
 const REACH_M = 4.4; // a car closer than this is one you can get into
 const GET_OUT_MAX_MS = 3,
   GET_OUT_M = 2, // you can get out at up to this speed, and step out this far from the car's middle
@@ -58,6 +83,8 @@ export interface PlayerState extends Point {
   phase: number;
   /** ducked down (Z or Option held, on your feet, out of water): slower, and lower to see and to hit (CROUCH_DROP_M). Unset, standing */
   crouched?: boolean;
+  /** afloat in deep water (swimmingNow): the body is drawn at the surface while `y` stays on the bed. Unset, not swimming */
+  swimming?: boolean;
 }
 /** A car, as getting in and out sees it: `h` its heading, `v` its speed (m/s). */
 export interface CarNearby extends Point {
@@ -85,38 +112,110 @@ export const tooFastToGetOut = (c: Pick<CarNearby, 'v'>) => Math.abs(c.v) > GET_
 /** A car the game drives, such as traffic or a crew's, moving faster than you could get out of one: too fast to pull its door open. */
 export const tooFastToTake = (c: Pick<CarNearby, 'mode' | 'v'>) => drivenByGame(c.mode) && tooFastToGetOut(c);
 
+/** Decks over water, as getting out of a car asks about them (Decks, #2602). */
+export interface StepDecks {
+  onDeck(x: number, z: number): boolean;
+  /** as walking's: keeps `o`, just moved from (x0, z0), off a deck it can't step up onto from there */
+  offDeck(o: Point, x0: number, z0: number, above: number): unknown;
+}
+
 /**
  * Puts you on the ground beside the car, facing the way it faces: on its left, or on its right when something stands in the way on the
  * left (a fence, a wall, a shut gate) and there is more room on the right, or when only the right is dry. `collide` pushes a circle out
- * of what it overlaps, as the buildings' does.
+ * of what it overlaps, as the buildings' does. With `decks`, you never step up onto one from the lake, and from a car on
+ * one with water on both sides you get out behind it, or in front, clear of its body.
  */
 export function stepOut(
+  p: PlayerState,
+  c: CarNearby & Partial<CarBody>,
+  collide: (o: Point, r: number) => unknown,
+  inWater: (x: number, z: number) => boolean,
+  decks?: StepDecks,
+) {
+  p.h = c.h;
+  stepAside(p, c, collide, inWater, decks);
+  // a jetty is too narrow to stand beside a car on it
+  if (!c.T || !decks?.onDeck(c.x, c.z) || !inWater(p.x, p.z)) return;
+  const { x, z } = p,
+    clearM = bodyReach(c as CarBody) + PERSON_RADIUS_M;
+  for (const end of [-1, 1]) {
+    walkOut(p, c, end * Math.sin(c.h), -end * Math.cos(c.h), clearM, collide);
+    if (!inWater(p.x, p.z)) return;
+  }
+  p.x = x;
+  p.z = z;
+}
+
+function stepAside(
   p: PlayerState,
   c: CarNearby,
   collide: (o: Point, r: number) => unknown,
   inWater: (x: number, z: number) => boolean,
+  decks?: StepDecks,
 ) {
-  p.h = c.h;
-  const left = walkOut(p, c, -1, collide),
+  const side = (s: 1 | -1) => walkOut(p, c, s * Math.cos(c.h), s * Math.sin(c.h), GET_OUT_M, collide, decks);
+  const left = side(-1),
     { x, z } = p,
     leftWet = inWater(x, z);
   if (!leftWet && left > GET_OUT_M - RIGHT_ROOM_M) return;
-  const right = walkOut(p, c, 1, collide),
+  const right = side(1),
     rightWet = inWater(p.x, p.z);
   if (leftWet && !rightWet ? right >= DRY_ROOM_M : leftWet === rightWet && right > left + RIGHT_ROOM_M) return;
   p.x = x;
   p.z = z;
 }
 
-// from the car's middle out to one side of it (1 right, -1 left); returns how far from it you came
-function walkOut(p: PlayerState, c: CarNearby, side: 1 | -1, collide: (o: Point, r: number) => unknown) {
-  const step = (side * GET_OUT_M) / GET_OUT_STEPS;
+/** how far from a hull's middle you look for dry ground to step off onto (m): a long stride off its side or nose (#2786) */
+export const ASHORE_REACH_M = 3.5;
+const ASHORE_RINGS_M = [1.6, 2.5, ASHORE_REACH_M],
+  ASHORE_TRIES = 16; // directions round the hull at each distance, starting off its left as stepOut does
+const _ashore = { x: 0, z: 0 };
+
+/**
+ * The nearest dry ground beside a vehicle that floats (#2786), within ASHORE_REACH_M of its middle and clear of what
+ * `collide` pushes out of, written to `out`: false, with `out` untouched, when there is none and you'd step into the lake.
+ */
+export function ashoreSpot(
+  c: Pick<CarNearby, 'x' | 'z' | 'h'>,
+  collide: (o: Point, r: number) => unknown,
+  inWater: (x: number, z: number) => boolean,
+  out: Point,
+) {
+  for (const r of ASHORE_RINGS_M)
+    for (let i = 0; i < ASHORE_TRIES; i++) {
+      const a = c.h - Math.PI / 2 + (i * 2 * Math.PI) / ASHORE_TRIES;
+      _ashore.x = c.x + Math.sin(a) * r;
+      _ashore.z = c.z - Math.cos(a) * r;
+      if (inWater(_ashore.x, _ashore.z)) continue;
+      collide(_ashore, GET_OUT_R_M);
+      if (inWater(_ashore.x, _ashore.z)) continue; // pushed off a wall back into the lake
+      out.x = _ashore.x;
+      out.z = _ashore.z;
+      return true;
+    }
+  return false;
+}
+
+// from the car's middle `far` m the way (dx, dz); returns how far from it you came
+function walkOut(
+  p: PlayerState,
+  c: CarNearby,
+  dx: number,
+  dz: number,
+  far: number,
+  collide: (o: Point, r: number) => unknown,
+  decks?: StepDecks,
+) {
+  const steps = Math.ceil((far / GET_OUT_M) * GET_OUT_STEPS),
+    step = far / steps;
   p.x = c.x;
   p.z = c.z;
-  for (let i = 0; i < GET_OUT_STEPS; i++) {
-    p.x += Math.cos(c.h) * step;
-    p.z += Math.sin(c.h) * step;
+  for (let i = 0; i < steps; i++) {
+    const { x, z } = p;
+    p.x += dx * step;
+    p.z += dz * step;
     collide(p, GET_OUT_R_M);
+    decks?.offDeck(p, x, z, 0);
   }
   return Math.hypot(p.x - c.x, p.z - c.z);
 }
@@ -153,20 +252,26 @@ export function walk(
   mx: number,
   my: number,
   yaw: number,
-  o: { run: boolean; wet: boolean; still: boolean; pace?: number; crouched?: boolean },
+  o: { run: boolean; wet: boolean; still: boolean; pace?: number; crouched?: boolean; swimming?: boolean },
   bounds: WorldBounds,
 ) {
   const mag = Math.min(1, Math.hypot(mx, my)),
     way = o.still ? null : wayOf(mx, my, yaw);
   if (way !== null) {
     const sp =
-      (o.wet ? WADE_MS : o.crouched ? WALK_MS * CROUCH_PACE : (o.run ? RUN_MS : WALK_MS) * (o.pace ?? 1)) * mag; // wading or crouched, no pace hurries you
+      (o.swimming
+        ? SWIM_MS
+        : o.wet
+          ? WADE_MS
+          : o.crouched
+            ? WALK_MS * CROUCH_PACE
+            : (o.run ? RUN_MS : WALK_MS) * (o.pace ?? 1)) * mag; // in water or crouched, no pace hurries you
     p.x += Math.sin(way) * sp * dt;
     p.z -= Math.cos(way) * sp * dt;
     clampInside(bounds, p, EDGE_M);
-    p.h += wrap(way - p.h) * Math.min(1, dt * TURN_K);
+    p.h += wrap(way - p.h) * Math.min(1, dt * (o.swimming ? SWIM_TURN_K : TURN_K));
     p.speed = sp;
-    p.phase += sp * dt * STRIDE_K;
+    p.phase += sp * dt * (o.swimming ? SWIM_STROKE_K : STRIDE_K);
   } else {
     p.speed = 0;
     p.phase *= IDLE_PHASE_K;

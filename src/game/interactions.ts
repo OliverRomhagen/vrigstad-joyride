@@ -18,17 +18,20 @@ export const INTERACTION_RANK = {
   MENU: 300,
   /** up on a bass box you man (lab crews): E gets you down */
   BOX_SEAT: 400,
-  /** steering a toy by remote (lab rc): E puts the remote down */
+  /** steering a toy by remote: E puts the remote down */
   REMOTE_HELD: 500,
   /** at the range's gun bench: E puts the gun in your hand in its vise (#511) */
   GUN_BENCH: 540,
   /** at the range's weapon table: E borrows the gun in reach, before the table's gateway in front of it */
   RANGE_TABLE: 550,
-  /** at the arena's rack, before a round runs: E takes the item in reach into your arsenal, or puts it back, before the arena's gateway */
+  /** at the arena's rack, before a round runs: E takes the item in reach into your arsenal, or puts it back */
   ARENA_RACK: 560,
   /** on foot at a gateway (#2211): before the cats, places and cars around it */
   GATEWAY: 600,
-  /** a challenge round over in the arena: E plays it again, after the arena's own gateway, so E there still leaves */
+  /** on foot at a dropped gun of another build than yours (drops.ts): E swaps the two. Before Play again, as a round's
+   * Halmgubbar drop their guns where it ends */
+  GUN_SWAP: 610,
+  /** a challenge round over in the arena: E plays it again */
   ARENA_AGAIN: 620,
   /** on foot at an item lying in the village (#339): E takes it into your hands */
   PICKUP: 650,
@@ -36,15 +39,23 @@ export const INTERACTION_RANK = {
   CAT: 700,
   /** a safehouse's door or the kiosk's hatch */
   PLACE: 800,
+  /** the pantmaskin at Hemköp: E feeds it your empty cans (pant.ts) */
+  PANTMASKIN: 850,
+  /** the barber chair in the salon on Torget (#2924): E sits you down for a haircut */
+  BARBER_CHAIR: 860,
   /** the range's firing line (#545) */
   RANGE: 900,
   /** the kiosk's secret back hatch on her night side */
   KIOSK_BACK: 1000,
   /** Bulten, Skroten's yard dog */
   DOG: 1100,
+  /** a horse in reach over the paddock's fence (lab horses) */
+  HORSE: 1150,
   /** Plåt-Pelle */
   OWNER: 1200,
-  /** an RC toy in reach on foot (lab rc) */
+  /** Pastorn outside the church tower's door (#719): E starts a conversation with him */
+  PASTORN: 1250,
+  /** an RC toy in reach on foot */
   REMOTE_TOY: 1300,
   /** in a car on Skroten's ring or the workshop's lift: his offer before getting out */
   SKROTEN: 1400,
@@ -54,7 +65,11 @@ export const INTERACTION_RANK = {
   BOX_CLIMB: 1600,
   /** a car in reach on foot: getting in, taking it, or asking its price on Skroten's lot */
   CAR: 1700,
-  /** no car near: the RC helicopter taken back from range (lab rc) */
+  /** someone in the street in reach on foot (#718): E talks to them. After the car, so a person walking past a car you
+   * stand at doesn't take E from it; before the RC helicopter from range, which is offered anywhere within its signal's
+   * reach, so while it hovers in range Talk would otherwise never be offered */
+  PERSON: 1750,
+  /** no car near: the RC helicopter taken back from range */
   REMOTE_RANGE: 1800,
 } as const;
 
@@ -110,7 +125,7 @@ export const PromptNoteKind = {
   TAG: 'tag',
   /** who a named character is: B on a keyboard, a chip to tap on touch (#1476) */
   WHO: 'who',
-  /** an RC toy's build mode: B on a keyboard, a chip to tap on touch (lab rc) */
+  /** an RC toy's build mode: B on a keyboard, a chip to tap on touch */
   BUILD: 'build',
   /** the bass box's switch between its shots: a chip to tap, on touch only, where the pad has no room for its key */
   BOX_MODE: 'box-mode',

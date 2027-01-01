@@ -32,7 +32,7 @@ function memory(): MacroStorage & { data: Map<string, string> } {
 // to crash the plane into
 function setup(storage = memory()) {
   const stand = RC_STAND_SPOT,
-    game = { started: true, inCar: false, onRoof: false, titleCardT: 0 },
+    game = { started: true, ride: null, onRoof: false, titleCardT: 0 },
     view = { camYaw: 0, camPitch: 0.3, lookOff: 0 },
     player = { x: stand.x, z: stand.z + 2.6, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0 },
     world = { roofM: Number.NEGATIVE_INFINITY };
@@ -63,6 +63,7 @@ function setup(storage = memory()) {
     stand,
     stand.h,
   );
+  lab.lend(); // lent, as Lillebror's screen does
   const picks = { count: 0 },
     heard: RunEvent[] = [],
     run = new RingRun(

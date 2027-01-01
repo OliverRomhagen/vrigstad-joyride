@@ -1,6 +1,5 @@
-// What the rest of the game reads of the witnesses (the lab `witnesses`, #34): the kinds of deed, a witness's modes and
-// the plain data on a pedestrian. Kept apart from sim/witnesses.ts so the crowd, main.ts and the debug view, which load
-// with the flag off, don't take the deeds and their stepping with them: those load behind the flag (witness-lab.ts).
+// What the rest of the game reads of the witnesses (#34): the kinds of deed, a witness's modes and the plain data on a
+// pedestrian. Kept apart from sim/witnesses.ts, the deeds and their stepping, which only witness-lab.ts needs.
 import { hashInts } from '#world/random';
 import { type Eye, litShare, SENSES, SenseKind, type SenseSpec, type SightTarget, sightRangeM } from './senses';
 
@@ -12,7 +11,11 @@ export const DeedKind = {
 } as const;
 export type DeedKind = (typeof DeedKind)[keyof typeof DeedKind];
 
-/** how many deeds are kept: a deed is looked up by its callers until their calls end, the longest about 8 s */
+/** what the toast says after a crime nobody saw or heard: the sign that hiding worked */
+export const NOBODY_NOTICED = 'Nobody noticed.';
+
+/** how many deeds are kept: a deed is looked up by its witnesses until they are done with it, up to about 16 s (3 s
+ * noticing, 0.6 s frozen, a call of up to 7.8 s, then a second deed's call); one still needed is overwritten last */
 export const DEEDS_MAX = 8;
 
 /** how fast a scared witness runs from you (m/s): a run, slower than your sprint (8) */
@@ -113,6 +116,13 @@ export interface Witness {
   needS: number;
   /** you have been farther than `CALL_DROP_M` during their call: coming within it now is reaching them */
   doerWasFar: boolean;
+  /** they saw it as the one your shot hit: they don't lose their nerve, and their call is quicker (`VICTIM_CALL_S`) */
+  isVictim: boolean;
+  /**
+   * the deed your shot hit them in (`Deed.id`, 0 for none), kept until they have called about it or been stopped: one
+   * knocked over by it, whose witnessing the crowd drops while they lie there, calls once they are up
+   */
+  victimDeedId: number;
 }
 
 export const newWitness = (attentive = 1): Witness => ({
@@ -128,15 +138,22 @@ export const newWitness = (attentive = 1): Witness => ({
   seenS: 0,
   needS: 0,
   doerWasFar: false,
+  isVictim: false,
+  victimDeedId: 0,
 });
 
 /** Whether `w` is witnessing anything: the crowd leaves their walk alone while they are. */
 export const witnessing = (w: Readonly<Witness> | undefined): w is Witness =>
   w !== undefined && w.mode !== WitnessMode.NONE;
 
-/** Ends whatever `w` was doing: knocked down mid-call, or the deed forgotten. */
+/**
+ * Ends whatever `w` was doing: knocked down mid-call, or the deed forgotten. A victim's deed (`victimDeedId`) stays, so
+ * one knocked over by the shot still calls once up; forgetting you clears it too.
+ */
 export function dropWitness(w: Witness): void {
   w.mode = WitnessMode.NONE;
   w.s = 0;
+  w.deedId = 0;
   w.nextDeedId = 0;
+  w.isVictim = false;
 }

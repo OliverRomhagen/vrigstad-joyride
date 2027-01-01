@@ -20,6 +20,7 @@ import {
   CALL_DROP_M,
   CALL_SPREAD,
   canWitness,
+  DEED_MAX_S,
   DEED_SAME_S,
   DEED_SPECS,
   Deeds,
@@ -135,9 +136,45 @@ describe('the deeds buffer', () => {
     const deeds = new Deeds(),
       id = deeds.raise(DeedKind.SHOT, doerAt(0, 0)).deed.id;
     expect(deeds.raise(DeedKind.KNOCK_DOWN, doerAt(0, 0)).deed.id).not.toBe(id);
-    expect(deeds.raise(DeedKind.SHOT, doerAt(20, 0)).deed.id).not.toBe(id);
+    const theft = deeds.raise(DeedKind.CAR_TAKEN, doerAt(0, 0)).deed.id;
+    expect(deeds.raise(DeedKind.CAR_TAKEN, doerAt(20, 0)).deed.id).not.toBe(theft);
     deeds.step(DEED_SAME_S + 0.1);
     expect(deeds.raise(DeedKind.SHOT, doerAt(0, 0)).fresh).toBe(true);
+  });
+
+  it('a burst you keep firing is one shot deed wherever you drive it, up to DEED_MAX_S; then a new one', () => {
+    const deeds = new Deeds(),
+      id = deeds.raise(DeedKind.SHOT, doerAt(0, 0)).deed.id;
+    for (let t = 1; t <= DEED_MAX_S; t++) {
+      deeds.step(1); // a shot a second, from a car 30 m on each time
+      expect(deeds.raise(DeedKind.SHOT, doerAt(t * 30, 0)).deed.id).toBe(id);
+    }
+    deeds.step(1);
+    expect(deeds.raise(DeedKind.SHOT, doerAt(270, 0)).fresh).toBe(true);
+  });
+
+  it('a grenade’s windows count from its throw, not its bang, whichever comes first, it or the shot', () => {
+    const fuseS = 2.2;
+    // you throw, and fire DEED_SAME_S + 0.5 s after the throw, once it has gone off: two deeds
+    let deeds = new Deeds();
+    deeds.step(fuseS);
+    const blast = deeds.raise(DeedKind.SHOT, doerAt(0, 0), fuseS).deed.id;
+    deeds.step(DEED_SAME_S + 0.5 - fuseS);
+    expect(deeds.raise(DeedKind.SHOT, doerAt(0, 0)).deed.id).not.toBe(blast);
+    // you fire, and throw DEED_SAME_S + 0.1 s later: two deeds too, as in the other order
+    deeds = new Deeds();
+    const shot = deeds.raise(DeedKind.SHOT, doerAt(0, 0)).deed.id;
+    deeds.step(DEED_SAME_S + 0.1 + fuseS);
+    expect(deeds.raise(DeedKind.SHOT, doerAt(0, 0), fuseS).deed.id).not.toBe(shot);
+  });
+
+  it('a grenade thrown before a burst began starts the burst’s DEED_MAX_S at the throw', () => {
+    const deeds = new Deeds(),
+      shot = deeds.raise(DeedKind.SHOT, doerAt(0, 0)).deed;
+    deeds.step(1);
+    deeds.raise(DeedKind.SHOT, doerAt(0, 0), 1.5); // thrown half a second before the shot, gone off now
+    expect(shot.firstAtS).toBeCloseTo(-0.5);
+    expect(shot.atS).toBeCloseTo(0); // not newer than the shot that came after the throw
   });
 
   it('knock-downs are one crash for its crashS wherever they are, a car through a group; then a new one', () => {
@@ -152,10 +189,21 @@ describe('the deeds buffer', () => {
     expect(deeds.raise(DeedKind.KNOCK_DOWN, doerAt(14, 0)).fresh).toBe(true);
   });
 
+  it('keeps a deed someone still needs, and forgets the oldest nobody does', () => {
+    let neededId = 0;
+    const deeds = new Deeds(out => out.add(neededId)),
+      first = deeds.raise(DeedKind.CAR_TAKEN, doerAt(0, 0)).deed.id,
+      second = deeds.raise(DeedKind.CAR_TAKEN, doerAt(100, 0)).deed.id;
+    neededId = first; // a witness is on the phone about the first
+    for (let i = 2; i <= DEEDS_MAX; i++) deeds.raise(DeedKind.CAR_TAKEN, doerAt(i * 100, 0));
+    expect(deeds.byId(first)).not.toBeNull();
+    expect(deeds.byId(second)).toBeNull();
+  });
+
   it('forgets the oldest once full', () => {
     const deeds = new Deeds(),
-      first = deeds.raise(DeedKind.SHOT, doerAt(0, 0)).deed.id;
-    for (let i = 1; i <= DEEDS_MAX; i++) deeds.raise(DeedKind.SHOT, doerAt(i * 100, 0));
+      first = deeds.raise(DeedKind.CAR_TAKEN, doerAt(0, 0)).deed.id;
+    for (let i = 1; i <= DEEDS_MAX; i++) deeds.raise(DeedKind.CAR_TAKEN, doerAt(i * 100, 0));
     expect(deeds.byId(first)).toBeNull();
     expect(deeds.byId(first + DEEDS_MAX)).not.toBeNull();
   });

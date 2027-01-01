@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { CarMode } from '#game/cars';
+import { CHAT_LINES, NIGHT_CHAT_LINES, TIRED_LINES } from '#game/dialogue/pedestrians';
 import {
   Crowd,
   type CrowdCar,
   type CrowdDeps,
   DARK_WALK_ON_S,
+  type Dodge,
   MAD_GIVE_UP_M,
   MAD_S,
   MAD_SHOUT_GAP_S,
@@ -13,14 +15,26 @@ import {
   NIGHT_WALK_LONGER,
   NPC_MAX,
   type Npc,
+  PASS_GAP_S,
+  PASS_M,
   SHOVE_HP,
   STAND_MIN_LIGHT,
+  TALK_FORGET_S,
+  TALK_REACH_M,
+  TALK_STAND_S,
+  TIRED_AFTER,
+  TIRED_LOOK_S,
 } from '#game/pedestrians';
 import { damageFighter, FIGHTER, newFighter, Team } from '#game/sim/fighter';
 import { GLANCE_BASE_M, GLANCE_RAGGAR_M, RAGGAR_MAX } from '#game/sim/raggar';
+import { SpeakerKind, Speech } from '#game/sim/speech';
+import { newWitness, type Witness, WitnessMode } from '#game/sim/witness-modes';
 import type { BuildingIndex } from '#world/buildings';
+import { type Label, LabelKind } from '#world/data';
+import { Decks } from '#world/decks';
 import { makeRnd } from '#world/random';
 import { ROAD_CELL_M, type RoadLine } from '#world/roads';
+import { BEACH_LABEL } from '#world/slattsjon';
 
 // a round car (as long as it's wide), so its spine is a point and the crowd's push is plain distance
 const car = (x: number, z: number, v = 0, vh = 0, mode: CarMode = CarMode.PARKED): CrowdCar => ({
@@ -43,14 +57,23 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
     shoves: { dx: number; dz: number }[] = [],
     rolls = { n: 0 }, // how often the game's stream is rolled
     // a house wall the crowd collides with: none unless a test sets one (pushes o out and says so, as BuildingIndex.collide)
-    walls = { collide: (_o: { x: number; z: number }, _r: number) => false },
-    lake = { isWet: (_x: number, _z: number) => false }; // no water unless a test puts some in
+    walls = {
+      collide: (_o: { x: number; z: number }, _r: number, _from?: { x: number; z: number }) => false,
+    },
+    // no water unless a test puts some in; wet ground is 1 m deep unless a test says how deep
+    lake = {
+      isWet: (_x: number, _z: number) => false,
+      depthAt: (x: number, z: number): number => (lake.isWet(x, z) ? 1 : 0),
+    },
+    // a jetty that keeps waders off (Decks.keepOff, from feet at the ground they came from): none unless a test sets one
+    jetty = { keepOff: (_o: { x: number; z: number }, _x0: number, _z0: number) => false };
   const player = { x: 0, z: 0 },
     // knocks: whether the ragdolls take a car's hit (your car, fast enough, room for one more): they decide, not the crowd
-    drive = { inCar: false, outOfReach: false, airborne: false, knocks: false, raggar: 0, emptied: false },
+    drive = { riding: false, outOfReach: false, airborne: false, knocks: false, raggar: 0, emptied: false },
     // how dark it is, and how lit the ground is wherever anyone stands (one value for the whole path)
     sky = { dark: 0, light: 1 },
-    cars: CrowdCar[] = [];
+    cars: CrowdCar[] = [],
+    speech = new Speech();
   const path: RoadLine = {
     p: [
       [-200, 0],
@@ -63,10 +86,11 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
     roads: town?.roads ?? { lines: [path], forEachCell: () => {} },
     // only what the pedestrians touch; a real index needs the map data
     buildings: {
-      collide: (o: { x: number; z: number }, r: number) => walls.collide(o, r),
+      collide: (o: { x: number; z: number }, r: number, _over?: unknown, from?: { x: number; z: number }) =>
+        walls.collide(o, r, from),
       footprints: town?.footprints ?? [],
     } as unknown as BuildingIndex,
-    labels: [],
+    labels: town?.labels ?? [],
     walkOffset: () => sideM,
     coarse: false,
     hour: 10,
@@ -75,6 +99,8 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
     },
     lightAt: () => sky.light,
     inWater: (x, z) => lake.isWet(x, z),
+    waterDepthAt: (x, z) => lake.depthAt(x, z),
+    offDeck: (o, x0, z0) => jetty.keepOff(o, x0, z0),
     rnd: () => {
       rolls.n++;
       return town?.rnd() ?? 0.5;
@@ -87,8 +113,8 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
     cars,
     hit: () => drive.knocks,
     player,
-    get inCar() {
-      return drive.inCar;
+    get riding() {
+      return drive.riding;
     },
     get outOfReach() {
       return drive.outOfReach;
@@ -105,6 +131,7 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
     sayLater: line => {
       later.push(line);
     },
+    speech,
     shove: (dx, dz, hp) => {
       if (drive.airborne) return false;
       shoves.push({ dx, dz });
@@ -141,14 +168,14 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
   const run = (secs: number) => {
     for (let t = 0; t < secs; t += 0.05) c.update(player, 0.05);
   };
-  return { c, n, player, drive, sky, cars, toasts, later, hurts, shoves, rolls, walls, lake, run };
+  return { c, n, player, drive, sky, cars, toasts, later, hurts, shoves, rolls, walls, lake, jetty, speech, run };
 }
 
 describe('pedestrians glancing at your car', () => {
   // standing between the range everyone glances from and the range of the loudest car, north-facing, east of the player
   const standingBetween = (raggar: number) => {
     const w = crowd();
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.drive.raggar = raggar;
     w.n.x = GLANCE_BASE_M + GLANCE_RAGGAR_M / 2;
     w.n.t = w.n.x + 200; // its place along the path, which starts at x = -200
@@ -184,7 +211,7 @@ describe('pedestrians you drive into', () => {
   it('get angry when a hit knocks them over', () => {
     const w = crowd();
     w.cars.push(car(30, 1)); // within reach: 0.9 m of body and 0.4 m of person, 1 m apart
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.drive.knocks = true;
     w.run(0.05);
     expect(w.n.down).toBe(true);
@@ -196,7 +223,7 @@ describe('pedestrians you drive into', () => {
   it('shout once for a car through a group, not once each', () => {
     const w = crowd();
     w.cars.push(car(30, 1));
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.drive.knocks = true;
     const second: Npc = { ...w.n, x: 31 };
     w.c.npcs.push(second);
@@ -213,7 +240,7 @@ describe('pedestrians you drive into', () => {
   it("stay calm when a car's hit doesn't knock them over: too slow, another car's, or no ragdoll free", () => {
     const w = crowd();
     w.cars.push(car(30, 1));
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.run(0.05);
     expect(w.n.down).toBeFalsy();
     expect(w.n.mad).toBe(0);
@@ -230,16 +257,77 @@ describe('pedestrians you drive into', () => {
     expect(w.toasts.length).toBeGreaterThan(0);
   });
 
+  it('check the walls from where they stood after the last check, past a move made in between', () => {
+    // a step back from a shot (pickadoll.ts) moves them without a wall check: the next one must start from before it,
+    // or a room's thin wall would let it through
+    const w = crowd(),
+      froms: { x: number; z: number }[] = [];
+    w.walls.collide = (_o, _r, from) => {
+      if (from) froms.push({ ...from });
+      return false;
+    };
+    w.c.update(w.player, 0.05);
+    const x = w.n.x;
+    w.n.x += 0.5;
+    w.c.update(w.player, 0.05);
+    expect(froms.at(-1)).toEqual({ x, z: w.n.z });
+  });
+
+  it("wading after the player, stop at a jetty's side rather than step up onto it (#2602)", () => {
+    const w = crowd();
+    // the player stands beyond a jetty 2 m wide across the way, its top 1.6 m over the lake bed they wade on
+    const decks = new Decks([{ x: 15, z: 10, angle: Math.PI, planks: [{ u0: -1, u1: 1, v0: 0, v1: 20 }] }], () => 0);
+    w.lake.isWet = (x, z) => !decks.onDeck(x, z);
+    w.jetty.keepOff = (o, x0, z0) => decks.keepOff(o, x0, z0, -1.2);
+    w.n.mad = MAD_S;
+    for (let t = 0; t < 8; t += 0.05) {
+      w.c.update(w.player, 0.05);
+      expect(decks.onDeck(w.n.x, w.n.z)).toBe(false);
+    }
+    expect(w.n.x).toBeGreaterThan(15);
+  });
+
   it('wait where they are while the player is in a car, rather than run into it', () => {
     const w = crowd();
     w.n.mad = MAD_S;
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.run(2);
     expect(w.n.x).toBe(30);
     expect(w.shoves).toHaveLength(0);
-    w.drive.inCar = false; // out of the car: the chase goes on
+    w.drive.riding = false; // out of the car: the chase goes on
     w.run(1);
     expect(w.n.x).toBeLessThan(30);
+  });
+
+  it('stop at the water’s edge after a player who swims out, and give up there (#1107)', () => {
+    const w = crowd();
+    w.lake.isWet = x => x < 10; // the shore 10 m east of the player, who is out in the lake
+    w.n.mad = MAD_S;
+    w.run(4);
+    expect(w.n.x).toBeGreaterThanOrEqual(10); // on the last dry ground
+    expect(w.n.x).toBeLessThan(10.5);
+    expect(w.shoves).toHaveLength(0);
+    w.run(MAD_S);
+    expect(w.n.mad).toBeLessThanOrEqual(0); // calmed down
+  });
+
+  it('wade no deeper after a swimmer, when something put them in the shallows (#1107)', () => {
+    const w = crowd();
+    w.lake.isWet = x => x < 30;
+    w.lake.depthAt = x => (x < 10 ? 1.5 : x < 30 ? 0.3 : 0); // the player swims; the chaser stands knee-deep further out
+    w.n.x = 20;
+    w.n.mad = MAD_S;
+    w.run(4);
+    expect(w.n.x).toBeGreaterThanOrEqual(10); // still in the shallows, short of the deep water
+    expect(w.shoves).toHaveLength(0);
+  });
+
+  it('walk out of the water after the player, when something put them in it', () => {
+    const w = crowd();
+    w.lake.isWet = x => x > 20; // they stand in the lake, the player ashore
+    w.n.mad = MAD_S;
+    w.run(8);
+    expect(w.shoves.length).toBeGreaterThan(0);
   });
 
   it("don't shout at a player they can't push: on a car's roof or in the air", () => {
@@ -444,7 +532,7 @@ describe('people standing together', () => {
     w.run(3);
     const h = w.m.h;
     w.cars.push(car(w.n.x, 1));
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.drive.knocks = true;
     w.run(0.1);
     expect(w.n.down).toBe(true);
@@ -477,7 +565,7 @@ describe('pedestrians and a car coming at them', () => {
   const aimed = (w: ReturnType<typeof crowd>, v: number, z = 0, mode: CarMode = CarMode.PLAYER) => {
     const c = car(w.n.x - 20, z, v, EAST, mode);
     w.cars.push(c);
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.drive.knocks = true; // a hit knocks them over: the dodge has to keep them out of reach
     return c;
   };
@@ -513,6 +601,40 @@ describe('pedestrians and a car coming at them', () => {
     expect(parked.n.dodge).toBeUndefined();
   });
 
+  it('run back to their path after a car pushes them aside, rather than glide there', () => {
+    const w = crowd();
+    w.cars.push(car(w.n.x - 1, 0, 1, Math.PI / 2)); // moving, 1 m off: inside the 1.3 m of body and person
+    w.run(0.05);
+    expect(w.n.lost).toBeGreaterThan(0);
+    expect(w.n.phase).toBeGreaterThan(0); // legs going as they're shoved
+    w.cars.length = 0;
+    w.run(3);
+    expect(w.n.lost).toBe(0);
+    expect(w.n.x).toBeCloseTo(30, 5); // back on their place on the path
+  });
+
+  it('settle beside a car parked over their spot, rather than run into it again and again', () => {
+    const w = crowd();
+    w.cars.push(car(w.n.x, 0.2));
+    w.run(1);
+    const { phase } = w.n;
+    w.run(10); // past the 8 s after which someone lost is put on their spot
+    expect(w.n.lost ?? 0).toBe(0);
+    expect(w.n.phase).toBe(phase); // standing, not marching against it
+  });
+
+  it('step round an RC toy steered at them, where a car on the same line makes them jump', () => {
+    const w = crowd(),
+      c = aimed(w, 8);
+    const toy = { ...c, T: { ...c.T, toy: true } };
+    w.cars[w.cars.indexOf(c)] = toy;
+    drive(w, toy, 1.3);
+    expect(w.n.dodge).toBeUndefined();
+    const real = crowd();
+    drive(real, aimed(real, 8), 1.3);
+    expect(real.n.dodge).toBeDefined();
+  });
+
   it("don't jump from traffic, which keeps to its lane", () => {
     const w = crowd(),
       c = aimed(w, 8, 0, CarMode.AI);
@@ -523,7 +645,7 @@ describe('pedestrians and a car coming at them', () => {
   it("don't jump while angry", () => {
     const angry = crowd();
     angry.n.mad = MAD_S;
-    angry.drive.inCar = true; // you in your car nearby: they wait, glaring, rather than run at you
+    angry.drive.riding = true; // you in your car nearby: they wait, glaring, rather than run at you
     const c = car(angry.n.x - 20, 0, 8, EAST, CarMode.PLAYER);
     angry.cars.push(c);
     drive(angry, c, 0.5);
@@ -552,7 +674,7 @@ describe('pedestrians and a car coming at them', () => {
     const reversing = crowd(),
       back = car(reversing.n.x + 20, 0, -8, EAST, CarMode.PLAYER); // east of them, nose east, backing west
     reversing.cars.push(back);
-    reversing.drive.inCar = true;
+    reversing.drive.riding = true;
     drive(reversing, back, 1.4);
     expect(reversing.n.dodge).toBeDefined();
     const police = crowd(),
@@ -630,7 +752,7 @@ describe('pedestrians and a car coming at them', () => {
     const volvo = (w: ReturnType<typeof crowd>, v: number) => {
       const c = { ...car(w.n.x - 25, 0, v, EAST, CarMode.PLAYER), T: { lengthM: 4.8, widthM: 1.8 } };
       w.cars.push(c);
-      w.drive.inCar = true;
+      w.drive.riding = true;
       w.drive.knocks = true;
       return c;
     };
@@ -765,7 +887,7 @@ describe('a fighter in the crowd', () => {
 
 // A footpath through each of the crowd's cells (ROAD_CELL_M) in a square round (atM, atM), far from Torget's
 // extra crowd. A built-up town has 16 houses in every cell, which makes it as busy as houses alone can; else none.
-function townAt(atM: number, builtUp: boolean) {
+function townAt(atM: number, builtUp: boolean, labels: Label[] = []) {
   const lines: RoadLine[] = [],
     cells: [number, number][] = [],
     footprints: { x0: number; x1: number; z0: number; z1: number }[] = [],
@@ -793,7 +915,7 @@ function townAt(atM: number, builtUp: boolean) {
       for (const [i, j] of cells) f(i, j);
     },
   };
-  return { roads, footprints, rnd: makeRnd(1) };
+  return { roads, footprints, labels, rnd: makeRnd(1) };
 }
 
 describe('the crowd filling and emptying round the player', () => {
@@ -815,6 +937,19 @@ describe('the crowd filling and emptying round the player', () => {
     country.c.update(country.player, 0.05);
     expect(town.c.npcs).toHaveLength(NPC_MAX);
     expect(country.c.npcs).toHaveLength(4); // density 0.04: 42 * 0.04 * 2.2, rounded
+  });
+
+  it("gathers more people round a place's name, but not round one the crowd keeps away from, as Slättsjöbadet's", () => {
+    const filled = (labels: Label[]) => {
+      const w = crowd(0, townAt(AT_M, false, labels));
+      w.c.npcs.length = 0;
+      w.player.x = w.player.z = AT_M;
+      w.c.update(w.player, 0.05);
+      return w.c.npcs.length;
+    };
+    const bare = filled([]);
+    expect(filled([{ t: 'Torget', x: AT_M, z: AT_M, k: LabelKind.PLACE }])).toBeGreaterThan(bare);
+    expect(filled([{ ...BEACH_LABEL, x: AT_M, z: AT_M }])).toBe(bare);
   });
 
   it('refills a few at a time and away from the player, once the first fill after a jump is done', () => {
@@ -843,5 +978,144 @@ describe('the crowd filling and emptying round the player', () => {
     w.c.update(w.player, 0.05);
     expect(w.c.npcs).toContain(near);
     expect(w.c.npcs).not.toContain(far);
+  });
+});
+
+describe('talking to pedestrians (#718)', () => {
+  // the fixture's person, standing on the path, with you on foot a step and a half to their west
+  const beside = () => {
+    const w = crowd();
+    w.player.x = w.n.x - 1.5;
+    return w;
+  };
+
+  it('finds the nearest calm person in reach, and nobody farther', () => {
+    const w = beside();
+    expect(w.c.nearestToTalk(w.player.x, w.player.z)).toBe(w.n);
+    expect(w.c.nearestToTalk(w.n.x - TALK_REACH_M - 0.1, 0)).toBeNull();
+  });
+
+  it('gets a line of small talk back, said over their head, and they stop and face you', () => {
+    const w = beside();
+    w.n.idle = 0; // walking on
+    const line = w.c.talkTo(w.n);
+    expect(CHAT_LINES).toContain(line);
+    expect(w.speech.saying(SpeakerKind.PEDESTRIAN, w.n.id)?.line).toBe(line);
+    expect(w.speech.saying(SpeakerKind.PEDESTRIAN, w.n.id)?.asked).toBe(true); // an answer, read out as one
+    w.player.x = w.n.x - 10; // past the glance range: only being talked to turns them
+    w.run(1);
+    expect(w.n.idle).toBeGreaterThan(TALK_STAND_S - 1.5); // still standing
+    expect(w.n.h).toBeCloseTo(-Math.PI / 2, 1); // facing west, at you
+  });
+
+  it('stands less long after dark, on the way home', () => {
+    const w = beside();
+    w.sky.dark = 1;
+    w.n.idle = 0;
+    w.c.talkTo(w.n);
+    expect(w.n.idle).toBeCloseTo(TALK_STAND_S * (1 - NIGHT_STOP_CUT));
+  });
+
+  it('gets the night small talk after dark', () => {
+    const w = beside();
+    w.sky.dark = 1;
+    expect(NIGHT_CHAT_LINES).toContain(w.c.talkTo(w.n));
+  });
+
+  it(`tires of you after ${TIRED_AFTER} lines in a row, and chats again once left alone`, () => {
+    const w = beside();
+    const said = Array.from({ length: TIRED_AFTER + 1 }, () => w.c.talkTo(w.n));
+    for (const l of said.slice(0, TIRED_AFTER)) expect(CHAT_LINES).toContain(l);
+    expect(said[TIRED_AFTER]).toBe(TIRED_LINES[0]); // polite first
+    for (let i = 0; i < TIRED_LINES.length; i++) w.c.talkTo(w.n);
+    expect(w.c.talkTo(w.n)).toBe(TIRED_LINES.at(-1)); // and the curtest from then on
+    w.run(TIRED_LOOK_S + 0.5);
+    expect(w.n.idle).toBeLessThanOrEqual(0); // tired of you, they walk on however often you ask
+    w.run(TALK_FORGET_S + 1);
+    w.player.x = w.n.x - 1.5;
+    w.player.z = w.n.z;
+    expect(CHAT_LINES).toContain(w.c.talkTo(w.n));
+  });
+
+  it('is not for someone knocked over, angry, running back to their path, dodging a car or witnessing', () => {
+    const dodging: Dodge = { s: 0.5, dashS: 0.3, vx: 4, vz: 0 },
+      onThePhone: Witness = { ...newWitness(), mode: WitnessMode.CALLING };
+    for (const busy of [{ down: true }, { mad: MAD_S }, { lost: 2 }, { dodge: dodging }, { witness: onThePhone }]) {
+      const w = beside();
+      Object.assign(w.n, busy);
+      expect(w.c.nearestToTalk(w.player.x, w.player.z)).toBeNull();
+      expect(w.c.talkTo(w.n)).toBeNull();
+      expect(w.speech.now).toHaveLength(0);
+    }
+  });
+
+  it('takes `go person` to someone standing before a nearer walker, and to nobody angry', () => {
+    const w = crowd(),
+      walker: Npc = { ...w.n, id: 2, x: 5, idle: 0 },
+      angry: Npc = { ...w.n, id: 3, x: 2, mad: MAD_S };
+    w.c.npcs.push(walker, angry);
+    expect(w.c.nearestToVisit(0, 0)).toBe(w.n); // standing, 30 m off
+    w.n.idle = 0;
+    expect(w.c.nearestToVisit(0, 0)).toBe(walker); // nobody stands: the nearest who'd talk
+  });
+
+  it('is cut off mid-line when they are knocked over', () => {
+    const w = beside();
+    w.c.talkTo(w.n);
+    w.n.down = true;
+    w.c.update(w.player, 0.05);
+    expect(w.speech.now).toHaveLength(0);
+  });
+});
+
+describe('pedestrians you walk past', () => {
+  // twenty people standing around you, all close enough for a remark
+  const among = () => {
+    const w = crowd();
+    w.c.npcs.length = 0;
+    for (let i = 0; i < 20; i++) {
+      const x = (PASS_M - 1) * Math.cos(i),
+        z = (PASS_M - 1) * Math.sin(i);
+      w.c.npcs.push({ ...w.n, id: i + 1, x, z, t: x + 200 });
+    }
+    return w;
+  };
+
+  it('now and then say something unasked, never twice each, and the next remark waits a while', () => {
+    const w = among(),
+      speakers: number[] = [],
+      say = w.speech.say.bind(w.speech);
+    w.speech.say = (sp, line, how) => {
+      speakers.push(sp.id);
+      return say(sp, line, how);
+    };
+    w.run(PASS_GAP_S - 1);
+    expect(speakers).toHaveLength(1); // one, and the rest wait out the gap
+    w.run(PASS_GAP_S * 4);
+    expect(speakers.length).toBeGreaterThan(1);
+    expect(speakers.length).toBeLessThanOrEqual(5); // at most one a gap
+    expect(new Set(speakers).size).toBe(speakers.length);
+  });
+
+  it('stop to look at you as they say it, walkers too', () => {
+    const w = among();
+    for (const n of w.c.npcs) n.idle = 0;
+    const standing: number[] = [],
+      say = w.speech.say.bind(w.speech);
+    w.speech.say = (sp, line, how) => {
+      standing.push(w.c.byId(sp.id)?.idle ?? 0);
+      return say(sp, line, how);
+    };
+    w.run(PASS_GAP_S * 3);
+    expect(standing.length).toBeGreaterThan(0);
+    for (const idle of standing) expect(idle).toBeGreaterThan(0);
+  });
+
+  it('say nothing to you in a car', () => {
+    const w = among();
+    w.drive.riding = true;
+    w.run(5);
+    expect(w.speech.now).toHaveLength(0);
+    expect(w.c.npcs.some(n => n.remarked)).toBe(false);
   });
 });

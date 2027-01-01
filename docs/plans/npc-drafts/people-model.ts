@@ -20,6 +20,7 @@ import {
   SKIN_SHADE,
 } from '../../../src/game/cast/body';
 import { EPA_GANG, EPA_GREEN, EpaGangId } from '../../../src/game/cast/epa-gang';
+import { GUNNAR_HOLD_HAND, GunnarPose, gunnar } from '../../../src/game/cast/gunnar';
 import { KIOSK_KEEPER_NIGHT, KioskKeeperId, kioskKeeper } from '../../../src/game/cast/kiosk-keeper';
 import {
   DRAGEN,
@@ -51,6 +52,7 @@ import {
   TAG,
   TOBACCO,
 } from '../../../src/game/cast/knallen';
+import { PastornPose, pastorn } from '../../../src/game/cast/pastorn';
 import { paintGrime } from '../../../src/game/render/cast-mesh';
 import { boxGeo, mergeGeo, paintMat, personParts } from '../../../src/game/render/models';
 import { EPA_CREW } from '../../../src/game/sim/crew-epa-gang';
@@ -606,6 +608,7 @@ export const BodyKind = {
   LANDSFISKAL: 'landsfiskal',
   KAPAREN: 'kaparen',
   GUNNAR: 'gunnar',
+  PASTORN: 'pastorn',
   KNALLEN: KnallenCastId.KNALLEN,
   DRAGEN: KnallenCastId.DRAGEN,
   DRAUGR: KnallenCastId.DRAUGR,
@@ -644,6 +647,7 @@ const BODY_KINDS: readonly AnyKind[] = [
   BodyKind.POLICE_SWAT,
   BodyKind.LANDSFISKAL,
   BodyKind.GUNNAR,
+  BodyKind.PASTORN,
 ];
 
 const BODY_NAMES: Partial<Record<AnyKind, string>> = {
@@ -681,6 +685,8 @@ const BODY_NAMES: Partial<Record<AnyKind, string>> = {
   // the shooting guild's chairman, secretary, treasurer and last living member: the village calls him galen, since he
   // swears his straw members have learned to shoot back
   [BodyKind.GUNNAR]: 'Galne Gunnar',
+  // the village's priest, named only by his title: invented, nothing from the parish's real clergy
+  [BodyKind.PASTORN]: 'Pastorn',
   // a knalle is a pedlar from Sjuhärad, round Borås; this one lives like a luffare, on a round of the village
   [BodyKind.KNALLEN]: 'Knallen',
   // Knallen's old bandmate, who walks the round with him. Dragen is what everyone calls him; nobody knows his real
@@ -867,45 +873,6 @@ const KAPAREN_SLING: BoxPart[] = [0, 1, 2, 3, 4].map(
   (i): BoxPart => [0.08, 0.11, 0.012, 0.16 - i * 0.075, 1.42 - i * 0.1, 0.138, TWINE],
 );
 
-// Galne Gunnar, chairman of Svinseryds Skyttegille (a made-up guild, grundat 1949), from the art-director agent's design.
-// Gillesblå, the 1949 banner's velvet, is his colour and nobody else's: an indigo between the police's blue (only ever
-// with its lime checks) and the pensioners' lilac, darker than the gegga's blue and purple so a splat still shows on
-// it. He wears it only on the banner, the ledger and his soles. The Halmgubbe's own straw means his members wherever it
-// shows. No gun anywhere on him: the only shooting man in the village with nothing to shoot.
-const GILLESBLA = '#4d4a9c',
-  CANVAS = '#9c9580', // the shooting jacket, greyer than the straw and Knallen's ochre
-  CANVAS_HEM = '#7f7966',
-  PAD_LEATHER = '#5a3f2c',
-  HEMVARN_WOOL = '#5d625a', // trousers and cap: the bit of hemvärn about him, with no green and no camouflage
-  STRAW = '#d8b45a', // the Halmgubbe's straw (src/game/arena.ts)
-  GAVEL = '#7a5234';
-// the gavel arm: the guild's real gavel went missing in 1974, so this one is a kubbe on a broom handle, with one brass
-// band, big enough to read in his raised hand from 20 m
-const GUNNAR_AT_REST: BoxPart[] = [
-  [0.12, 0.44, 0.14, -0.3, 1.16, 0, CANVAS],
-  [0.13, 0.1, 0.15, -0.3, 1.04, -0.02, PAD_LEATHER], // the elbow pad
-  [0.1, 0.11, 0.08, -0.3, 0.92, 0.02, SKIN_SHADE],
-  [0.035, 0.3, 0.035, -0.3, 0.79, 0.05, WOOD], // the broom handle,
-  [0.11, 0.11, 0.22, -0.3, 0.65, 0.05, GAVEL], // the kubbe, long side along z
-  [0.115, 0.115, 0.03, -0.3, 0.65, 0.05, BRASS],
-];
-// a gun handed to him: the gavel set aside, the right arm reaching forward as the left does for the ledger
-const GUNNAR_HOLDING: BoxPart[] = [
-  [0.12, 0.26, 0.14, -0.3, 1.27, 0.01, CANVAS],
-  [0.13, 0.1, 0.15, -0.3, 1.13, -0.01, PAD_LEATHER],
-  [0.1, 0.1, 0.24, -0.3, 1.1, 0.12, CANVAS],
-  [0.1, 0.11, 0.08, -0.3, 1.1, 0.26, SKIN_SHADE],
-];
-// his own: the gavel up, about to bang ("Dunk! Mötet ä öppnat."); with the banner on his left, from behind he's a U
-const GUNNAR_ARMED: BoxPart[] = [
-  [0.12, 0.44, 0.14, -0.3, 1.62, 0.03, CANVAS],
-  [0.13, 0.1, 0.15, -0.3, 1.47, -0.03, PAD_LEATHER],
-  [0.1, 0.11, 0.08, -0.3, 1.89, 0.05, SKIN_SHADE],
-  [0.035, 0.28, 0.035, -0.3, 2.04, 0.05, WOOD],
-  [0.11, 0.11, 0.22, -0.3, 2.2, 0.05, GAVEL],
-  [0.115, 0.115, 0.03, -0.3, 2.2, 0.05, BRASS],
-];
-
 // the people who have moved into the game (src/game/cast/): their data is the game's, and the tables below leave them out
 const IN_GAME = {
   [BodyKind.EPA]: () => EPA_GANG[EpaGangId.EPA],
@@ -916,6 +883,11 @@ const IN_GAME = {
   [BodyKind.KNALLEN]: (armed: boolean) => knallen(armed),
   [BodyKind.DRAGEN]: () => DRAGEN,
   [BodyKind.DRAUGR]: () => DRAUGR,
+  // his own is the gavel, raised to bang; a gun handed to him, his holding pose
+  [BodyKind.GUNNAR]: (armed: boolean, own: boolean) =>
+    gunnar(!armed ? GunnarPose.AT_REST : own ? GunnarPose.GAVEL_UP : GunnarPose.HOLDING),
+  // his own is his Bible, back in his arm, as he talks; without it, the arm still folded for it
+  [BodyKind.PASTORN]: (armed: boolean) => pastorn(armed ? PastornPose.TALKING : PastornPose.AT_REST, armed),
 } as const;
 type DraftKind = Exclude<AnyKind, keyof typeof IN_GAME>;
 
@@ -1704,49 +1676,6 @@ const BODIES: Record<DraftKind, CastBody> = {
       ...KAPAREN_RIFLE,
     ],
   },
-  // Galne Gunnar, 1.80 m to his cap and 2.33 m to his banner's top: a narrow upright man, chest out as on parade, the
-  // guild's square banner off-centre over his left shoulder and a båtmössa nobody else wears. The ledger of members on
-  // his left arm, the gavel in his right, straw out of his collar where the chase camera sees it.
-  [BodyKind.GUNNAR]: {
-    hipY: 0.84,
-    legX: 0.1,
-    leg: [
-      [0.15, 0.72, 0.17, 0, -0.36, 0, HEMVARN_WOOL],
-      [0.16, 0.13, 0.28, 0, -0.775, 0.04, '#3a3532'], // boots
-    ],
-    body: [
-      [0.38, 0.1, 0.24, 0, 0.87, 0, HEMVARN_WOOL],
-      [0.46, 0.48, 0.28, 0, 1.16, 0, CANVAS], // the shooting jacket,
-      [0.47, 0.04, 0.29, 0, 0.94, 0, CANVAS_HEM],
-      [0.2, 0.06, 0.3, -0.15, 1.42, 0, PAD_LEATHER], // its pad over the right shoulder, where the butt goes,
-      [0.14, 0.24, 0.02, -0.12, 1.28, 0.145, PAD_LEATHER], // and down his front
-      ...[BRASS, STEEL, '#8a5a34'].map((c, i): BoxPart => [0.05, 0.06, 0.012, 0.07 + i * 0.05, 1.33, 0.146, c]), // skyttemärken
-      ...mirrored([0.06, 0.1, 0.04, 0.09, 1.45, -0.15, STRAW]), // straw out of his collar: he stuffs the members
-      [0.1, 0.05, 0.1, 0, 1.415, 0, SKIN],
-      [0.27, 0.29, 0.27, 0, 1.575, 0.01, SKIN], // the head,
-      [0.2, 0.05, 0.04, 0, 1.51, 0.145, '#d9d4c8'], // a walrus moustache
-      [0.28, 0.2, 0.04, 0, 1.61, -0.13, '#c9c6bf'], // cropped grey hair at the back, under the cap
-      [0.15, 0.08, 0.3, 0, 1.76, 0, HEMVARN_WOOL], // the båtmössa, long front to back
-      // the guild's banner, on a pole from his belt up past his left shoulder, the cloth hung from the crossbar
-      [0.045, 0.93, 0.045, 0.16, 1.335, -0.16, WOOD], // ends where the cloth starts, clear of the target's gold
-      [0.46, 0.03, 0.03, 0.16, 2.23, -0.16, WOOD],
-      [0.4, 0.42, 0.02, 0.16, 2.01, -0.16, GILLESBLA],
-      // the guild's target in rings, square as the old paper ones, through the cloth so both sides show it
-      [0.26, 0.26, 0.026, 0.16, 2.0, -0.16, CREAM],
-      [0.18, 0.18, 0.03, 0.16, 2.0, -0.16, GILLESBLA],
-      [0.1, 0.1, 0.034, 0.16, 2.0, -0.16, CREAM],
-      [0.04, 0.04, 0.038, 0.16, 2.0, -0.16, BRASS], // the gold in the middle
-      [0.06, 0.08, 0.06, 0.16, 2.29, -0.16, BRASS], // the finial
-      // the left arm, the ledger of members held to his chest
-      [0.12, 0.26, 0.14, 0.3, 1.27, 0.01, CANVAS],
-      [0.13, 0.1, 0.15, 0.3, 1.13, -0.01, PAD_LEATHER],
-      [0.1, 0.1, 0.22, 0.27, 1.1, 0.13, CANVAS],
-      [0.1, 0.11, 0.08, 0.2, 1.12, 0.2, SKIN_SHADE],
-      [0.22, 0.3, 0.05, 0.08, 1.1, 0.17, GILLESBLA], // the ledger,
-      [0.01, 0.28, 0.04, 0.195, 1.1, 0.17, CREAM], // its pages
-      ...GUNNAR_AT_REST,
-    ],
-  },
 };
 
 // ---------- the cast's shared refinements ----------
@@ -1764,7 +1693,6 @@ const SOLES: Partial<Record<DraftKind, string>> = {
   [BodyKind.RAGGARE_LEGEND]: '#efe9dc',
   [BodyKind.PENSIONER]: '#9d86a8',
   [BodyKind.PENSIONER_MAN]: '#9d86a8',
-  [BodyKind.GUNNAR]: GILLESBLA,
 };
 // each kind's torso in the cut blocks, [top, bottom] across: the shape the art-director agent gave each
 const TORSOS: Partial<Record<AnyKind, Taper>> = {
@@ -1779,6 +1707,7 @@ const TORSOS: Partial<Record<AnyKind, Taper>> = {
   [BodyKind.PENSIONER]: [0.9, 1],
   [BodyKind.LANDSFISKAL]: [1, 0.85],
   [BodyKind.GUNNAR]: [1, 0.86], // a drill chest over thin old legs
+  [BodyKind.PASTORN]: [1, 0.92], // soft and round
 };
 const samePlace = (a: BoxPart, b: BoxPart) => a.slice(0, 6).every((v, i) => v === b[i]);
 
@@ -1798,7 +1727,7 @@ function tapersOf(kind: AnyKind, head: BoxPart, body: BoxPart[], legs: BoxPart[]
 
 /** `kind` as the cast's builder takes them: from the game when they have moved in, else from the tables here. */
 function personOf(kind: AnyKind, armed = false, own = false): CastPerson {
-  if (Object.hasOwn(IN_GAME, kind)) return IN_GAME[kind as keyof typeof IN_GAME](armed);
+  if (Object.hasOwn(IN_GAME, kind)) return IN_GAME[kind as keyof typeof IN_GAME](armed, own);
   const k = kind as DraftKind,
     b = BODIES[k];
   return {
@@ -1829,10 +1758,10 @@ const HOLD_POSES: Partial<
     own: EPA_KID_OWN_ARMED,
     hand: [-0.3, 0.815, 0.18],
   }, // on the BMX grip
-  [BodyKind.GUNNAR]: { atRest: GUNNAR_AT_REST, armed: GUNNAR_HOLDING, own: GUNNAR_ARMED, hand: [-0.3, 1.1, 0.26] }, // his own is the gavel, raised to bang
 };
 /** The hand a held thing goes in when the body takes its holding pose, or null when it has none. */
-export const holdHandOf = (kind: string) => HOLD_POSES[kind as AnyKind]?.hand ?? null;
+export const holdHandOf = (kind: string) =>
+  kind === BodyKind.GUNNAR ? GUNNAR_HOLD_HAND : (HOLD_POSES[kind as AnyKind]?.hand ?? null);
 
 function posed(kind: AnyKind, body: BoxPart[], armed: boolean, own: boolean): BoxPart[] {
   const pose = armed ? HOLD_POSES[kind] : undefined;
@@ -2159,7 +2088,6 @@ const HEADS: Record<DraftKind, BoxPart> = {
   [BodyKind.POLICE_SWAT]: [0.27, 0.29, 0.27, 0, 1.58, 0, SKIN],
   [BodyKind.LANDSFISKAL]: [0.27, 0.29, 0.27, 0, 2.02, 0.01, SKIN],
   [BodyKind.KAPAREN]: [0.26, 0.28, 0.26, 0, 1.64, 0, SKIN],
-  [BodyKind.GUNNAR]: [0.27, 0.29, 0.27, 0, 1.575, 0.01, SKIN],
 };
 
 const FACES: Record<DraftKind, FaceKit | null> = {
@@ -2230,8 +2158,6 @@ const FACES: Record<DraftKind, FaceKit | null> = {
   },
   // only the eyes show between the hood's peak and the bandana: brows low, a squint down the scope
   [BodyKind.KAPAREN]: { brow: '#3b2e24', browH: 0.035, browDy: -0.02, eyeH: 0.55, nose: false, smile: false },
-  // bushy grey brows, the warm smile under the moustache: a live visitor is the best thing that's happened in years
-  [BodyKind.GUNNAR]: { brow: '#d9d4c8', browH: 0.045, browW: 0.3 },
 };
 
 // ---------- grime, painted into the vertex colours ----------
@@ -2262,7 +2188,6 @@ const GRIME: Record<DraftKind, Grime> = {
   [BodyKind.POLICE_SWAT]: { mudM: 0.3, mud: 0.4, wear: 0.12 },
   [BodyKind.LANDSFISKAL]: { mudM: 0, mud: 0, wear: 0.02 }, // new from the kommun
   [BodyKind.KAPAREN]: { mudM: 0.45, mud: 0.55, wear: 0.16 }, // shale and mud from the track to the knee
-  [BodyKind.GUNNAR]: { mudM: 0.2, mud: 0.3, wear: 0.1 }, // the range's sand on his boots, the jacket worn since the 60s
 };
 
 /** A person's head box, for what happens to it (the effects' knockout). */

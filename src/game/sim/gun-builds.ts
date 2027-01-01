@@ -76,6 +76,13 @@ export type GunUnder = (typeof GunUnder)[keyof typeof GunUnder];
 export const GunCharm = { NONE: 'none', DUCK_CALL: 'duck-call' } as const;
 export type GunCharm = (typeof GunCharm)[keyof typeof GunCharm];
 
+/**
+ * On the barrel's end: a suppressor, a blackened tube that keeps the shot from being heard (MUZZLE_TRAITS), as
+ * Kaparen's Tysta Tora has. It goes on a single barrel only (gun-stats.ts).
+ */
+export const GunMuzzle = { NONE: 'none', SUPPRESSOR: 'suppressor' } as const;
+export type GunMuzzle = (typeof GunMuzzle)[keyof typeof GunMuzzle];
+
 /** A build's slots, each holding one part: the body, and what mounts on it. */
 export const GunSlot = {
   BODY: 'body',
@@ -85,6 +92,7 @@ export const GunSlot = {
   SIGHT: 'sight',
   UNDER: 'under',
   CHARM: 'charm',
+  MUZZLE: 'muzzle',
 } as const;
 export type GunSlot = (typeof GunSlot)[keyof typeof GunSlot];
 
@@ -95,19 +103,26 @@ export type GunSlot = (typeof GunSlot)[keyof typeof GunSlot];
 export interface GunTraits {
   /** its shots lock onto what they fly towards and turn towards it (homing.ts) */
   readonly homing?: HomingSpec;
+  /** its shot makes no bang, leaves no puff and draws no streak: nobody hears where it came from (shots.ts heardAsShot) */
+  readonly suppressed?: true;
 }
 
 /** the sights that do something: the super scope homes the shots */
 const SIGHT_TRAITS: Partial<Record<GunSight, GunTraits>> = {
   // at 30 m/s (the Guldärtpuffran's) a shot turns in a circle about 20 m across, so a target that steps aside late can
-  // still dodge one. The reach takes in the range's farthest board (100 m), so the board you aim at down your lane
-  // wins over a near one beside it
-  [GunSight.SUPER]: { homing: { turnRadS: 3, coneRad: 0.5, reachM: 110, armedM: 2 } },
+  // still dodge one. It locks on people and cars 110 m off, and on the range's targets out past the farthest board
+  // (150 m) from as far back as a round lets you stand (12 m): the board down your lane wins over one beside it
+  [GunSight.SUPER]: { homing: { turnRadS: 3, coneRad: 0.5, reachM: 110, rangeReachM: 165, armedM: 2 } },
+};
+
+/** the muzzle parts that do something: the suppressor keeps the shot unheard */
+const MUZZLE_TRAITS: Partial<Record<GunMuzzle, GunTraits>> = {
+  [GunMuzzle.SUPPRESSOR]: { suppressed: true },
 };
 
 /** A build's characteristics, from its parts; none for a weapon with no build. */
 export function gunTraits(build: GunBuild | undefined): GunTraits {
-  return build ? { ...SIGHT_TRAITS[build.sight] } : {};
+  return build ? { ...SIGHT_TRAITS[build.sight], ...MUZZLE_TRAITS[build.muzzle] } : {};
 }
 
 /** One part per slot, and the ammo whose colours the balls in the glass take. */
@@ -120,6 +135,7 @@ export interface GunBuild {
   readonly sight: GunSight;
   readonly under: GunUnder;
   readonly charm: GunCharm;
+  readonly muzzle: GunMuzzle;
   readonly ammo: AmmoId;
 }
 
@@ -128,16 +144,35 @@ export interface GunBuild {
  * weapon's row made for one is made once (fitWeapon in shots.ts, gunModel in render/gun-models.ts).
  */
 export const buildKey = (b: GunBuild): string =>
-  [b.body, b.gold ? 'gold' : '', b.barrel, b.feed, b.power, b.sight, b.under, b.charm, b.ammo].join('|');
+  [b.body, b.gold ? 'gold' : '', b.barrel, b.feed, b.power, b.sight, b.under, b.charm, b.muzzle, b.ammo].join('|');
 
 const preset = (parts: Pick<GunBuild, 'body' | 'barrel' | 'feed' | 'power'> & Partial<GunBuild>): GunBuild => ({
   gold: false,
   sight: GunSight.NONE,
   under: GunUnder.NONE,
   charm: GunCharm.NONE,
+  muzzle: GunMuzzle.NONE,
   ammo: AmmoId.GEGGA,
   ...parts,
 });
+
+const ALGSTUDSARE_BUILD = preset({
+  body: GunBody.JAKTLAGET,
+  barrel: GunBarrel.LONG,
+  feed: GunFeed.TUBE,
+  power: GunPower.GASOL,
+  sight: GunSight.SCOPE,
+  under: GunUnder.LEGS,
+  charm: GunCharm.DUCK_CALL,
+  ammo: AmmoId.PANG,
+});
+
+/**
+ * Kaparen's Tysta Tora (#1484): the club's Älgstudsare with a suppressor on its barrel, which keeps its shot unheard
+ * and slows it (gun-stats.ts). Its numbers and its silence come from these parts; its model is his own rifle
+ * (render/kaparen-body.ts), so it isn't in GUN_BUILDS, whose guns are drawn and taken apart from their parts.
+ */
+export const TYSTA_TORA_BUILD: GunBuild = { ...ALGSTUDSARE_BUILD, muzzle: GunMuzzle.SUPPRESSOR };
 
 /**
  * The weapons built from parts, by id: the range's table's nine, whose parts give their numbers
@@ -186,16 +221,7 @@ export const GUN_BUILDS: Partial<Record<WeaponId, GunBuild>> = {
     power: GunPower.CARTRIDGE,
     sight: GunSight.SHORT_SCOPE,
   }),
-  [WeaponId.ALGSTUDSARE]: preset({
-    body: GunBody.JAKTLAGET,
-    barrel: GunBarrel.LONG,
-    feed: GunFeed.TUBE,
-    power: GunPower.GASOL,
-    sight: GunSight.SCOPE,
-    under: GunUnder.LEGS,
-    charm: GunCharm.DUCK_CALL,
-    ammo: AmmoId.PANG,
-  }),
+  [WeaponId.ALGSTUDSARE]: ALGSTUDSARE_BUILD,
   // the super scope: its peas home (SIGHT_TRAITS)
   [WeaponId.GULDARTPUFFRA]: preset({
     body: GunBody.JAKTLAGET,

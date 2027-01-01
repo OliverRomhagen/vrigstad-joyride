@@ -27,6 +27,7 @@ import {
   massRoofAt,
   RoofKind,
   SCHOOL,
+  SLATTSJON_SHED,
   TORGET_8,
   withLandmarks,
   withoutBareLandmarks,
@@ -36,6 +37,7 @@ import { industrialFences } from '#world/plot-boundaries';
 import { pointInPolygon, segmentDistance } from '#world/polygon';
 import { RoadNetwork } from '#world/roads';
 import { Roofs } from '#world/roofs';
+import { BIN, PICNIC_TABLES } from '#world/slattsjon';
 import raw from '../../../data/vrigstad.json';
 
 const flat = { heightAt: () => 0 };
@@ -84,7 +86,7 @@ describe('the landmarks on the map', () => {
   });
 
   it('are stopped at: no wall drawn outside what you walk into', () => {
-    const outlines = [...world.b.map(b => b.p), ...landmarkSolids()],
+    const outlines = [...world.b.map(b => b.p), ...landmarkSolids().map(s => s.p)],
       // these are drawn to their outlines, inside the box that their roof goes by
       cut: LandmarkMass[] = [TORGET_8.masses.corner, SCHOOL.masses.entrance, SCHOOL.masses.hall];
     for (const [i, l] of byBuilding)
@@ -130,7 +132,7 @@ describe("Tallåsen's entrance", () => {
         const at = landmarkPoint(CLUB_DECK, u, v);
         expect(beam - heightfield.heightAt(at.x, at.z)).toBeGreaterThan(3);
       }
-    const inGate = landmarkSolids().filter(p => {
+    const inGate = landmarkSolids().filter(({ p }) => {
       const { x, z } = landmarkPoint(CLUB_DECK, (u0 + u1) / 2, (CLUB_BOOTH.v0 + CLUB_BOOTH.v1) / 2);
       return p.some((_, i) => i % 2 === 0 && Math.hypot(p[i] - x, p[i + 1] - z) < 1.75);
     });
@@ -144,7 +146,7 @@ describe("the clubhouse's deck", () => {
     roofs = new Roofs(world, heightfield, buildings),
     stepAt = landmarkSteps(heightfield);
   for (const [i, l] of landmarksByBuilding(world.b)) roofs.setHeight(i, landmarkRoofAt(l, heightfield));
-  for (const p of landmarkSolids()) buildings.addSolid(p);
+  for (const { p } of landmarkSolids()) buildings.addSolid(p);
 
   it('is reached by its stairs, and its railing and the house keep you on it', () => {
     const o = landmarkPoint(CLUB_DECK, -CLUB_STAIRS.runM - 0.8, CLUB_STAIRS.s),
@@ -204,11 +206,16 @@ describe('landmarkSteps', () => {
 });
 
 describe('withoutBareLandmarks', () => {
-  it('takes the garden from Torggrillen, and from no other house', () => {
+  it("takes the garden from Torggrillen and Slättsjön's shed, and from no other house", () => {
     const fronts = houseFronts(world, new RoadNetwork(world, flat), () => true),
-      grill = fronts.filter(f => pointInPolygon(f.outline as number[], GRILL_KIOSK.at[0].x, GRILL_KIOSK.at[0].z));
-    expect(grill).toHaveLength(1); // it stands by a street, so it would get one
-    expect(fronts.filter(f => !withoutBareLandmarks(fronts, world.b).includes(f))).toEqual(grill);
+      bare = [GRILL_KIOSK, SLATTSJON_SHED].flatMap(l =>
+        fronts.filter(f => pointInPolygon(f.outline as number[], l.at[0].x, l.at[0].z)),
+      );
+    expect(bare).toHaveLength(2); // they stand by a street, so they would get one
+    expect(fronts.filter(f => !withoutBareLandmarks(fronts, world.b).includes(f))).toEqual(
+      expect.arrayContaining(bare),
+    );
+    expect(fronts.length - withoutBareLandmarks(fronts, world.b).length).toBe(2);
   });
 });
 
@@ -222,7 +229,7 @@ describe('landmarkLamps', () => {
 
 describe('what stands beside the landmarks', () => {
   const graves = layoutGraves(),
-    solids = [...landmarkSolids(), ...churchyardSolids(graves)];
+    solids = [...landmarkSolids(), ...churchyardSolids(graves)].map(s => s.p);
 
   it('keeps off the roads', () => {
     const onRoads: string[] = []; // one expect() at the end: one for each corner and piece of road takes half a minute
@@ -287,5 +294,25 @@ describe('what stands beside the landmarks', () => {
   it('puts the same few hundred gravestones in the churchyard every time', () => {
     expect(graves.length).toBeGreaterThan(200);
     expect(layoutGraves()).toEqual(graves);
+  });
+});
+
+describe("Slättsjön's shed (#2602)", () => {
+  it('reads as a shed, not a house: two low sheds end to end under one grey gable line, no plot round it', () => {
+    const masses = Object.values(SLATTSJON_SHED.masses);
+    expect(masses).toHaveLength(2);
+    for (const m of masses) {
+      expect(m.eaveM).toBeGreaterThan(2);
+      expect(m.eaveM).toBeLessThan(3);
+      expect(m.roof?.kind).toBe(RoofKind.GABLE);
+      expect(m.roof!.riseM).toBeLessThan(1.2);
+    }
+    expect(SLATTSJON_SHED.noPlot).toBe(true);
+    expect(world.b.find(b => pointInPolygon(b.p, SLATTSJON_SHED.at[0].x, SLATTSJON_SHED.at[0].z))?.h).toBeLessThan(3);
+  });
+
+  it('stops you at the picnic tables and the bin on the meadow, which it draws', () => {
+    const solids = landmarkSolids();
+    for (const { x, z } of [...PICNIC_TABLES, BIN]) expect(solids.some(({ p }) => pointInPolygon(p, x, z))).toBe(true);
   });
 });

@@ -60,7 +60,7 @@ export interface InvitePanelDeps {
   hosting(): boolean;
   /** says a change on the HUD: friendsToasts' toast */
   tell: Tell;
-  /** the room's rules, which the tab shows and its host sets there; absent without the rc lab, whose rules they are */
+  /** the room's rules, which the tab shows and its host sets there; absent in a room without the RC toys, whose rules they are */
   rules?: RuleBook;
 }
 

@@ -34,8 +34,9 @@ export const FRESH_COLOURS = ['#b9bab4', '#1f3b6a', '#8c1c1c', '#e8e4d8', '#2b2b
 export const takesDecal = (type: string) =>
   type !== 'traktor' && type !== 'crosser' && !VEHICLE_SPECS[type as CarType]?.saddle;
 
-/** Whether he resprays this type of car: the crosser's and the cargo moped's liveries are part of their models (`bakedPaint` in render/vehicle-registry.ts), so a respray would change nothing. */
-export const takesPaint = (type: string) => type !== 'crosser' && !VEHICLE_SPECS[type as CarType]?.saddle;
+/** Whether he resprays this type of car: the crosser's, the cargo moped's and the bus's liveries are part of their models (`bakedPaint` in render/vehicle-registry.ts), so a respray would change nothing. */
+export const takesPaint = (type: string) =>
+  type !== 'crosser' && type !== 'buss' && !VEHICLE_SPECS[type as CarType]?.saddle;
 
 /** Whether this paint is one of his metallic ones. */
 export const isMetallicPaint = (paint: string) => WORKSHOP_PAINTS.some(p => p.metallic && p.paint === paint);

@@ -1,5 +1,5 @@
 // Multiplayer prototype (lab: multiplayer): the rules the host sets for a room, sent to every guest. The first of them
-// says what other players' toy guns do to your RC toys (lab rc, #703); a friendly-fire setting and the rest of a
+// says what other players' toy guns do to your RC toys (#703); a friendly-fire setting and the rest of a
 // match's settings join it here. The host sets them from the menu's Friends tab, the console (`room`) or the address
 // (`?toy-hits=`).
 // No three.js or DOM here.

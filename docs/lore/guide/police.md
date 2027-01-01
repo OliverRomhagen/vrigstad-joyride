@@ -14,9 +14,11 @@ The stars at the top of the screen are how badly the police want you. Each star 
 You get a star when somebody calls the police on you:
 
 - when you pull a driver out of their car and take it, or take a crew's car;
-- when you take a parked car, sometimes, if a neighbour sees you, and always if the police are already after you;
-- when you knock somebody down;
-- when you ram a police car.
+- when you ram a police car;
+- when somebody sees you take a parked car, or sees or hears you knock somebody down, fire a gun or set off a grenade. A police car that sees it calls straight away;
+- when you shoot somebody, or catch them in a blast. They know who did it, and they're quick on the phone.
+
+Somebody who saw it stops and stares at you first, then makes the call: a ring over their head fills as it goes through. Get to them before it does and they'll think better of it. Nobody can tell on you for what nobody saw, so pick your moment and your spot.
 
 The police cars show on the minimap as squares flashing red and blue.
 
@@ -39,6 +41,8 @@ A police car that stops next to you while you're on foot, or while your car has 
 Pressing R to go back to Torget with the police after you counts as giving up, and costs the same.
 
 Run out of health with nobody after you and it costs nothing: you come to outside the health centre, west of the church.
+
+Swimming away works for a while, but drown and it's *Drunknad!*: you're back on Torget with the stars gone, and no fine, since they never caught you.
 
 ## Driving away
 

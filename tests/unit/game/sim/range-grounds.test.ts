@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { WALL_R_M } from '#game/player';
 import { inFrontOf, PICKUP_REACH_M } from '#game/sim/pickups';
 import { HILL_FEET, rangeHillAt } from '#game/sim/range-hills';
 import { GALLERY_SPOT } from '#game/sim/shooting-gallery';
@@ -12,6 +13,7 @@ import {
   ENTRANCE_SIGN,
   FIRING_LINE_HALF_M,
   FLAGPOLE,
+  GUN_BENCH,
   groundsBlocks,
   keepsTreesOut,
   MOOSE,
@@ -232,6 +234,20 @@ describe("the range's grounds", () => {
     expect(shot(p.doorHeightM - 0.3)).toBe(false);
   });
 
+  it('stand the shooting bench in the physics world where the game has it, up to its top', () => {
+    const p = PAVILION,
+      blocks = rangeBlocks(flat),
+      benchDownM = p.downM + p.depthM / 2 - p.benchInM,
+      // from out in front of the open side, in under the roof, across the bench's middle
+      across = (y: number) => {
+        const a = rangeAt(p.acrossM, p.downM + p.depthM / 2 + 1),
+          b = rangeAt(p.acrossM, benchDownM - p.benchDepthM);
+        return blocks.some(box => segmentHitsBox([a.x, y, a.z], [b.x, y, b.z], box));
+      };
+    expect(across(p.benchTopM / 2)).toBe(true); // a car's bumper meets it, as drive() meets its outline
+    expect(across(p.benchTopM + 0.2)).toBe(false); // a shot over the guns on it passes
+  });
+
   it('keep the moose screens clear of the moose, wherever it runs or turns', () => {
     const m = MOVERS.RUNNING_MOOSE,
       reach = Math.max(MOOSE.frontM, MOOSE.backM); // as it turns, its muzzle sweeps this far round its middle
@@ -415,6 +431,29 @@ describe("the range's solids", () => {
       const at = inFrontOf(gun);
       expect(clearance(at.x, at.z)).toBeGreaterThan(PLAYER_R_M);
     }
+  });
+
+  it('stop you at the gun bench, with room to work the vise from in front', () => {
+    const buildings = new BuildingIndex(makeWorld());
+    for (const p of rangeSolids()) buildings.addSolid(p);
+    const { acrossM, downM, widthM, depthM } = GUN_BENCH,
+      front = downM + depthM / 2;
+    // run from the open side towards the back wall, along the bench and past both its ends
+    for (let across = acrossM - widthM / 2 - 0.3; across <= acrossM + widthM / 2; across += 0.05) {
+      const at = rangeAt(across, downM + 1.2);
+      for (let s = 0; s < 30; s++) {
+        const next = rangeLocal(at.x, at.z),
+          step = rangeAt(next.acrossM, next.downM - 0.09);
+        at.x = step.x;
+        at.z = step.z;
+        buildings.collide(at, WALL_R_M);
+      }
+      const end = rangeLocal(at.x, at.z);
+      expect(end.downM, `at ${across - acrossM} m along`).toBeGreaterThan(front);
+    }
+    const vise = rangeAt(acrossM, front + WALL_R_M);
+    expect(clearance(vise.x, vise.z)).toBeGreaterThan(WALL_R_M - 0.01);
+    expect(Math.hypot(vise.x - GUN_BENCH.x, vise.z - GUN_BENCH.z)).toBeLessThan(1.1); // BENCH_REACH_M
   });
 
   it('leave a doorway into the pavilion, and every gun in reach from behind the bench', () => {

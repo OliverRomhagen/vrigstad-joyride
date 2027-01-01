@@ -9,13 +9,17 @@ import { FINE_PER_STAR_KR } from '#game/economy';
 import { EmoteId, type Emoting, startEmote } from '#game/emotes';
 import { HP_MAX } from '#game/health';
 import type { Place } from '#game/places';
-import { HOME } from '#game/player';
+import { ASHORE_REACH_M, HOME } from '#game/player';
 import { BassBoxMode } from '#game/sim/parts/bass-box';
+import { Keeper } from '#game/sim/riding';
 import { toastSecs } from '#game/sim/toast-secs';
 import { ToyKind } from '#game/sim/toy-kinds';
+import { Locomotion, specFor } from '#game/sim/vehicle-spec';
+import { newStamina, STAMINA_S } from '#game/stamina';
 import { newGameState, newViewState } from '#game/state';
 import { throwDriver } from '#game/thrown-driver';
 import { HEALTH_CENTRE, landmarkPoint } from '#world/landmarks';
+import { ridden } from './ridden';
 import { throwWorld } from './throw-world';
 
 // A parked car 2 m east of (0, 0), facing north; only the fields E reads and writes.
@@ -27,7 +31,7 @@ const parked = (o: Partial<Car> = {}) =>
     vh: 0,
     v: 0,
     mode: CarMode.PARKED,
-    owned: false,
+    keeper: Keeper.VILLAGE,
     type: 'volvo',
     T: { name: 'Volvo' },
     parts: {},
@@ -57,10 +61,12 @@ function actions(
     dog?: boolean;
     range?: boolean;
     back?: { canKnock: boolean; canTalk: boolean; answering?: boolean }; // standing at the kiosk's back hatch
+    person?: { x: number; z: number }; // someone in the street in reach, standing there (#718)
     kr?: number;
-    remote?: (calls: string[]) => ActionsDeps['remote']; // the RC toys' remotes (lab rc), recording into calls
+    remote?: (calls: string[]) => ActionsDeps['remote']; // the RC toys' remotes, recording into calls
     box?: { on: boolean; near: boolean }; // a bass box you man, or stand at the tail of (lab crews)
     pickup?: boolean; // an item lying in reach, which E takes (the shovel)
+    wet?: (x: number, z: number) => boolean; // where the lake is; dry everywhere when left out
   } = {},
 ) {
   const calls: string[] = [],
@@ -101,6 +107,7 @@ function actions(
     return next();
   });
   const health = { hp: 7, calm: 0, god: false },
+    stamina = newStamina(),
     wallet = { kr: o.kr ?? 0 };
   const g: ActionsDeps = {
     game,
@@ -110,6 +117,7 @@ function actions(
     places: { inside: o.inside ?? null, list: o.places ?? [] },
     wanted,
     health,
+    stamina,
     wallet,
     commands,
     menuOpen: () => !!o.menuOpen,
@@ -148,7 +156,7 @@ function actions(
     nearRange: () => !!o.range,
     offerCar: c => void calls.push('offer ' + c.saleKr),
     collide: () => {},
-    inWater: () => false,
+    inWater: o.wet ?? (() => false),
     placeCar: () => {},
     rnd: () => o.roll ?? 0.9,
     pick: a => a[0],
@@ -171,13 +179,23 @@ function actions(
     caught: () => void calls.push('caught'),
     pickup: o.pickup
       ? {
-          // as the real one, which offers nothing in a car (main.ts nearPickup)
+          // as the real one, which offers nothing while you ride (main.ts nearPickup)
           get offer() {
-            return game.inCar ? null : { label: 'Take the shovel', run: 'pick-up' };
+            return game.ride ? null : { label: 'Take the shovel', run: 'pick-up' };
           },
           press: () => {
             calls.push('pickup');
             return true;
+          },
+        }
+      : null,
+    // as the real one, which only talks to someone in reach (main.ts and pedestrians.ts nearestToTalk)
+    person: o.person
+      ? {
+          near: () => o.person ?? null,
+          talk: () => {
+            calls.push('talk');
+            return 'Tjena.';
           },
         }
       : null,
@@ -228,6 +246,7 @@ function actions(
     mesh,
     wanted,
     health,
+    stamina,
     wallet,
   };
 }
@@ -296,6 +315,16 @@ describe('Actions.action', () => {
     expect(t5.calls).toEqual(['enter Gästgivaregatan']);
   });
 
+  it('keeps what you ride in step with the car you drive, in and out (#55)', () => {
+    const c = parked(),
+      t = actions({ cars: [c] });
+    t.a.action();
+    expect(t.game.ride).toBe(c);
+    expect(t.commands.execute('exit')).toMatchObject({ ok: true });
+    expect(t.game.ride).toBeNull();
+    expect(t.game.pcar).toBeNull();
+  });
+
   it('gets you into a parked car, and counts it as stolen once', () => {
     const c = parked({ h: 1.2 }),
       t = actions({ cars: [c] });
@@ -312,6 +341,23 @@ describe('Actions.action', () => {
     t.a.action(); // out again
     t.a.action(); // and back in: already yours
     expect(t.game.stolen).toBe(1);
+  });
+
+  it('takes a ride nobody keeps with no star, no word of a theft and nothing counted as stolen', () => {
+    const c = parked({ keeper: Keeper.NOBODY }),
+      t = actions({ cars: [c] });
+    t.a.action();
+    expect(t.game.inCar).toBe(true);
+    expect(c.keeper).toBe('player');
+    expect(t.calls).toEqual([]);
+    expect(t.game.stolen).toBe(0);
+  });
+
+  it("offers to steal only what the village keeps: yours, or nobody's, you just get in", () => {
+    const label = (keeper: Keeper) => actions({ cars: [parked({ keeper })] }).a.interactions.top?.label;
+    expect(label(Keeper.VILLAGE)).toBe('Steal the Volvo');
+    expect(label(Keeper.PLAYER)).toBe('Get in the Volvo');
+    expect(label(Keeper.NOBODY)).toBe('Get in the Volvo');
   });
 
   it("on Skroten's ring, E in the car asks Skroten instead of getting you out", () => {
@@ -360,7 +406,7 @@ describe('Actions.action', () => {
     expect(t.calls).toEqual(['toast Not with the police after you.']);
   });
 
-  it('takes the RC helicopter back from range only when no car is in reach (lab rc)', () => {
+  it('takes the RC helicopter back from range only when no car is in reach', () => {
     // nothing in your hands' reach; the helicopter on a roof or in the air within its range
     const remote = (calls: string[]) => ({
       steering: null,
@@ -391,21 +437,31 @@ describe('Actions.action', () => {
     t.a.action();
     expect(t.calls).toEqual(['offer 2000']);
     expect(t.game.inCar).toBe(false);
-    expect(c.owned).toBe(false);
+    expect(c.keeper).toBe('village');
   });
 
   it("gets you back into the car you got out of before a nearer car on Skroten's lot", () => {
     const forSale = parked({ x: 0.9, saleKr: 2000 }),
-      yours = parked({ x: -2, mode: CarMode.IDLE, owned: true }),
+      yours = parked({ x: -2, mode: CarMode.IDLE, keeper: Keeper.PLAYER }),
       t = actions({ cars: [forSale, yours] });
     t.a.action();
     expect(t.calls).not.toContain('offer 2000');
     expect(t.game.pcar).toBe(yours);
   });
 
+  it('leaves the bus at its stop: neither E nor enter gets you in, and a car behind it is taken (#194)', () => {
+    const bus = parked({ x: 0.9, type: 'buss', T: specFor('buss') }),
+      t = actions({ cars: [bus] });
+    t.a.action();
+    expect(t.commands.execute('enter', 'test').ok).toBe(false);
+    expect(t.game.inCar).toBe(false);
+    const car = parked({ x: -2 });
+    expect(actions({ cars: [bus, car] }).a.nearestCar()).toBe(car);
+  });
+
   it('takes the nearer car over the one you got out of, away from the lot', () => {
     const other = parked({ x: 0.9 }),
-      yours = parked({ x: -2, mode: CarMode.IDLE, owned: true }),
+      yours = parked({ x: -2, mode: CarMode.IDLE, keeper: Keeper.PLAYER }),
       t = actions({ cars: [other, yours] });
     expect(t.a.nearestCar()).toBe(other);
     t.a.action();
@@ -414,8 +470,8 @@ describe('Actions.action', () => {
 
   it("offers the nearer car on Skroten's lot over a wreck, or a car you bought and haven't driven", () => {
     for (const other of [
-      parked({ x: -2, mode: CarMode.IDLE, owned: true, dmg: 999 }),
-      parked({ x: -2, owned: true }),
+      parked({ x: -2, mode: CarMode.IDLE, keeper: Keeper.PLAYER, dmg: 999 }),
+      parked({ x: -2, keeper: Keeper.PLAYER }),
     ]) {
       const t = actions({ cars: [parked({ x: 0.9, saleKr: 2000 }), other] });
       t.a.action();
@@ -509,6 +565,43 @@ describe('Actions.action', () => {
   });
 });
 
+describe('getting off a jetski (#2786)', () => {
+  // a lake east of x = 10: a jetski 2 m out from its shore, or far out on it, facing north
+  const lakeEast = (x: number) => x > 10;
+  const jetski = (x: number) =>
+    parked({
+      x,
+      type: 'jetski',
+      T: { name: 'Vattenskoter', locomotion: Locomotion.WATER } as Car['T'],
+      mode: CarMode.PLAYER,
+    });
+  const riding = (c: Car) => {
+    const t = actions({ cars: [c], wet: lakeEast });
+    t.game.pcar = c;
+    t.game.inCar = true;
+    return t;
+  };
+
+  it('is refused out on the lake, with no dry ground in a stride, and you stay aboard', () => {
+    const c = jetski(10 + ASHORE_REACH_M + 2),
+      t = riding(c);
+    expect(t.a.interactions.top).toMatchObject({ label: '', noKey: true, run: 'exit' });
+    expect(t.commands.execute('exit')).toMatchObject({ ok: false, code: ACTION_REFUSAL.NO_SHORE });
+    expect(t.game.inCar).toBe(true);
+  });
+
+  it('puts you on the shore beside it, facing its way, when it lies in a stride of it', () => {
+    const c = jetski(12),
+      t = riding(c);
+    expect(t.a.interactions.top).toMatchObject({ label: 'Get out', run: 'exit' });
+    expect(t.commands.execute('exit')).toMatchObject({ ok: true });
+    expect(t.game.inCar).toBe(false);
+    expect(lakeEast(t.player.x)).toBe(false);
+    expect(Math.hypot(t.player.x - c.x, t.player.z - c.z)).toBeLessThanOrEqual(ASHORE_REACH_M + 1e-9);
+    expect(t.player.h).toBe(c.h);
+  });
+});
+
 describe('which car lastCar keeps', () => {
   it('exit sets it to the car you got out of', () => {
     const c = parked(),
@@ -523,11 +616,11 @@ describe('which car lastCar keeps', () => {
       other = parked(),
       t = actions({ cars: [left, other] });
     t.game.lastCar = left;
-    t.game.pcar = other;
+    t.game.pcar = t.game.ride = other;
     t.game.inCar = true;
     t.a.respawn();
     expect(t.game.lastCar).toBe(left);
-    t.game.pcar = left;
+    t.game.pcar = t.game.ride = left;
     t.game.inCar = true;
     t.a.respawn();
     expect(t.game.lastCar).toBeNull();
@@ -550,6 +643,7 @@ describe('an emote playing', () => {
     ['R', a => a.backToTorget()],
     ['Gripen!', a => a.busted()],
     ['Däckad!', a => a.knockedOut()],
+    ['Drunknad!', a => a.drowned()],
   ])('stops on %s (#726, #729)', (_name, run) => {
     const t = actions();
     startEmote(t.player, EmoteId.DANCE);
@@ -563,6 +657,7 @@ describe('the cat wand out', () => {
     ['R', a => a.backToTorget()],
     ['Gripen!', a => a.busted()],
     ['Däckad!', a => a.knockedOut()],
+    ['Drunknad!', a => a.drowned()],
   ])('%s puts it away as you leaving your cat, with a word', (_name, run) => {
     const t = actions();
     (t.deps as { wandOut: boolean }).wandOut = true;
@@ -602,6 +697,35 @@ describe('enter and exit as commands', () => {
     expect(t.ran).toEqual(['pick-up from input']);
   });
 
+  it('E beside someone in the street talks to them, and the prompt says so (#718)', () => {
+    const t = actions({ person: { x: 1.4, z: 0 } });
+    expect(t.a.interactions.top).toMatchObject({ label: 'Talk', run: 'talk' });
+    t.a.action();
+    expect(t.calls).toContain('talk');
+    expect(t.ran).toEqual(['talk from input']);
+  });
+
+  it('a safehouse door or the kiosk keeps E before someone standing nearer than it', () => {
+    const house = { kind: 'safe', name: 'Göransgatan', x: 1.5, z: 0 } as Place,
+      kiosk = { kind: 'kiosk', name: 'Kiosken', x: 1.5, z: 0 } as Place;
+    const door = actions({ place: house, stars: 1, person: { x: 1, z: 0 } });
+    door.a.action();
+    expect(door.calls).toEqual(['enter Göransgatan']);
+    const shop = actions({ place: kiosk, person: { x: 1, z: 0 } });
+    expect(shop.a.interactions.top?.run).not.toBe('talk');
+    shop.a.action();
+    expect(shop.calls).toEqual(['kiosk']);
+  });
+
+  it('a car in reach keeps E before someone beside it, and talk refuses with nobody in reach and in a car', () => {
+    expect(actions({ cars: [parked()], person: { x: 1.4, z: 0 } }).a.interactions.top?.run).toBe('enter');
+    expect(actions().commands.execute('talk', 'test')).toMatchObject({ ok: false, code: 'not-in-reach' });
+    const driving = actions({ cars: [parked()], person: { x: 1.4, z: 0 } });
+    expect(driving.commands.execute('enter', 'test').ok).toBe(true);
+    expect(driving.commands.execute('talk', 'test')).toMatchObject({ ok: false, code: 'already-driving' });
+    expect(driving.calls).not.toContain('talk');
+  });
+
   it('pick-up refuses with nothing in reach, from up on a roof, inside a safehouse and in a car (#339)', () => {
     expect(actions().commands.execute('pick-up', 'test')).toMatchObject({ ok: false, code: 'not-in-reach' });
     const roof = actions({ pickup: true });
@@ -637,7 +761,7 @@ describe('enter and exit as commands', () => {
   });
 
   it('E shows the reason when exit refuses, and nothing when a command is done', () => {
-    const c = parked({ owned: true }),
+    const c = parked({ keeper: Keeper.PLAYER }),
       t = actions({ cars: [c] });
     t.a.action(); // in: done, so no toast for the line
     expect(t.calls).toEqual([]);
@@ -648,7 +772,7 @@ describe('enter and exit as commands', () => {
   });
 
   it('a run is done or refused: execute says which, and a typed line shows no toast', () => {
-    const c = parked({ owned: true }),
+    const c = parked({ keeper: Keeper.PLAYER }),
       t = actions({ cars: [c] });
     expect(t.commands.execute('exit')).toEqual({
       ok: false,
@@ -673,7 +797,7 @@ describe('enter and exit as commands', () => {
       t = actions({ cars: [c] });
     expect(t.commands.run('enter', 'test')).toBe('You are in the Volvo.');
     expect(t.game.pcar).toBe(c);
-    expect(c.owned).toBe(true);
+    expect(c.keeper).toBe('player');
     expect(t.calls).toEqual(['toast You took the Volvo. Nobody noticed.', 'stolen 1']);
     expect(t.commands.run('enter', 'test')).toBe('You are already in the Volvo.');
     expect(t.ran).toEqual(['enter from test', 'enter from test']);
@@ -800,6 +924,7 @@ describe('enter and exit as commands', () => {
       'remote',
       'shop',
       'skroten',
+      'talk',
       'talk-keeper',
       'talk-pelle',
     ]);
@@ -849,7 +974,7 @@ describe('what E does, as commands typed or run by a script', () => {
     expect(garage.calls).toEqual([]);
   });
 
-  it('remote takes no toy from up on a roof, but puts the remote down there (lab rc)', () => {
+  it('remote takes no toy from up on a roof, but puts the remote down there', () => {
     let steering: ToyKind | null = null;
     const remote = (calls: string[]) => ({
       get steering() {
@@ -877,6 +1002,7 @@ describe('what E does, as commands typed or run by a script', () => {
     expect(t.calls).toEqual(['put down']);
     t.game.onRoof = false;
     t.game.inCar = true;
+    t.game.ride = ridden();
     expect(t.commands.execute('remote', 'test')).toMatchObject({ ok: false, code: ACTION_REFUSAL.ALREADY_DRIVING });
     expect(t.calls).toEqual(['put down']);
   });
@@ -975,6 +1101,21 @@ describe('Actions after a chase or a crash', () => {
     expect(t.calls).toEqual(['abandon', 'title card Däckad!', 'later ”Va hände? Ja minns ingenting.”']);
     expect(t.health.hp).toBe(HP_MAX);
     expect(t.screens.at(-1)).toBe('Knocked out. You come to at the health centre.');
+  });
+
+  it('drowning takes you to Torget with the stars cleared, as Gripen! does, but with no fine (#92)', () => {
+    const t = actions({ stars: 3, kr: 500 });
+    t.stamina.leftS = 0;
+    t.player.x = 300;
+    t.a.drowned();
+    expect([t.player.x, t.player.z]).toEqual([HOME.x, HOME.z]);
+    expect(t.wanted.stars).toBe(0);
+    expect(t.wallet.kr).toBe(500); // the police didn't catch you
+    expect(t.health.hp).toBe(HP_MAX);
+    expect(t.stamina.leftS).toBe(STAMINA_S); // fished out and rested
+    // a night heist ends as on R or a knock-out, not as caught: nobody caught you
+    expect(t.calls).toEqual(['clear', 'abandon', 'title card Drunknad!']);
+    expect(t.screens.at(-1)).toBe('You ran out of strength. Someone fished you out and dropped you off at Torget.');
   });
 
   it('a knock-out wakes you outside the health centre, facing its doors, wherever you were', () => {

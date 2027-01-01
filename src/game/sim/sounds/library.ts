@@ -176,7 +176,20 @@ const FLAKMOPED: EngineVoice = {
   sharpness: 16,
   rasp: 0.5,
 };
-// a radio-controlled toy's electric motor (#703, lab rc): a smooth whine an octave and more above any engine, with no
+// a hire jetski's three-cylinder four-stroke (#2786), a Rotax-like 900 cc: idling it burbles through the water, and
+// under way it howls higher than a car, with the jet pump's whine on top (the clatter). The boom is muffled, as the
+// exhaust leaves under the hull. A first guess, not yet heard against a real one
+const JETSKI: EngineVoice = {
+  idleHz: 26,
+  topHz: 170,
+  roughness: 0.15,
+  brightHz: 2100,
+  boom: 0.5,
+  pistons: 0.1, // the recipe has no three-cylinder rumble yet: its default four is near enough under the howl
+  clatter: { hz: 2800, idle: 0.05, onLoad: 0.35 },
+  rasp: 0.3,
+};
+// a radio-controlled toy's electric motor (#703): a smooth whine an octave and more above any engine, with no
 // exhaust to boom and no pistons to beat, and the gears' faint high chatter under load (the clatter) and a breath of
 // rasp from the brushes (#2004). Not a beep: no pure tone, the bangs' harmonics sweep through the bands as it revs.
 // Measured, not yet heard against a real one
@@ -398,8 +411,9 @@ export const SOUND = {
   ENGINE_IMPALA: 'engine-impala',
   ENGINE_MICRA: 'engine-micra',
   ENGINE_CROSSER: 'engine-crosser',
+  ENGINE_JETSKI: 'engine-jetski',
   ENGINE_FLAKMOPED: 'engine-flakmoped',
-  /** the RC car's electric motor (lab rc) */
+  /** the RC car's electric motor */
   ENGINE_RC: 'engine-rc',
   /** the RC plane's propeller, and the air it rushes through (toys.ts) */
   PROP_RC: 'prop-rc',
@@ -457,7 +471,7 @@ export const SOUND = {
   PROP_SOFT: 'prop-soft',
   /** a car driving into water */
   SPLASH: 'splash',
-  /** an RC toy breaking, and into the water (lab rc) */
+  /** an RC toy breaking, and into the water */
   CRASH_TOY: 'crash-toy',
   SPLASH_TOY: 'splash-toy',
   /** the drift's mini-turbo firing from the blue spark: a deep whoff */
@@ -578,8 +592,9 @@ export const SOUNDS = {
   [SOUND.ENGINE_EPA]: engine(EPA),
   [SOUND.ENGINE_TRAKTOR]: engine(TRAKTOR),
   [SOUND.ENGINE_CROSSER]: engine(CROSSER),
+  [SOUND.ENGINE_JETSKI]: engine(JETSKI),
   [SOUND.ENGINE_FLAKMOPED]: engine(FLAKMOPED),
-  // the RC toys (lab rc), heard from the camera that follows them, as your own car is: quiet, and gone soon past that
+  // the RC toys, heard from the camera that follows them, as your own car is: quiet, and gone soon past that
   [SOUND.ENGINE_RC]: toy(engine(RC), { gainDb: -24, referenceM: 2, maxM: 50 }),
   [SOUND.PROP_RC]: toy(engine(PROP_RC), { gainDb: -21, referenceM: 3, maxM: 120 }),
   [SOUND.TOY_WHOOSH]: toyWhoosh,
@@ -708,7 +723,9 @@ export const ENGINE_BY_CAR: Readonly<Record<CarType, SoundId>> = {
   traktor: SOUND.ENGINE_TRAKTOR,
   polis: SOUND.ENGINE_POLIS,
   crosser: SOUND.ENGINE_CROSSER,
+  jetski: SOUND.ENGINE_JETSKI,
   flakmoped: SOUND.ENGINE_FLAKMOPED,
+  buss: SOUND.ENGINE_TRAKTOR, // shortcut: the tractor's diesel, until the bus gets an engine of its own
   rc: SOUND.ENGINE_RC,
 };
 
@@ -780,7 +797,9 @@ const HORN_BY_CAR: Readonly<Record<CarType, SoundId | null>> = {
   traktor: SOUND.HORN_TRAKTOR,
   polis: SOUND.HORN_XC70,
   crosser: null,
+  jetski: null,
   flakmoped: null,
+  buss: null,
   rc: null,
 };
 

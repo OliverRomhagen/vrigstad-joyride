@@ -68,6 +68,8 @@ export interface RapierLabDeps extends RapierRunDeps {
   railings: PhysicsWorldOptions['railings'];
   /** the bridge decks, which the driven car's ground carries out to the railings */
   decks: PhysicsWorldOptions['decks'];
+  /** Slättsjön's jetties (#2602): their planks are boxes, and `inWater` counts the lake under them as water */
+  jetties?: PhysicsWorldOptions['jetties'];
   placements: readonly FurniturePlacement[];
   furniture: Pick<StreetFurniture, 'detach' | 'reattach'>;
   /** the picket, board and chain-link fences, whose panels a car knocks off (#401) */
@@ -76,12 +78,16 @@ export interface RapierLabDeps extends RapierRunDeps {
   sightWalls: PhysicsWorldOptions['sightWalls'];
   /** Skroten's yard: its fence, walls, wrecks and heaps, and the buildings whose walls they take the place of */
   yard: Pick<YardLayout, 'solids' | 'passable'>;
+  /** what stops the driven car but not shots, sight or props: the landmarks' and the churchyard's solids (PhysicsWorldOptions.drivenSolids) */
+  drivenSolids: PhysicsWorldOptions['drivenSolids'];
   /** puts a street lamp's light out while a car has it off its foot (StreetLamps.knockDown) */
   knockDown(id: string, down: boolean): void;
   /** something was knocked off its foot at (x, z): what it is made of, for the sound of it */
   knockedOver(what: ImpactMember, x: number, z: number): void;
   /** tells what cars drive into that fence panel k (in `fences.panels`) is off its line, or back on it (BoundaryIndex) */
   fenceDown(k: number, down: boolean): void;
+  /** how far the range cottage's door is open, 0 shut to 1 (RangeGroundsDeps) */
+  cottageDoor(): number;
 }
 
 /** What the trial measured, for the test hook and the PR's numbers. */
@@ -258,9 +264,11 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     railings: g.railings,
     sightWalls: g.sightWalls,
     decks: g.decks,
+    jetties: g.jetties,
     props: specs,
     blocks: [...rangeBlocks(g.groundAt), ...groundsBlocks(g.groundAt)],
     solids: g.yard.solids,
+    drivenSolids: g.drivenSolids,
     passable: g.yard.passable,
     fineGround: RANGE_GROUND_BOXES, // the range's banks and the pavilion's and the cottage's pads, finer than the terrain's grid
   });
@@ -319,6 +327,7 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     paintMat,
     doc: document,
     nowS: () => performance.now() / 1000,
+    cottageDoor: g.cottageDoor,
   });
   const run = runRapierWorld(
     g,

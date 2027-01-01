@@ -44,6 +44,7 @@ import {
   SCHOOL,
   SCHOOL_BOLLARDS,
   SIGN_WORKS,
+  SLATTSJON_SHED,
   SPORTS_HALL,
   TORGET_1,
   TORGET_3,
@@ -58,6 +59,7 @@ import {
   WOOD_WORKS,
   YARD_STACKS,
 } from '#world/landmarks';
+import { SALON_DOOR, SALON_STEP_DOWN_M, SALON_U0_M, SALON_WINDOW, salonRoom } from '#world/salon';
 import { col } from '#world/three-legacy';
 import { drawChurchyard } from './churchyard';
 import { HOUSE_SHELLS_MATERIAL } from './house-materials';
@@ -81,7 +83,7 @@ import {
   TIMBER,
   table,
 } from './landmark-parts';
-import { antiques, careHome, careHomeWest, oldWorks, planingWorks } from './landmarks-blocks';
+import { antiques, careHome, careHomeWest, oldWorks, planingWorks, slattsjonShed } from './landmarks-blocks';
 import { healthCentre, pizzeria, sportsHall } from './landmarks-civic';
 import { clubCabin, clubDeck, clubhouse } from './landmarks-tallasen';
 import { foundry, grillKiosk, school, signWorks, warehouse, woodWorks } from './landmarks-works';
@@ -699,16 +701,39 @@ function torget9(m: LandmarkModel) {
   m.chimney(white, 23, 6.45, 0.7, 0.8, '#a8402f', '#7d2f23');
 
   const b = m.base(beige);
-  m.mass(beige, { wall: sand, roof: '#59443a', trim: '#8c7a66' });
+  // the hair salon's shop window and open door are holes in its front (#2924): render/salon.ts draws their frames,
+  // the glass and the room behind them
+  m.mass(beige, {
+    wall: sand,
+    roof: '#59443a',
+    trim: '#8c7a66',
+    hatches: salonHatches(salonRoom(m.heightfield).floorY - b),
+  });
   const f = m.wall(beige, NORTH);
   m.windowsAt(f, spread(0.4, 15.2, 3), b + 3.75, 1.45, 1.45);
-  m.windowsAt(f, [2.7, 8.6, 13.4], b + 0.8, 1.9, 1.65, shop);
-  m.door(f, 5.6, b + 0.35, 1.1, '#6b4a38', { glazed: true });
+  m.window(f, 2.7, b + 0.8, 1.9, 1.65, shop);
   for (const at of [3.4, 9.5]) m.window(m.wall(beige, WEST), at, b + 3.75, 1.3, 1.3);
   for (const at of [3.4, 9.5]) m.window(m.wall(beige, WEST), at, b + 0.95, 1.3, 1.3);
   m.windowsAt(m.wall(beige, SOUTH), spread(0.4, 15.2, 3), b + 3.75, 1.3, 1.3);
   m.windowsAt(m.wall(beige, SOUTH), spread(0.4, 15.2, 3), b + 0.95, 1.3, 1.3);
   for (const { u, v } of TORGET_9_TABLES) table(m, u, v, '#c8342c');
+}
+
+/** The holes in the beige house's front for the salon's window and door (m, over the house's base, which its floor is `floorM` over). */
+function salonHatches(floorM: number): NonNullable<MassLook['hatches']> {
+  const { fromM, toM, sillM, headM } = SALON_WINDOW;
+  return [
+    { side: NORTH, s0: SALON_U0_M + fromM, s1: SALON_U0_M + toM, y0: floorM + sillM, y1: floorM + headM },
+    // down into the ground: the salon's step closes it under the floor
+    {
+      side: NORTH,
+      s0: SALON_U0_M + SALON_DOOR.fromM,
+      s1: SALON_U0_M + SALON_DOOR.toM,
+      y0: floorM - SALON_STEP_DOWN_M,
+      y1: floorM + SALON_DOOR.headM,
+      doorway: true,
+    },
+  ];
 }
 
 function bankHouse(m: LandmarkModel) {
@@ -970,6 +995,7 @@ const models: readonly (readonly [Landmark, (m: LandmarkModel) => void])[] = [
   [CLUB_DECK, clubDeck],
   [CLUB_HOUSE, clubhouse],
   [CLUB_CABIN, clubCabin],
+  [SLATTSJON_SHED, slattsjonShed],
 ];
 
 export interface LandmarkDeps {
