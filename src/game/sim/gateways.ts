@@ -1,15 +1,19 @@
 // Gateways (#2211): places and people in the village where E switches you into a mode, as open-world games have, such
 // as Lillebror lending you his RC toys by the car park south of Torget. Each gateway is plain data: what the prompt says, the
-// console lines it runs on the way in, the lab experiment it needs, if any, and who stands at it. Where it stands is
-// fixed (Lillebror's spot) or worked out from the world (a raceway's start) by the site functions below. The page module that runs them is
-// src/game/gateways.ts. A feat PR that adds a mode places its gateway here too, where a place for one makes sense.
+// console lines it runs on the way in, the lab experiment it needs, if any, and who stands at it. Most switch you into a mode; a try
+// gateway has none, and only switches its experiment on. Where it stands is fixed (Lillebror's spot) or worked out from the world (a
+// raceway's start) by the site functions below. The page module that runs them is src/game/gateways.ts. A feat PR that
+// adds a mode places its gateway here too, where a place for one makes sense.
 
 import { TALLASEN_LINES, WITNESS_LINES } from '#game/built-in-macros';
 import { CROUCH_KEY } from '#game/car-keys';
 import { HOME } from '#game/player';
+import { CHURCH_SCAFFOLD } from '#world/church-scaffold';
+import { CHURCH, landmarkPoint } from '#world/landmarks';
 import { A_PLAN, pitchPoint } from '#world/tallasen';
 import { DONUT_RAGGARE } from './donuts';
 import { NoteId } from './notes';
+import { PADDOCK_GATEWAY_AT } from './paddock';
 import { ACROSS_HEADING, GUN_BENCH, PAVILION, RANGE_HEADING, rangeAt } from './shooting-range';
 
 /** The gateways, by id: kebab-case, as people read them in a link (`?gateway=`) and the test hook. */
@@ -23,22 +27,41 @@ export const GatewayId = {
   BOSSMAKARN: 'bossmakarn',
   DONUTS: 'donuts',
   TALLASEN: 'tallasen',
+  PADDOCK: 'paddock',
   VATTENSKOTER: 'vattenskoter',
+  PRICKSKYTT: 'prickskytt',
   WITNESS: 'witness',
 } as const;
 export type GatewayId = (typeof GatewayId)[keyof typeof GatewayId];
 
 /** Who stands at a gateway, drawn there; a gateway without one is its ring alone. */
 export const GatewayHost = { LILLEBROR: 'lillebror', GUNNAR: 'gunnar', RAGGARE: 'raggare' } as const;
-export type GatewayHost = (typeof GatewayHost)[keyof typeof GatewayHost];
+type GatewayHost = (typeof GatewayHost)[keyof typeof GatewayHost];
 
-/** One gateway: what it offers and what it runs. Where it stands is its site's. */
-export interface Gateway {
+/**
+ * The kinds of gateway: one that switches you into a mode, and one with no mode, for a lab experiment that adds something
+ * to try at a place.
+ */
+export const GatewayKind = { MODE: 'mode', TRY: 'try' } as const;
+type GatewayKind = (typeof GatewayKind)[keyof typeof GatewayKind];
+
+/** What every gateway has: its name, what E offers, and who stands at it. */
+interface GatewayBase {
+  readonly kind: GatewayKind;
   readonly id: GatewayId;
-  /** the mode's name, as the HUD, the menu and the lab notice show it */
+  /** the mode's name, or the experiment's, as the HUD, the menu and the lab notice show it */
   readonly name: string;
   /** what the E prompt offers on the way in, after the key */
   readonly enter: string;
+  readonly host?: GatewayHost;
+  /** the toast while E waits for the mode's code to download, and when that download failed; a plain line by its name without them */
+  readonly saysLoading?: string;
+  readonly saysFailed?: string;
+}
+
+/** A gateway that switches you into a mode: E there again, or the Play tab's Leave, takes you out. */
+export interface ModeGateway extends GatewayBase {
+  readonly kind: typeof GatewayKind.MODE;
   /** what the E prompt offers while you are in its mode, after the key */
   readonly leave: string;
   /** console lines run on the way in, as a key press: a showcase macro for a mode (`macro hagabanan`), or its own lines */
@@ -54,7 +77,6 @@ export interface Gateway {
   readonly leaveLines?: string;
   /** the lab experiment its mode needs (an id in LAB_EXPERIMENTS): a notice first, and a reload when it's off */
   readonly lab?: string;
-  readonly host?: GatewayHost;
   /** the note pinned up at it (sim/notes.ts): E opens it to read first, and its button is the way in */
   readonly note?: NoteId;
   /** what the host says, or the toast says, on the way in and on the way out, in turn, a line each time */
@@ -64,10 +86,26 @@ export interface Gateway {
   readonly saysEnded: string;
   /** said instead on the way out, or when getting caught ends its mode, while its host is away (Gunnar home at night) */
   readonly saysAway?: { readonly out: readonly string[]; readonly ended: string };
-  /** the toast while E waits for the mode's code to download, and when that download failed; a plain line by its name without them */
-  readonly saysLoading?: string;
-  readonly saysFailed?: string;
 }
+
+/**
+ * A try gateway: one with no mode, for a lab experiment that adds something to try at a place rather than a mode to be in (the
+ * horses in their paddock, #97): its notice, then a reload with the lab on, and its line once the lab's code is in. It
+ * shows only while its lab is off, as there is nothing to go into once it's on.
+ */
+export interface TryGateway extends GatewayBase {
+  readonly kind: typeof GatewayKind.TRY;
+  /** the lab experiment it switches on (an id in LAB_EXPERIMENTS) */
+  readonly lab: string;
+  /** what the toast says once the lab is on: what there is to try, and where */
+  readonly says: string;
+}
+
+/** One gateway: what it offers and what it runs. Where it stands is its site's. */
+export type Gateway = ModeGateway | TryGateway;
+
+/** Whether a gateway switches you into a mode, rather than only switching its lab on. */
+export const hasMode = (g: Gateway): g is ModeGateway => g.kind === GatewayKind.MODE;
 
 /** A gateway where it stands: the spot E is pressed at, and the way it faces (radians: 0 north, π/2 east). */
 export interface GatewaySite {
@@ -100,6 +138,7 @@ export const ARENA_GATEWAYS: readonly GatewayId[] = [GatewayId.ARENA, GatewayId.
 export const GATEWAYS: readonly Gateway[] = [
   {
     id: GatewayId.RC_STAND,
+    kind: GatewayKind.MODE,
     name: 'RC toys',
     enter: "Borrow Lillebror's RC toys",
     leave: 'Give the RC toys back',
@@ -122,6 +161,7 @@ export const GATEWAYS: readonly Gateway[] = [
   },
   {
     id: GatewayId.HAGABANAN,
+    kind: GatewayKind.MODE,
     name: "Hagabanan's motocross",
     enter: 'Ride the motocross',
     leave: 'Leave the motocross',
@@ -132,6 +172,7 @@ export const GATEWAYS: readonly Gateway[] = [
   },
   {
     id: GatewayId.SKJUTBANAN,
+    kind: GatewayKind.MODE,
     name: 'Skjutbanan',
     enter: 'Borrow a weapon at the range',
     leave: 'Give the weapon back',
@@ -143,6 +184,7 @@ export const GATEWAYS: readonly Gateway[] = [
   },
   {
     id: GatewayId.ARENA,
+    kind: GatewayKind.MODE,
     name: 'The arena',
     enter: 'Join the guild: into the arena',
     leave: 'Leave the arena',
@@ -166,6 +208,7 @@ export const GATEWAYS: readonly Gateway[] = [
     saysAway: { out: ["You've left the arena. Gunnar is off duty."], ended: "You're out of the arena." },
   },
   {
+    kind: GatewayKind.MODE,
     id: GatewayId.GILLET_NOTICE,
     name: 'The arena',
     enter: "Go to the guild's arena",
@@ -179,6 +222,7 @@ export const GATEWAYS: readonly Gateway[] = [
     saysEnded: "You're out of the arena.",
   },
   {
+    kind: GatewayKind.MODE,
     id: GatewayId.TRAINING,
     name: 'The training room',
     enter: 'Into the training room',
@@ -194,6 +238,7 @@ export const GATEWAYS: readonly Gateway[] = [
   },
   {
     id: GatewayId.BOSSMAKARN,
+    kind: GatewayKind.MODE,
     name: 'Bössmakarn',
     enter: 'Build a gun at the bench',
     leave: 'Leave the gun bench',
@@ -204,6 +249,7 @@ export const GATEWAYS: readonly Gateway[] = [
     saysEnded: 'You’re away from the gun bench.',
   },
   {
+    kind: GatewayKind.MODE,
     id: GatewayId.DONUTS,
     name: 'Donut challenge',
     enter: 'Take on the donut challenge',
@@ -220,6 +266,7 @@ export const GATEWAYS: readonly Gateway[] = [
   },
   {
     id: GatewayId.TALLASEN,
+    kind: GatewayKind.MODE,
     name: 'Tallåsen',
     enter: 'Drive onto the pitch',
     leave: 'Leave the pitch',
@@ -229,7 +276,16 @@ export const GATEWAYS: readonly Gateway[] = [
     saysEnded: "You're off Tallåsen's pitch.",
   },
   {
+    kind: GatewayKind.TRY,
+    id: GatewayId.PADDOCK,
+    name: 'The horse paddock',
+    enter: 'Visit the horses',
+    lab: 'horses', // a gate of lab horses, beside its lab.on('horses') checks: the gateway shows its notice and reloads with it on
+    says: 'Walk up to the fence and a horse comes over. Press E to pet it.',
+  },
+  {
     id: GatewayId.VATTENSKOTER,
+    kind: GatewayKind.MODE,
     name: 'Jetski on Slättsjön',
     enter: 'Hire the jetski',
     leave: 'Hand the jetski back',
@@ -240,7 +296,22 @@ export const GATEWAYS: readonly Gateway[] = [
     saysEnded: 'The camping took its jetski back.',
   },
   {
+    id: GatewayId.PRICKSKYTT,
+    kind: GatewayKind.MODE,
+    name: 'Prickskytt',
+    enter: "Up the scaffold for the gun club's exercise",
+    leave: 'Leave the exercise',
+    lines: 'macro prickskytt', // the `prickskytt` mode: up on the scaffold, the party laid out at the inn
+    leaveLines: 'prickskytt off', // the party gone, the rifles back with the gun club, the village back
+    saysIn: [
+      'Prickskytt: paint Målgubben, the Halmgubbe all in red, at the inn, once he is out of his car. Each loud shot turns the funktionärer up here.',
+    ],
+    saysOut: ["You've left the exercise: the village is back."],
+    saysEnded: "You're out of the exercise.",
+  },
+  {
     id: GatewayId.WITNESS,
+    kind: GatewayKind.MODE,
     name: 'Bakgården',
     enter: 'Try taking a car unseen',
     leave: 'Stop trying',
@@ -474,6 +545,11 @@ export function spotBeside(s: GatewaySite): { x: number; z: number; h: number } 
   };
 }
 
+/** The horse paddock's gateway (lab horses): outside its gate, by the track, facing it (sim/paddock.ts). */
+export function paddockSite(): GatewaySite {
+  return { gateway: gatewayById(GatewayId.PADDOCK)!, ...PADDOCK_GATEWAY_AT };
+}
+
 /** The raggare on the car park, who offers the donut challenge. */
 export const donutSite = (): GatewaySite => ({ gateway: gatewayById(GatewayId.DONUTS)!, ...DONUT_RAGGARE });
 
@@ -494,5 +570,19 @@ export function vattenskoterSite(): GatewaySite {
     x: JETSKI_MOORING.x,
     z: JETSKI_MOORING.z + JETSKI_GATE_M,
     h: JETSKI_MOORING.h,
+  };
+}
+
+/** how far north of the scaffold ladder's foot its gateway stands (m): clear of the rungs, so E there is its own */
+const SCAFFOLD_FOOT_M = 1.4;
+
+/** Prickskytt's gateway: in the churchyard at the foot of the scaffold's ladder up the church tower, facing the ladder. */
+export function prickskyttSite(): GatewaySite {
+  const { u, runM } = CHURCH_SCAFFOLD.ladder,
+    at = landmarkPoint(CHURCH, u, CHURCH_SCAFFOLD.v0 - runM - SCAFFOLD_FOOT_M);
+  return {
+    gateway: gatewayById(GatewayId.PRICKSKYTT)!,
+    ...at,
+    h: Math.atan2(-Math.sin(CHURCH.angle), -Math.cos(CHURCH.angle)),
   };
 }

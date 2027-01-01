@@ -338,7 +338,7 @@ export const TORGET_8 = landmark({
   ],
 });
 
-/** Torget 9, south of the square: the long white panelled house and the lower beige one. */
+/** Torget 9 and 11, south of the square: Torget 9's long white panelled house and the lower beige one, Torget 11, where the salon is. */
 export const TORGET_9 = landmark({
   at: [{ x: -7.4, z: 75.8 }],
   x: -41.8,

@@ -46,6 +46,7 @@ import {
   BassBoxMode,
 } from './sim/parts/bass-box';
 import { inPatrolWay } from './sim/patrol';
+import { Keeper } from './sim/riding';
 import { conePush } from './sim/shots';
 import { WEAPON_SOUND } from './sim/sounds/weapons';
 import type { GunShot, ShotFlare } from './sim/toy-guns';
@@ -686,7 +687,7 @@ export class CrewsLab {
     ) {
       // their own, driven back to the spot and left there: it's theirs again
       lost.mode = CarMode.CREW;
-      lost.owned = false;
+      lost.keeper = Keeper.VILLAGE;
       this.home(c, lost, 0);
       return;
     }

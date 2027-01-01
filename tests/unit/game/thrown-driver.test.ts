@@ -34,7 +34,7 @@ describe('throwDriver', () => {
     const w = throwWorld(),
       n = throwDriver(stopped(), w.deps);
     w.untilUp(n);
-    w.drive.inCar = false;
+    w.drive.riding = false;
     const d0 = Math.hypot(n.x - w.player.x, n.z - w.player.z);
     w.crowd.update(w.player, 0.2);
     expect(Math.hypot(n.x - w.player.x, n.z - w.player.z)).toBeLessThan(d0);

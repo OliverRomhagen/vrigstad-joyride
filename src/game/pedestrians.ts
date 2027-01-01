@@ -209,7 +209,7 @@ export interface CrowdDeps {
   /** a car drives into n: true takes n out of the crowd's hands (n.down) instead of pushing them aside. Unset, everyone is pushed. */
   readonly hit?: ((n: Npc, car: Point) => boolean) | null;
   readonly player: Point; // angry pedestrians run at it
-  readonly inCar: boolean;
+  readonly riding: boolean;
   readonly raggar?: number; // the Raggarpoäng of the car you drive (0 on foot): a loud car draws glances from further off
   /** the player is out of reach (before Start, in a safehouse, or on the Gripen! or Däckad! card, put somewhere else after it): angry pedestrians give up */
   readonly outOfReach: boolean;
@@ -529,8 +529,8 @@ export class Crowd {
   // the nearest calm person you pass on foot, who hasn't yet, rolls for a remark: once a spawn check, after the last
   // remark's gap
   private remark() {
-    const { player, inCar, outOfReach, speech } = this.g;
-    if (!speech || inCar || outOfReach || this.passT > 0) return;
+    const { player, riding, outOfReach, speech } = this.g;
+    if (!speech || riding || outOfReach || this.passT > 0) return;
     let best: Npc | null = null,
       bestD = PASS_M;
     for (const n of this.npcs) {
@@ -563,7 +563,7 @@ export class Crowd {
       n.talk.forgetS -= dt;
       if (n.talk.forgetS <= 0) n.talk.n = 0; // left alone long enough, they'll chat again
     }
-    const { rnd, advance, player, inCar, outOfReach, toast, shove } = this.g,
+    const { rnd, advance, player, riding, outOfReach, toast, shove } = this.g,
       { R } = this,
       x0 = n.x,
       z0 = n.z;
@@ -625,19 +625,19 @@ export class Crowd {
         run = Math.min(d - SHOVE_REACH_M, MAD_RUN_MS * dt),
         s = run / d;
       if (d > MAD_GIVE_UP_M || outOfReach) n.mad = 0;
-      // in a car you're out of their hands: they wait where they are, glaring, rather than run into it (and get knocked
+      // riding, you're out of their hands: they wait where they are, glaring, rather than run into it (and get knocked
       // down again); nor do they go into the water after you, or deeper into it, but wait until they give up (#1107)
       else if (
         d > SHOVE_REACH_M &&
-        !inCar &&
+        !riding &&
         this.g.waterDepthAt(n.x + ex * s, n.z + ez * s) <= this.g.waterDepthAt(n.x, n.z)
       ) {
         n.x += ex * s;
         n.z += ez * s;
         n.phase += run * 2.1;
       } else {
-        n.phase *= 0.8; // standing in reach, or waiting you out in your car or the water: the legs settle, as when idle
-        if (!inCar && d <= SHOVE_REACH_M && n.cool <= 0 && d > 0.01) {
+        n.phase *= 0.8; // standing in reach, or waiting you out as you ride or in the water: the legs settle, as when idle
+        if (!riding && d <= SHOVE_REACH_M && n.cool <= 0 && d > 0.01) {
           n.cool = SHOVE_COOL_S;
           if (shove((ex / d) * SHOVE_PUSH_M, (ez / d) * SHOVE_PUSH_M, SHOVE_HP)) toast(quoted(this.line(SHOVE_LINES)));
         }
@@ -716,7 +716,7 @@ export class Crowd {
               : dodge
                 ? n.h // startled by a car: frozen as they were, for a moment
                 : n.idle > 0
-                  ? ph < glanceRangeM(this.g.inCar ? (this.g.raggar ?? 0) : 0) || n.gawk > 0
+                  ? ph < glanceRangeM(this.g.riding ? (this.g.raggar ?? 0) : 0) || n.gawk > 0
                     ? Math.atan2(player.x - n.x, -(player.z - n.z))
                     : (n.chatH ?? n.h)
                   : Math.atan2(dx, -dz);
@@ -729,7 +729,7 @@ export class Crowd {
    * knocks them over instead, and they're angry once up; a fighter is only pushed, as a hit costs a star. True when knocked over.
    */
   private standClear(n: Npc, knocks: boolean): boolean {
-    const { cars, hit, player, inCar, sayLater } = this.g;
+    const { cars, hit, player, riding, sayLater } = this.g;
     for (const c of cars) {
       if (Math.abs(n.x - c.x) > c.T.lengthM || Math.abs(n.z - c.z) > c.T.lengthM) continue;
       nearestOnSpine(c, n.x, n.z, _onCar);
@@ -756,7 +756,7 @@ export class Crowd {
         if (knocks && n.mad <= 0 && !n.lost && apart - d > PUSHED_LOST_M) n.lost = LOST_MAX_S; // a fighter has no path to go back to
       }
     }
-    if (!inCar) {
+    if (!riding) {
       const ex = n.x - player.x,
         ez = n.z - player.z,
         d = Math.hypot(ex, ez);
