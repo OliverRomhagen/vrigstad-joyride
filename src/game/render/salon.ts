@@ -57,7 +57,8 @@ const GLOW = '#ffd9a0',
   GLOW_DAY = 0.05,
   GLOW_NIGHT = 0.06,
   LAMP_OFF = '#b8b2a6', // a lamp's shade with the bulb out, by day: it darkens with the night, as nothing lights it
-  LAMP_OFF_NIGHT_K = 0.8; // how much of it the night takes
+  LAMP_OFF_NIGHT_K = 0.8, // how much of it the night takes
+  UNLIT_NIGHT_K = 0.85; // how much darker the room's paint is at night with its lamps out, in linear colour (about 60 % to the eye): its pale walls would read as lit
 /** how far the door's leaf swings open, into the shop (rad): a quarter turn, against the front wall's inner side */
 const DOOR_OPEN_RAD = Math.PI / 2;
 /** the sky light while the camera is in the room, the shop's lamps on (r128 units, as daylight.ts's; sRGB colours): at
@@ -313,6 +314,7 @@ export class SalonMeshes {
     this.mirrorPane.visible = !this.mirrored;
     const on = this.g.lightsOn();
     this.glowMat.emissive.copy(this.glow).multiplyScalar(on ? GLOW_DAY + GLOW_NIGHT * dark : 0);
+    this.glowMat.color.setScalar(on ? 1 : 1 - UNLIT_NIGHT_K * dark); // times the paint's vertex colours
     if (on) this.lampMat.color.copy(this.glow).multiplyScalar(0.8 + 0.2 * dark);
     else this.lampMat.color.copy(this.lampOff).multiplyScalar(1 - LAMP_OFF_NIGHT_K * dark);
     this.farMat.color.copy(this.glass).lerp(this.litPane, on ? dark : 0);
@@ -418,16 +420,18 @@ function frontBoxes(): Box[] {
   ];
 }
 
-// the door's leaf, shut, with its hinge at the origin and the leaf along −u: a glazed frame, its rails and stiles
+// the door's leaf, shut, with its hinge at the origin and the leaf along −u: a glazed frame, its rails and stiles white as
+// the shop window's, so it reads as a glass door against the dark jambs, not as an open doorway
 function leafBoxes(): Box[] {
   const { lengthM: l, thickM: t } = SALON_DOOR_LEAF,
     { headM: doorH } = SALON_DOOR;
   return [
-    span(-l, 0, 0.02, 0.4, -t / 2, t / 2, DOOR),
-    span(-l, 0, doorH - 0.25, doorH - 0.02, -t / 2, t / 2, DOOR),
-    span(-0.12, 0, 0.4, doorH - 0.25, -t / 2, t / 2, DOOR),
-    span(-l, -l + 0.12, 0.4, doorH - 0.25, -t / 2, t / 2, DOOR),
-    span(-l + 0.2, -l + 0.26, 1.02, 1.06, t / 2, t / 2 + 0.05, BRASS), // the handle, on the shop's side
+    span(-l, 0, 0.02, 0.4, -t / 2, t / 2, FRAME),
+    span(-l, 0, doorH - 0.25, doorH - 0.02, -t / 2, t / 2, FRAME),
+    span(-0.12, 0, 0.4, doorH - 0.25, -t / 2, t / 2, FRAME),
+    span(-l, -l + 0.12, 0.4, doorH - 0.25, -t / 2, t / 2, FRAME),
+    span(-l + 0.2, -l + 0.26, 1.02, 1.06, t / 2, t / 2 + 0.05, BRASS), // the handles, on the shop's side
+    span(-l + 0.2, -l + 0.26, 1.02, 1.06, -t / 2 - 0.05, -t / 2, BRASS), // and on Torget's
   ];
 }
 
