@@ -59,7 +59,9 @@ export class DiveRun {
       top = rows[0],
       bestLine =
         place === 0 || !top
-          ? 'new best'
+          ? rows.some(row => row.who !== null) // the top of a list others are on too: the room's best
+            ? 'room best'
+            : 'new best'
           : `best ${top.value}${top.who === null ? '' : ` (${top.who})`}${place > 0 ? ` · ${placeWord(place)} in the top ten` : ''}`,
       best = `${bestLine}${outcome.kept ? '' : ` · ${NOT_SAVED}`}`,
       off = Math.round(r.offDeg);

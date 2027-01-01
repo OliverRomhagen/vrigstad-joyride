@@ -2,7 +2,7 @@
 // top tens show beside their entries (room-records.ts). Each player sets their own once (../player-profile.ts) and
 // tells the host; the host keeps the one table of who is shown as what, with no two the same, and the room shows only
 // its names. Who a name belongs to is the transport's `from`, never a field of the message. No three.js or DOM here.
-import { checkName, NameCheck, nameKey, normalName } from '#game/sim/player-name';
+import { checkName, isShowableName, NameCheck, nameKey, normalName } from '#game/sim/player-name';
 import { MAX_ROOM } from './relay-protocol';
 
 /** What a player's name message holds: their own name as they set it, '' for none. At most this many characters */
@@ -22,7 +22,7 @@ const NAME_REPEATS = 3,
 export type NameTable = [id: string, shown: string][];
 
 /** What a player with no name, or one the rules refuse, is shown as: their number in the order they came, the host 1. */
-export const unnamed = (n: number) => `Spelare ${n}`;
+export const unnamed = (n: number) => `Player ${n}`;
 
 const isText = (v: unknown, max: number) => typeof v === 'string' && v.length <= max;
 
@@ -70,6 +70,7 @@ export class RoomNames {
   private readonly numberById = new Map<string, number>();
   private nextNumber = 2;
   private readonly givenById = new Map<string, Given>();
+  private readonly changedAt = new Map<string, number>(); // when each guest's name last changed (ms, this clock)
   private hostGiven: Given | null = null;
   private table: NameTable = [];
   private tableLeft = 0;
@@ -106,10 +107,17 @@ export class RoomNames {
     return name;
   }
 
-  /** As the host: the guest `id` asks to be shown as `name` (checked on arrival: isNameMessage). */
-  fromGuest(id: string, name: string) {
+  /**
+   * As the host: the guest `id` asks at `clock` (ms) to be shown as `name` (checked on arrival: isNameMessage). Their
+   * first name is taken at once; a change at most once every NAME_REFRESH_MS, so a guest can't churn the table: one
+   * refused comes again with the guest's next refresh.
+   */
+  fromGuest(id: string, name: string, clock: number) {
     if (!this.numberById.has(id)) this.numberById.set(id, this.nextNumber++);
-    if (this.askedById.get(id) === name) return;
+    const asked = this.askedById.get(id);
+    if (asked === name) return;
+    if (asked !== undefined && clock - (this.changedAt.get(id) ?? Number.NEGATIVE_INFINITY) < NAME_REFRESH_MS) return;
+    this.changedAt.set(id, clock);
     this.askedById.set(id, name);
     this.settle();
   }
@@ -117,6 +125,7 @@ export class RoomNames {
   /** The player `id` left: their name goes, and as the host, from the table, which may free it for another. */
   left(id: string) {
     if (this.shownById.delete(id)) this.changeCount++;
+    this.changedAt.delete(id);
     if (!this.askedById.delete(id)) return;
     this.givenById.delete(id);
     this.settle();
@@ -147,8 +156,11 @@ export class RoomNames {
   fromHost(table: NameTable, t: number | null) {
     if (t === null ? this.tableAt !== Number.NEGATIVE_INFINITY : t <= this.tableAt) return;
     if (t !== null) this.tableAt = t;
-    this.show(table);
-    const mine = table.find(([id]) => id === this.g.me);
+    // a name of the characters a name may have, and no longer than one with a number after it; the host is trusted
+    // with no more, and any other shows as a player's number by their place in the table
+    const shown: NameTable = table.map(([id, name], i) => [id, isShowableName(name) ? name : unnamed(i + 1)]);
+    this.show(shown);
+    const mine = shown.find(([id]) => id === this.g.me);
     if (mine) this.tell(mine[1]);
   }
 
@@ -158,6 +170,7 @@ export class RoomNames {
     this.changeCount++;
     this.askedById.clear();
     this.numberById.clear();
+    this.changedAt.clear();
     this.givenById.clear();
     this.nextNumber = 2;
     this.hostGiven = null;
@@ -171,7 +184,7 @@ export class RoomNames {
   // As the host: who is shown as what. The host's own name always stands; then each guest keeps the name they were
   // given while they ask for the same and nobody before them holds it, so the first to come keeps the plain name. The
   // rest get theirs, or the first free of "Mikael 2", "Mikael 3"…; one whose name the rules refuse, or who set none, is
-  // "Spelare n", by the order they came
+  // "Player n", by the order they came
   private settle() {
     const taken = new Set<string>(),
       own = normalName(this.g.own()),

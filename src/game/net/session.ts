@@ -470,7 +470,7 @@ export class Session {
     // the host is back after a silence, in which a request of this player's may have been lost
     else if (from === this.host && clock - last > SILENT_MS) this.cars.askHost();
     // a name for the host to settle, before the welcome below goes out with the table: from the guest who sent it
-    if (this.hosting && m.name !== undefined) this.names?.fromGuest(from, m.name);
+    if (this.hosting && m.name !== undefined) this.names?.fromGuest(from, m.name, clock);
     if (this.hosting) {
       if (!this.welcomed.has(from)) {
         this.welcomed.add(from);

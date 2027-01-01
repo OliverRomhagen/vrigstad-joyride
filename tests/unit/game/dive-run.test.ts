@@ -46,6 +46,22 @@ describe('DiveRun', () => {
     expect(again.records.best('dive.low')).toBe(2);
   });
 
+  it('says a best among other players’ dives as the room’s, and gives the best with who made it', () => {
+    const { said, records, dives } = run();
+    records.others = { changes: 0, entries: () => [{ value: 4, who: 'Ada' }] };
+    dives.finish(result({}), 3);
+    expect(said[0]).toBe('Dive 5: 1 somersault, 6° off · room best');
+    records.others = {
+      changes: 1,
+      entries: () => [
+        { value: 8, who: 'Ada' },
+        { value: 99, who: 'Bo' },
+      ],
+    }; // 99 no dive scores
+    dives.finish(result({ score: 3 }), 3);
+    expect(said[1]).toBe('Dive 3: 1 somersault, 6° off · best 8 (Ada) · 3rd in the top ten');
+  });
+
   it('says a magplask with the beach groaning in Swedish', () => {
     const { said, records, dives } = run();
     dives.finish(result({ kind: DiveKind.MAGPLASK, score: 1, offDeg: 71.6 }), 3);

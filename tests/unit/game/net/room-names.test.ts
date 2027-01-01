@@ -19,7 +19,7 @@ describe('Names in a room', () => {
     expect(a.p.told).toEqual(['(own) Mikael']);
   });
 
-  it('shows a name the rules refuse, or none, as Spelare n, by the order they came', () => {
+  it('shows a name the rules refuse, or none, as Player n, by the order they came', () => {
     const { join, run } = room();
     join('a', '');
     const b = join('b', 'Fuck'),
@@ -30,7 +30,7 @@ describe('Names in a room', () => {
       unnamed(2),
       unnamed(3),
     ]);
-    expect(b.p.told).toEqual(['Spelare 2']);
+    expect(b.p.told).toEqual(['Player 2']);
   });
 
   it('lets the host’s own name win, and a guest keeps their saved name when renamed', () => {
@@ -44,8 +44,8 @@ describe('Names in a room', () => {
     expect([b.session.nameOf('a'), b.session.nameOf('b')]).toEqual(['Ada', 'Ada 2']);
     expect(b.p.told).toEqual(['(own) Ada', 'Ada 2']);
     expect(b.p.name).toBe('Ada');
-    b.p.name = 'Cissi'; // a name of their own again, heard with the next snapshots
-    run(1000);
+    b.p.name = 'Cissi'; // a name of their own again, heard with the next snapshots: the host takes a change every 2 s
+    run(3000);
     expect(a.session.nameOf('b')).toBe('Cissi');
   });
 
@@ -54,7 +54,7 @@ describe('Names in a room', () => {
       a = join('a', 'Bo'),
       b = join('b', 'Ada'),
       c = join('c', 'Cissi');
-    run(1000);
+    run(2500); // past the 2 s the host waits between two names of one guest
     b.transport.send({ names: [['a', 'Fejk']] }, true);
     b.transport.send({ name: 'Bo', from: 'c' }, true); // a `from` in the message is no sender
     run(1000);
@@ -63,7 +63,7 @@ describe('Names in a room', () => {
     expect(a.session.nameOf('b')).toBe('Bo 2');
   });
 
-  it('drops a name too long, or a table too big, with the message it came in; a long name set is Spelare n', () => {
+  it('drops a name too long, or a table too big, with the message it came in; a long name set is Player n', () => {
     expect(isNameTable([['a', 'Bo']])).toBe(true);
     expect(isNameTable(Array.from({ length: 100 }, (_, i) => [`p${i}`, 'Bo']))).toBe(false);
     expect(isNameTable([['a', 3]])).toBe(false);
@@ -94,10 +94,36 @@ describe('Names in a room', () => {
 });
 
 describe('RoomNames', () => {
+  it('takes a guest’s change of name at most once every 2 s, their first at once', () => {
+    const names = new RoomNames({ me: 'host', own: () => 'Bo' });
+    names.fromGuest('g', 'Ada', 0);
+    names.fromGuest('g', 'Cissi', 500);
+    expect(names.nameOf('g')).toBe('Ada'); // refused: too soon
+    names.fromGuest('g', 'Cissi', 2500);
+    expect(names.nameOf('g')).toBe('Cissi');
+    names.fromGuest('g', 'Doris', 3000);
+    expect(names.nameOf('g')).toBe('Cissi');
+  });
+
+  it('shows a name from the host only when it could be one, and the player’s number by their place when not', () => {
+    const guest = new RoomNames({ me: 'g', own: () => 'Ada' });
+    guest.fromHost(
+      [
+        ['h', 'Bo'],
+        ['x', '<img src=x>'],
+        ['y', 'Y'.repeat(30)],
+        ['g', 'Ada'],
+      ],
+      null,
+    );
+    expect(['h', 'x', 'y', 'g'].map(id => guest.nameOf(id))).toEqual(['Bo', unnamed(2), unnamed(3), 'Ada']);
+    expect(unnamed(2)).toBe('Player 2');
+  });
+
   it('keeps a key like __proto__ out of the table’s workings: ids are map keys, never object fields', () => {
     const names = new RoomNames({ me: 'host', own: () => 'Bo' });
-    names.fromGuest('__proto__', 'Ada');
-    names.fromGuest('constructor', 'Ada');
+    names.fromGuest('__proto__', 'Ada', 0);
+    names.fromGuest('constructor', 'Ada', 0);
     expect(names.welcome()).toEqual([
       ['host', 'Bo'],
       ['__proto__', 'Ada'],

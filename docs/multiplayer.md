@@ -491,9 +491,11 @@ sets a name once, in the Friends tab, kept between visits under its own key (`sr
 name keeps are `src/game/sim/player-name.ts`). A guest's name rides its first three snapshots as `name`, again when it
 hears someone new or the name changes, and one every 2 s. The host keeps the one table of who is shown as what, and
 sends it as `names` the way it sends the rules: with the welcome, the next three snapshots after a change and one a
-second. The first to come keeps a name and the host's own always wins; the others get "Mikael 2", and a name the
-rules refuse, or none, is "Spelare n", by the order the players came. A guest keeps its own name and is told in a
-toast what the room calls it; until the host has said, a player is shown by no name at all. Each player's top tens
+second. The host takes a guest's change of name at most once every 2 s. The first to come keeps a name and the
+host's own always wins; the others get "Mikael 2", and a name the rules refuse, or none, is "Player n", by the order
+the players came. A guest shows a name from the table only when it has a name's characters and at most four more than
+a name's length, else "Player n"; it keeps its own name and is told in a toast what the room calls it. Until the host
+has said, a player is shown by no name at all. Each player's top tens
 (`src/game/records-store.ts`) go as `records: { full, byId: [id, values][] }`, taking a snapshot's place reliably at
 most once every 2 s: the whole table once someone new is heard, else only what changed. The receiver checks each
 record's id and values, keeps only the records its own build shows (`src/game/record-ids.ts`), refuses a peer's second

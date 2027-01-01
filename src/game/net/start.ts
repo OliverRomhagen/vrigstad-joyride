@@ -8,6 +8,7 @@ import type { MenuTab } from '#game/menu-tab';
 import type { RecordsStore } from '#game/records-store';
 import { RemotePlayers, type RemotePlayersDeps } from '#game/render/remote-players';
 import type { AmmoId } from '#game/sim/ammo';
+import { checkName, NameCheck } from '#game/sim/player-name';
 import type { GameState } from '#game/state';
 import { JOIN_NOTICE_ID, joinLine, NetParam } from './connector-names';
 import { type BeforeJoin, connect } from './connectors';
@@ -27,8 +28,12 @@ const STOPPED_MS = 1000;
 // body of its own, freed when it is painted over (carGeo in render/models.ts), so memory no longer grows without it.
 // Whether to keep it is #1848
 const MAX_PAINTS = 32;
-/** What a toast says when the room's host shows the player by another name than their own: it was taken, or refused. */
-const youAreLine = (shown: string) => `Här heter du ${shown}`;
+/**
+ * What a toast says when the room's host shows the player by another name than their own: `isClash` when another has
+ * it, else theirs was refused or they have none.
+ */
+const youAreLine = (shown: string, isClash: boolean) =>
+  isClash ? `Someone here has your name, so you're ${shown}.` : `In this room you're ${shown}.`;
 const START_POLL_MS = 100; // how often joining checks whether the player has pressed Start (ms)
 
 /**
@@ -195,7 +200,7 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
       own: () => g.friends.name,
       named: (shown, isOwn) => {
         g.friends.shownAs = isOwn ? '' : shown;
-        if (!isOwn && shown) tell(youAreLine(shown), 5);
+        if (!isOwn && shown) tell(youAreLine(shown, checkName(g.friends.name) === NameCheck.OK), 5);
       },
     },
     records: g.records,
