@@ -138,6 +138,8 @@ export interface RapierLabState {
   wipeBoards(): void;
   /** whether prop i is a fence panel sight passes through (a picket or chain-link one), for the line of sight */
   seeThrough(i: number): boolean;
+  /** whether placement p has been knocked off its stand and not yet put back: a shelter's glass breaks only standing */
+  furnitureLoose(p: FurniturePlacement): boolean;
   /** raises the range's red flag while a round runs, or lowers it */
   raiseFlag(up: boolean): void;
 }
@@ -234,7 +236,8 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
   placements.forEach((p, i) => {
     if (p.restsOn) specs[i].restsOn = p.restsOn.flatMap(id => specById.get(id) ?? []);
   });
-  const furnitureProps = specs.length;
+  const furnitureProps = specs.length,
+    propByPlacement = new Map(placements.map((p, i) => [p, i]));
   g.fences.panels.forEach((panel, k) => {
     const massKg = PANEL_MASS_KG[panel.kind];
     if (massKg === undefined) return;
@@ -392,5 +395,9 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
       i < drawnProps &&
       SEE_THROUGH_PANELS.has(g.fences.panels[panelByProp[i - furnitureProps]].kind),
     raiseFlag: up => grounds.raiseFlag(up),
+    furnitureLoose: p => {
+      const i = propByPlacement.get(p);
+      return i !== undefined && world.isLoose(i);
+    },
   };
 }

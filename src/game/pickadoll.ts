@@ -48,6 +48,7 @@ import { AMMOS, type Ammo, AmmoId, accepts, ammoFor, EffectKind, effectOf, nextA
 import { type BodyKick, bodyRecoil } from './sim/body-recoil';
 import { PERSON_RADIUS_M, pushBodyOut } from './sim/car-body';
 import { damageFighter, FIGHTER, fighterHpLossOf, hpLossOf } from './sim/fighter';
+import type { Glass } from './sim/glass-panes';
 import { GUN_BUILDS, type GunBuild } from './sim/gun-builds';
 import {
   blastShake,
@@ -524,6 +525,11 @@ export interface PickadollDeps {
    * with the shovel in your hands the trigger swings it. Left out, they do nothing there
    */
   readonly melee?: Pick<Melee, 'press'> | null;
+  /**
+   * a bus shelter's glass (#3057): a shot of yours breaks the first pane on its way this step, and true when it did. Left
+   * out, shots break no glass
+   */
+  readonly glass?: Pick<Glass, 'shot'> | null;
   /** each weapon's picture for the weapon plate and the wheel (render/weapon-icons.ts); left out, they show icons */
   pictures?: Pick<WeaponIcons, 'now' | 'want' | 'missing'>;
 }
@@ -593,6 +599,7 @@ export class Pickadoll {
   private headshots = 0; // for the test hook
   private punctures = 0; // tyres a shot burst, for the test hook
   private readonly hit = newHit();
+  private hitGlass = false; // the shot landing now broke a pane on its way: the shelter it hit stays standing
   private readonly lying: LyingBody[] = []; // those on the ground, as the shots meet them (syncLying)
   private readonly lyingPart: SplatBox = { box: null, halfX: 0, halfY: 0, halfZ: 0, topY: 0, isHead: false }; // what a shot paints on one
   private readonly from3: Point3 = { x: 0, y: 0, z: 0 }; // a toy's shot's way this frame, reused
@@ -1864,6 +1871,11 @@ export class Pickadoll {
       this.world.you = !s.isMine && s.hurtsYouHp && !this.g.game.ride ? this.youBody() : null;
       const step = stepShot(s, dt, this.world, this.hit);
       this.world.you = null; // for this shot alone: a throw's aim arc steps through the same world
+      // your shot through a shelter's glass breaks the pane, along its way this step to where it is or what it hit
+      if (s.isMine && step !== ShotStep.GONE && this.g.glass) {
+        const to = step === ShotStep.HIT ? this.hit : s;
+        this.hitGlass = this.g.glass.shot(x, y, z, to.x, to.y, to.z);
+      } else this.hitGlass = false;
       // an RC toy's missile's motor, heard while it burns; a bounce cuts it for good, as the motor tumbles
       if (s.burnS !== undefined && !s.isShard)
         this.g.sounds.missile(s, step === ShotStep.FLYING && s.lifeS <= s.burnS && !s.bounced);
@@ -2931,7 +2943,9 @@ export class Pickadoll {
       // only the pickadoll as it comes sets a best: a bench build of it fires from a row of its own (countsForBest)
       const scored = isTarget && s.isMine && this.g.hitTarget(hit.target, hit.x, hit.y, hit.z, countsForBest(s.weapon)),
         pushNs = scored ? Math.max(knockbackNs, TARGET_FALL_NS) : knockbackNs;
-      movedProp = !isTarget || scored || fellsTarget(knockbackNs) || !!this.g.physics?.isLoose(hit.target);
+      // a shelter whose pane this shot broke stays standing: the glass took the shot (#3057)
+      movedProp =
+        !this.hitGlass && (!isTarget || scored || fellsTarget(knockbackNs) || !!this.g.physics?.isLoose(hit.target));
       if (movedProp)
         this.g.physics?.knockProp(
           hit.target,

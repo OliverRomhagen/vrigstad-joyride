@@ -84,9 +84,10 @@ export interface Impact {
   rattle?: { hz: number; stutterHz: number; releaseS: number; depth: Depth };
   /**
    * small bits skittering down after a hard hit: high noise broken by two slow gates and scattered by a short echo,
-   * so the patter never repeats. What a crash has in place of a prop's rattle
+   * so the patter never repeats. What a crash has in place of a prop's rattle. `hz` is its band's middle (Hz): 3300 when
+   * left out, a car's grit; higher for the fine bits of toughened glass
    */
-  debris?: { depth: Depth };
+  debris?: { depth: Depth; hz?: number };
   /** glass breaking: short high pings, shards landing one after another, after the click of the first break */
   glass?: { level: Depth };
   /** a cartoon spring for a person hit: a tone bent down from `hz + bendHz` with a wobble, never bones */
@@ -436,7 +437,7 @@ export function impact(i: Impact): Patch {
   }
 
   if (i.debris) {
-    b.add(PART.DEBRIS_BAND, { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 3300, q: 3 });
+    b.add(PART.DEBRIS_BAND, { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: i.debris.hz ?? 3300, q: 3 });
     b.wire(b.pink(), PART.DEBRIS_BAND);
     // two slow gates at rates that never line up, then an echo that brings each bit back once more, unevenly
     b.stutter(PART.DEBRIS_GATE_1, PART.DEBRIS_LFO_1, PART.DEBRIS_BAND, 6.3);
@@ -513,6 +514,8 @@ export const IMPACT = {
   TOY: 'toy',
   /** an RC toy into the water */
   TOY_SPLASH: 'toy-splash',
+  /** a pane of toughened glass bursting, a bus shelter's: by a car, a shot or a swing */
+  GLASS: 'glass',
 } as const;
 export type ImpactMember = (typeof IMPACT)[keyof typeof IMPACT];
 
@@ -714,6 +717,35 @@ export const IMPACTS = {
     rattle: { ...SPLASH.rattle, releaseS: SPLASH.rattle.releaseS / 2 },
     mix: { ...TOY_MIX, gainDb: -16, maxVoices: 1 },
   }),
+  // A pane of toughened glass bursting: the click of the first break, a bright hiss as the whole pane goes at once, and
+  // the fine grit tinkling down after, with little weight under it: a pane weighs a few kilos, and there is no metal in
+  // it to ring. Not the car's glass (crash-glass), which cracks under a crash's crunch; this is the glass alone, longer
+  [IMPACT.GLASS]: impact({
+    thud: { hz: 350, q: 1, colour: NOISE.PINK, releaseS: 0.06, depth: { from: 0.1, to: 0.3 } },
+    chest: { hz: 250, depth: { from: 0.1, to: 0.4 } },
+    crunch: {
+      loHz: 3500,
+      hiHz: 6000,
+      q: 0.8,
+      drive: 0,
+      depth: { from: 0.6, to: 1.6 },
+      releaseS: 0.25,
+    },
+    debris: { depth: { from: 0.3, to: 1 }, hz: 5000 },
+    glass: { level: { from: 0.3, to: 0.6 } },
+    // your own doing, whatever broke it: heard over the props, and several panes in a row don't steal each other's voice
+    // at -12 dB it measured 12 dB under a mailbox knocked over (prop-tin), all of it high up: -8 brings it near
+    mix: {
+      bus: BUS.EFFECTS,
+      gainDb: -8,
+      positional: true,
+      referenceM: 6,
+      maxM: 80,
+      maxVoices: 2,
+      cooldownS: 0.05,
+      priority: PRIORITY.OWN_ACTION,
+    },
+  }),
 } as const satisfies Record<ImpactMember, Patch>;
 
 /** What each piece of street furniture a car can knock over sounds like. */
@@ -771,6 +803,11 @@ const TOY_FULL_MS = 12;
 export const toyHardness = (impactMs: number) => share(Math.abs(impactMs) / TOY_FULL_MS);
 /** How hard a prop knocked over by a car at `speedMs` sounds, 0 to 1. */
 export const propHardness = (speedMs: number) => share(speedMs / PROP_FULL_MS);
+/**
+ * How hard a pane bursting sounds (IMPACT.GLASS) when a shot or a swing broke it, 0 to 1; a car's is propHardness of its
+ * speed. Panes one hit broke together sound once, MORE_PANES harder
+ */
+export const GLASS_HARDNESS = { SHOT: 0.7, SWING: 0.5, MORE_PANES: 0.2 } as const;
 
 /**
  * The game reports a crash every step two cars touch, so a car scraping along a wall would sound a crash sixty times

@@ -105,4 +105,10 @@ describe('ImpactSound', () => {
     sound.propDown(IMPACT.TIN, 1, 1);
     expect(played[0]).toMatchObject({ id: 'prop-tin', hardness: 0.5 });
   });
+
+  it("bursts a pane's glass where it stood, as hard as it is told", () => {
+    const { played, sound } = impactsOf();
+    sound.paneBroke(3, 1.2, -4, 0.7);
+    expect(played[0]).toMatchObject({ id: 'prop-glass', hardness: 0.7, at: { x: 3, y: 1.2, z: -4 } });
+  });
 });
