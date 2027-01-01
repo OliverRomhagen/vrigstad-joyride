@@ -410,6 +410,14 @@ describe('placeFurniture: Torget, bus stops and the church', () => {
     expect(sign.z).toBeCloseTo(ROAD_WIDTH_M[RoadClass.STREET] / 2 + 0.8, 6); // at the street's kerb, not the aisle's
   });
 
+  it('keeps a stop at the kerb by its street when a driveway leaves the street beside it', () => {
+    const fu: FurniturePoint[] = [{ i: 56, k: FurnitureCode.BUS_STOP, x: 40, z: 3 }]; // 0.25 m past the street's edge
+    const driveway = road(RoadClass.SERVICE, [41, 0, 41, 40]); // 1 m from the stop, from the street's centre line
+    const { placements } = place({ world: { r: [road(RoadClass.STREET, [-100, 0, 100, 0]), driveway], fu } });
+    const sign = placements.find(p => p.id === 'gen:bus-stop-sign:n56')!;
+    expect(sign.z).toBeCloseTo(ROAD_WIDTH_M[RoadClass.STREET] / 2 + 0.8, 6); // at the street's kerb, not the driveway's
+  });
+
   it("puts a stop mapped on a service road, as a station's bus loop, by that road rather than a street nearby", () => {
     const fu: FurniturePoint[] = [{ i: 55, k: FurnitureCode.BUS_STOP, x: 40, z: 20 }];
     const loop = road(RoadClass.SERVICE, [-100, 20, 100, 20]);
