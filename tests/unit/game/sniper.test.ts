@@ -32,6 +32,7 @@ function setup({
     placed: Car[] = [],
     screens: ModeSetup[] = [],
     perch = VARDSHUSET.perch,
+    arena = { on: false },
     firstPerson = {
       chosen: wasFirstPerson,
       choose(on: boolean) {
@@ -78,7 +79,9 @@ function setup({
     weapons: { lendKit: () => {}, returnKit: () => {}, canLend: () => true },
     toast: () => {},
     inRoom: false,
-    arenaOn: false,
+    get arenaOn() {
+      return arena.on;
+    },
     firstPerson,
     ended: () => {},
     openSetup: (screen: ModeSetup) => {
@@ -103,7 +106,7 @@ function setup({
     expect(people).toHaveLength(order.length);
   };
   if (hasArrived) arrive();
-  return { sniper, byRole, npcOf, run, screens, commands, cars, placed, people, arrive, firstPerson };
+  return { sniper, byRole, npcOf, run, screens, commands, cars, placed, people, arrive, firstPerson, arena };
 }
 
 describe('Sniper', () => {
@@ -189,6 +192,15 @@ describe('Sniper', () => {
     const already = setup({ wasFirstPerson: true });
     already.commands.execute('prickskytt off');
     expect(already.firstPerson.chosen).toBe(true);
+  });
+
+  it('refuses while the arena is on, so it never has to step aside from under one', () => {
+    // the arena refuses over the exercise too (arena.test.ts): with both, step()'s arenaOn guard stays unreachable
+    const { commands, arena, sniper } = setup({ hasArrived: false });
+    commands.execute('prickskytt off');
+    arena.on = true;
+    expect(commands.execute('prickskytt')).toMatchObject({ ok: false, code: 'arena-on' });
+    expect(sniper.on).toBe(false);
   });
 
   it('offers Try again or Leave a moment after the verdict, once nothing else is open', () => {
