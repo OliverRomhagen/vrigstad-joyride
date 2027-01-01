@@ -96,6 +96,11 @@ export class LoadingView {
   /** failures told at once, such as two that waited for Start: each gets its FAILURE_SHOW_MS, one after the other */
   private readonly failuresToShow: string[] = [];
   private failureTimer: ReturnType<typeof setTimeout> | null = null;
+  /**
+   * The HUD has painted since Start, so the sign's status region is on screen: failures queue only from then. Not the
+   * game's own started flag, which is set before `started()` runs, so a change in that frame would queue them early.
+   */
+  private isSignOpen = false;
   private stepId: string | null = null;
   private longWaitTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly loadBeganAt = performance.now();
@@ -181,7 +186,10 @@ export class LoadingView {
    */
   started() {
     this.isStarted = true;
-    void untilPainted().then(() => this.read());
+    void untilPainted().then(() => {
+      this.isSignOpen = true;
+      this.read();
+    });
   }
 
   /** No new joke from now on: Start is ready, or the setup failed (#2196). */
@@ -211,8 +219,9 @@ export class LoadingView {
     for (const part of loader.parts) {
       if (part.failure === null || this.toldFailures.has(part.id)) continue;
       if (part.need === LoadNeed.START && part.status !== LoadStatus.FAILED) continue;
-      // before Start there's nowhere to show it: it waits, and its time on the sign counts from Start
-      if (!this.deps.isStarted()) continue;
+      // before Start, and until the HUD has painted, there's nowhere to show it: it waits, and its time on the sign counts
+      // from then
+      if (!this.isSignOpen) continue;
       this.toldFailures.add(part.id);
       this.failuresToShow.push(part.failure);
     }
