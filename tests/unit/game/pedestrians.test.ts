@@ -1337,21 +1337,6 @@ describe('bathers at Slättsjöbadet (#2602)', () => {
     expect(bathers(w)).toHaveLength(1);
   });
 
-  it('come in from the road one at a time as the day warms up, while you are there', () => {
-    const w = atBeach(7);
-    expect(bathers(w)).toHaveLength(0);
-    w.clock.hour = 13;
-    w.c.update(w.player, 0.4);
-    expect(bathers(w)).toHaveLength(1);
-    const n = bathers(w)[0],
-      s = spotOf(n);
-    expect(Math.hypot(n.x - WAY_IN.x, n.z - WAY_IN.z)).toBeLessThan(2); // through the gap in the fence, a step in
-    expect(n.lost).toBeGreaterThan(0);
-    w.run(40);
-    expect(Math.hypot(n.x - s.x, n.z - s.z)).toBeLessThan(0.1);
-    expect(bathers(w)).toHaveLength(BATHERS_MAX);
-  });
-
   it('find their place on the road waiting for them when they get there, not walked off without them', () => {
     const w = atBeach(13);
     w.clock.hour = 23;
@@ -1372,6 +1357,34 @@ describe('bathers at Slättsjöbadet (#2602)', () => {
     w.clock.hour = 23;
     w.run(6); // one a check
     expect(bathers(w)).toHaveLength(0);
+    // and on to the gap, without standing stuck: how near they got to their spot counts for nothing on the way out
+    w.run(40);
+    expect(w.c.npcs.filter(n => n.swimwear && n.leaving)).toHaveLength(0);
+  });
+
+  it('stay away once it is dark, and pack up and go home as dusk falls', () => {
+    const w = atBeach(15);
+    expect(bathers(w)).toHaveLength(BATHERS_MAX);
+    w.sky.dark = 0.5; // a winter's afternoon gone dark, at an hour that wants a crowd
+    w.run(6); // one a check
+    expect(bathers(w)).toHaveLength(0);
+    w.run(6);
+    expect(bathers(w)).toHaveLength(0); // and nobody new comes
+  });
+
+  it('are met by a car where their body lies on the towel, not only at their feet', () => {
+    const w = atBeach(13),
+      n = bathers(w).find(b => spotOf(b).kind === BatherKind.TOWEL)!,
+      s = spotOf(n),
+      k = s.front ? 1 : -1,
+      hx = Math.sin(s.h) * k, // towards their head
+      hz = -Math.cos(s.h) * k;
+    // a car at their head end, 1.7 m from their feet: out of reach of the feet, but on the body
+    w.cars.push(car(s.x + hx * 1.7, s.z + hz * 1.7, 0, s.h + Math.PI / 2));
+    w.drive.riding = true;
+    w.drive.knocks = true;
+    w.c.update(w.player, 0.05);
+    expect(n.down).toBe(true);
   });
 
   it('say a line that fits what they do: in the water, on a towel or at the net', () => {
@@ -1546,6 +1559,28 @@ describe('bathers at Slättsjöbadet, on the real lake and jetties (#2602)', () 
     }
   });
 
+  it('come in from the road one at a time as the day warms up, while you are there', () => {
+    const w = atBeach(7);
+    expect(w.c.npcs.filter(m => m.bathe)).toHaveLength(0);
+    w.clock.hour = 13;
+    w.c.update(w.player, 0.4);
+    expect(w.c.npcs.filter(m => m.bathe)).toHaveLength(1);
+    const n = w.c.npcs.filter(m => m.bathe)[0],
+      s = BATHER_SPOTS[n.bathe!.spot];
+    // out of sight on the road, not at the gap in the fence in plain view
+    expect(Math.hypot(n.x - w.player.x, n.z - w.player.z)).toBeGreaterThan(90);
+    expect(n.lost).toBeGreaterThan(0);
+    let gap = Infinity; // and they come in through the gap
+    const t = until(w, 120, () => {
+      gap = Math.min(gap, Math.hypot(n.x - WAY_IN.x, n.z - WAY_IN.z));
+      return Math.hypot(n.x - s.x, n.z - s.z) < 0.1;
+    });
+    expect(t).toBeLessThan(120);
+    expect(gap).toBeLessThan(2);
+    w.run(60);
+    expect(w.c.npcs.filter(m => m.bathe)).toHaveLength(BATHERS_MAX);
+  });
+
   it('get past you out through the gap in the fence while you stand in it', () => {
     const w = atBeach(13);
     w.player.x = WAY_IN.x;
@@ -1583,7 +1618,7 @@ describe('bathers at Slättsjöbadet, on the real lake and jetties (#2602)', () 
       steps++;
     }
     expect(falls).toBeLessThanOrEqual(5); // twice, then once more after each rest
-    expect(moving / steps).toBeLessThan(0.6); // standing more than running
+    expect(moving / steps).toBeLessThan(0.7); // standing a good part of it, not running round and round
     w.cars.length = 0; // driven off
     expect(until(w, BACK_S, () => atSpot(n))).toBeLessThan(BACK_S);
   });

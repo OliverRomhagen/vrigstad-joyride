@@ -70,6 +70,9 @@ export const BATHER_SPOTS: readonly BatherSpot[] = [
   inPool(-15, 8.5, -15, 3),
 ];
 
+/** From a sunbather's feet to the middle of their body as they lie (m): where a car meets them (pedestrians.ts). */
+export const LIE_MIDDLE_M = 0.9;
+
 /** the most bathers at once: one at each spot */
 export const BATHERS_MAX = BATHER_SPOTS.length;
 
