@@ -242,7 +242,7 @@ export class ShootingGallery {
         const word = words[0]?.toLowerCase();
         if (word !== undefined) {
           if (!isTableWeapon(word)) return refuse(GALLERY_REFUSAL.NOT_ON_TABLE, `No ${word} on the range's table.`);
-          const lent = this.practise(word);
+          const lent = this.practise(word, false); // the count says it's on: no line for practice before it
           if (lent) return lent;
         }
         if (!this.g.range()) {
@@ -287,8 +287,9 @@ export class ShootingGallery {
     });
   }
 
-  // the range lends you `word` from its table, on the range and on foot: why not, or undefined once it has
-  private practise(word: string) {
+  // the range lends you `word` from its table, on the range and on foot: why not, or undefined once it has. `saysLine`:
+  // the practice line, outside a round, unless a round is about to start with the gun
+  private practise(word: string, saysLine = true) {
     // during a round the gun from the table takes over from the pickadoll the round lent: your hands as they were
     // before the round come back first, so practice keeps them to give back when you leave the range
     const tookOver = this.hasLent;
@@ -298,7 +299,7 @@ export class ShootingGallery {
       return refuse(PRACTICE_REFUSAL.NO_SUCH_WEAPON, `No ${word} at the range.`);
     }
     // the round's count and score are on screen: the line waits for practice outside one
-    if (!this.isPractising && !this.round) this.g.toast(PRACTICE_START_LINE, PRACTICE_TOAST_S);
+    if (saysLine && !this.isPractising && !this.round) this.g.toast(PRACTICE_START_LINE, PRACTICE_TOAST_S);
     this.isPractising = true;
     return undefined;
   }

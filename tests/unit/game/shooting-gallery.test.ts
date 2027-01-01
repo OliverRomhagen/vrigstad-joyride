@@ -522,13 +522,14 @@ describe('each gun’s round at the range (#2303)', () => {
   });
 
   it('borrows the gun named with gallery, and refuses one that isn’t on the table', () => {
-    const { g, commands, lent } = gallery();
+    const { g, commands, lent, toasts } = gallery();
     expect(commands.execute('gallery tysta-tora').ok).toBe(false);
     expect(g.state.running).toBe(false);
     expect(commands.execute('gallery minigun').ok).toBe(true);
     expect(lent).toEqual(['borrow minigun']);
     expect(g.state.program).toBe(GalleryProgramId.KORTHALLET);
     expect(g.state.timeLeftS).toBe(KORTHALLET.roundS);
+    expect(toasts).toEqual([]); // no practice line before the count: the count's first word comes with the next step
   });
 
   it('knocks down a board the round doesn’t count, but scores nothing on it', () => {
