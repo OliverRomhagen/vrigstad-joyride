@@ -10,7 +10,7 @@ import { type Car, CarMode } from './cars';
 import { WandEnd } from './cat-wand';
 import { command } from './command-args';
 import { type Commands, type Outcome, refuse } from './commands';
-import { fine, fmtKr, pay, type Wallet } from './economy';
+import { fine, pay, type Wallet } from './economy';
 import type { Emoting } from './emotes';
 import { type Health, HP_MAX, wrecked } from './health';
 import { INTERACTION_REFUSAL, Interactions } from './interactions';
@@ -27,8 +27,7 @@ import {
   tooFastToTake,
 } from './player';
 import type { Wanted } from './police';
-import { RadioEvent, withRadio } from './sim/police-radio';
-import { toastSecs } from './sim/toast-secs';
+import type { GameEvents } from './sim/events';
 import { Locomotion } from './sim/vehicle-spec';
 import { NOBODY_NOTICED } from './sim/witness-modes';
 import type { Stamina } from './stamina';
@@ -74,7 +73,7 @@ export interface ActionsDeps extends Omit<ActionOffersDeps, 'game' | 'places'> {
   stowForCar(): void; // getting into a car: what doesn't stay in your hands there goes in your pocket, and the bag hears of it (sim/inventory.ts stowForCar)
   drawHealth(): void;
   titleCard(title: string, msg: string, secs?: number): void; // secs: how long it stays on screen, else TITLE_CARD_S; it holds you still for TITLE_CARD_S at most
-  radio(e: RadioEvent): string; // the police radio's line for this moment (sim/police-radio.ts)
+  events: Pick<GameEvents, 'emit'>; // Gripen! raises `caught` (sim/events.ts)
   respawned?(): void; // you are put back somewhere safe, however it came (Gripen!, R, knocked out): whoever was after you loses you
   caught(): void; // Gripen!, however it came: a night heist that runs (lab heist) ends, and its loot goes back
   abandonHeist(): void; // back to Torget or a safehouse without Gripen! (R, a knock-out): a running night heist ends the same way
@@ -379,21 +378,20 @@ export class Actions {
     wanted.clear();
     this.busted(stars);
   };
-  // the fine goes by the stars you had, which are already cleared
+  // the fine goes by the stars you had, which are already cleared; the Gripen! card is the `caught` event's to show
+  // (wanted-reactions.ts)
   busted = (stars = 0) => {
-    const { health, wallet, drawHealth, titleCard, caught, radio } = this.g;
-    const said = radio(RadioEvent.CAUGHT); // asked before the respawn, so it names the street you were caught on
+    const { game, player, health, wallet, drawHealth, caught, events } = this.g;
+    const T = game.pcar ?? player; // where you were caught, taken before the respawn puts you at Torget
+    const x = Math.round(T.x),
+      z = Math.round(T.z);
     caught();
     const fineKr = fine(wallet.kr, stars);
     pay(wallet, fineKr);
     this.respawn();
     health.hp = HP_MAX;
     drawHealth();
-    const msg = withRadio(
-      'Busted. The police ' + (fineKr ? 'fine you ' + fmtKr(fineKr) + ' and ' : '') + 'drop you off at Torget.',
-      said,
-    );
-    titleCard('Gripen!', msg, said ? toastSecs(msg) : undefined); // a radio line makes the card long: it stays on screen long enough to read, as a toast does, though you move again after TITLE_CARD_S
+    events.emit('caught', { stars, fineKr, x, z });
   };
   // out of stamina in deep water (#92): Torget and the stars cleared, as Gripen!, but no fine, as the police didn't catch
   // you; and a night heist ends as on R or a knock-out

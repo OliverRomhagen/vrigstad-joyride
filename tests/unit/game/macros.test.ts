@@ -498,6 +498,7 @@ describe('built-in macros', () => {
       spawnCar: (x, z, h): PoliceCar => ({ x, z, h, vh: h, v: 0, rev: 0, stuck: 0, revSteer: 1, dmg: 0 }),
       removeCar: () => {},
       drive: () => {},
+      events: { emit: () => {} },
       toast: () => {},
       drawStars: () => {},
       showEvading: () => {},

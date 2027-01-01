@@ -1,0 +1,143 @@
+// The game's events (#367): named things that happened, in the past tense, which the rules raise and anything else
+// listens to: the HUD, the sounds, the Log, later the village's paper (#3033) and the room (#1305). A new reaction to
+// something is a listener in its own module, not an edit to the rule where it happens (ARCHITECTURE.md, "Commands in,
+// events out"). Plain data, no DOM: an event's payload is what a peer would be sent.
+//
+// An event raised during a step is queued and delivered after it (the loop flushes after each step, and at the start of
+// each frame for what a command raised between frames), so a listener never changes the step that raised it.
+//
+// Once the room sends events on (#1305), their names and payloads are part of the protocol: renaming one, or changing
+// what a field means, bumps PROTOCOL_VERSION (net/relay-protocol.ts). A payload is plain data, every number finite, and
+// small (EVENT_MAX_BYTES), as it rides in its owner's message of each tick.
+
+import type { RadioEvent } from './police-radio';
+
+/**
+ * Who sees an event in a multiplayer room. Declared for every event, with no default: a room is one village (#737), so
+ * `ROOM` is the usual answer, and an `OWN` event says beside it why only its player sees it. Seeing isn't changing: a
+ * listener that changes a player's own state (their stars on the HUD, their wallet) acts only on events from
+ * `EventOrigin.LOCAL`, and one that only shows or plays something may act on a friend's too.
+ */
+export const Reach = {
+  /** everyone in the room: the room's code sends it on by itself, so a friend's plays out as your own */
+  ROOM: 'room',
+  /** only the player it happened to, such as money into their own wallet */
+  OWN: 'own',
+} as const;
+type Reach = (typeof Reach)[keyof typeof Reach];
+
+/** Where an event came from: this game today; once the room sends events on, a peer's too, which are never sent on again. */
+export const EventOrigin = { LOCAL: 'local' } as const;
+type EventOrigin = (typeof EventOrigin)[keyof typeof EventOrigin];
+
+/** The most one event's payload may take as JSON (bytes): up to eight ride in a tick's message beside its cars. */
+export const EVENT_MAX_BYTES = 256;
+
+/** A star was added to your wanted level (police.ts, Wanted.addStar). */
+export interface StarAdded {
+  /** the wanted level after it, 1 to 3 */
+  readonly stars: number;
+  /**
+   * why, as your toast says it (what was shouted, then what happened, in English UI); none for a star that comes
+   * without a word. Only this game's own toast reads it: it becomes a reason's id before events go to the room (#1305)
+   */
+  readonly why?: string;
+  /** the police radio's moment that answers it (police-radio.ts): each game rolls its own line for it */
+  readonly radio: RadioEvent;
+}
+
+/** Gripen! The police caught you (actions.ts, Actions.busted): fined and dropped off at Torget. */
+export interface Caught {
+  /** the stars you had, already cleared */
+  readonly stars: number;
+  /** the fine paid (kr), 0 when you had nothing */
+  readonly fineKr: number;
+  /** where you were caught (m, whole metres): the radio names its street, though you are at Torget by the time it's heard */
+  readonly x: number;
+  readonly z: number;
+}
+
+/** Every event's payload, by its name (kebab-case, past tense). */
+export interface GameEventPayloads {
+  'star-added': StarAdded;
+  caught: Caught;
+}
+export type GameEventName = keyof GameEventPayloads;
+
+/** What every event declares. A receiver's checks of each field (as net/session.ts checks a snapshot's) go here with #1305. */
+interface EventDeclaration {
+  readonly reach: Reach;
+}
+
+/** Every event, declared once: a new one doesn't typecheck until it is here, with its reach. */
+export const GAME_EVENTS = {
+  'star-added': { reach: Reach.ROOM },
+  caught: { reach: Reach.ROOM },
+} as const satisfies { readonly [K in GameEventName]: EventDeclaration };
+
+type Listener<K extends GameEventName> = (payload: GameEventPayloads[K], origin: EventOrigin) => void;
+
+/** The most events one flush delivers, those its listeners raise included: past it, listeners are raising each other. */
+export const MAX_FLUSH_EVENTS = 1000;
+
+/** One queued event, by its name: the pair stays matched, as emit typed it. */
+type Queued = { [K in GameEventName]: { readonly name: K; readonly payload: GameEventPayloads[K] } }[GameEventName];
+
+/** The bus: rules `emit`, the loop `flush`es after each step, and listeners `on` get each event once, in the order raised. */
+export class GameEvents {
+  private readonly queue: Queued[] = [];
+  private readonly listeners: { [K in GameEventName]?: Listener<K>[] } = {};
+
+  /** Raises an event from this game: it is delivered at the next flush, not now. */
+  emit<K extends GameEventName>(name: K, payload: GameEventPayloads[K]): void {
+    this.queue.push({ name, payload } as Queued);
+  }
+
+  /** Listens to one event; the function it returns takes the listener out again, as the console's hooks do. */
+  on<K extends GameEventName>(name: K, listener: Listener<K>): () => void {
+    let list = this.listeners[name] as Listener<K>[] | undefined;
+    if (!list) {
+      list = [];
+      (this.listeners as Record<K, Listener<K>[]>)[name] = list;
+    }
+    list.push(listener);
+    return () => {
+      const i = list.indexOf(listener);
+      if (i >= 0) list.splice(i, 1);
+    };
+  }
+
+  /** Events raised and not yet delivered. */
+  get pending(): number {
+    return this.queue.length;
+  }
+
+  /**
+   * Delivers every queued event, in the order raised, and those its listeners raise after them. A listener that throws
+   * doesn't stop the others: the first error is thrown again once the queue is empty, so it still shows.
+   */
+  flush(): void {
+    if (this.queue.length === 0) return;
+    let failed: { error: unknown } | null = null;
+    let delivered = 0;
+    while (this.queue.length > 0) {
+      if (++delivered > MAX_FLUSH_EVENTS) {
+        const loop = this.queue[0]?.name;
+        this.queue.length = 0;
+        throw new Error(`Events: over ${MAX_FLUSH_EVENTS} in one flush, listeners raise each other (${loop})`);
+      }
+      const event = this.queue.shift() as Queued;
+      // a copy: a listener that takes itself, or another, out while this event is delivered doesn't skip the next one
+      const list = this.listeners[event.name]?.slice() as Listener<typeof event.name>[] | undefined;
+      if (!list) continue;
+      for (const listener of list) {
+        try {
+          (listener as (payload: typeof event.payload, origin: EventOrigin) => void)(event.payload, EventOrigin.LOCAL);
+        } catch (error) {
+          failed ??= { error };
+        }
+      }
+    }
+    if (failed) throw failed.error;
+  }
+}

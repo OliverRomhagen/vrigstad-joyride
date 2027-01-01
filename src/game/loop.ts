@@ -49,6 +49,7 @@ import { poseThrown, releaseThrown } from './render/thrown-pose';
 import type { ToonStyle } from './render/toon-style';
 import { type Rock, rockLean, stepRock } from './sim/body-recoil';
 import { bodyRadius, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
+import type { GameEvents } from './sim/events';
 import { FixedStep, MAX_STEPS_PER_FRAME, STEP_S, stepTimeMs } from './sim/fixed-step';
 import { downShare, isDown, type Knockdown, standUp, stepKnockdown } from './sim/knockdown';
 import { type ClimbAt, ClimbEnd, type ClimbState, climb, grab } from './sim/ladder';
@@ -104,6 +105,7 @@ export interface GameLoopDeps {
   places: Pick<Places, 'inside'>;
   readonly posing: boolean; // the character builder is open (#18): you stand still to be looked at
   wanted: Pick<Wanted, 'update'>;
+  events: Pick<GameEvents, 'flush'>; // the game's events (sim/events.ts): delivered after each step, and at each frame's start
   cars: readonly Car[];
   startCam: readonly [yaw: number, pitch: number];
   barMat: THREE.MeshBasicMaterial; // the police light bars
@@ -471,6 +473,7 @@ export class GameLoop {
       frameS = (now - this.last) / 1000,
       dt = clamp(frameS, 0, STEP_S * MAX_STEPS_PER_FRAME); // for what is drawn: the camera, the HUD and the effects ease by the frame's time
     this.last = now;
+    g.events.flush(); // what a command raised between frames (R, the console), paused or not, as a paused game takes no steps
     if (game.paused) {
       if (g.passPausedTime(frameS)) this.drawnPaused = false; // the time of day doesn't pause: the clock is real time
       // the scene stands still but for the time of day: draw it as the menu opens, and again only when it changed, rather than
@@ -508,6 +511,7 @@ export class GameLoop {
       const atMs = stepTimeMs(now, n - 1, this.clock.alpha);
       for (const update of this.stepStarts) update(atMs); // booked with the step's first lap
       this.step(STEP_S, mx, my);
+      g.events.flush(); // after the step that raised them, so no listener changes it
     }
     this.drawFrame(now, dt, steps * STEP_S);
     g.perf.endFrame(steps);

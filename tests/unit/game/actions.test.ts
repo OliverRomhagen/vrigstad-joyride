@@ -17,7 +17,9 @@ import { Locomotion } from '#game/sim/vehicle-spec';
 import { newStamina, STAMINA_S } from '#game/stamina';
 import { newGameState, newViewState } from '#game/state';
 import { throwDriver } from '#game/thrown-driver';
+import { reactToWanted, type WantedReactionsDeps } from '#game/wanted-reactions';
 import { HEALTH_CENTRE, landmarkPoint } from '#world/landmarks';
+import { eventsAtOnce } from './sim/events-at-once';
 import { throwWorld } from './throw-world';
 
 // A parked car 2 m east of (0, 0), facing north; only the fields E reads and writes.
@@ -107,6 +109,9 @@ function actions(
   const health = { hp: 7, calm: 0, god: false },
     stamina = newStamina(),
     wallet = { kr: o.kr ?? 0 };
+  const { bus, events } = eventsAtOnce();
+  // the police radio, silent: the radio's own tests are in sim/police-radio.test.ts; a test may give it a line
+  const radio: { say: WantedReactionsDeps['radio'] } = { say: () => '' };
   const g: ActionsDeps = {
     game,
     view,
@@ -172,7 +177,7 @@ function actions(
       cardSecs.push(secs);
     },
     sayLater: l => void calls.push('later ' + l),
-    radio: () => '', // silent: the radio's own tests are in sim/police-radio.test.ts
+    events,
     pickLine: a => a[0],
     caught: () => void calls.push('caught'),
     pickup: o.pickup
@@ -225,10 +230,18 @@ function actions(
     inDriverSeat: false,
     hasDriverSeat: false,
   };
+  // the Gripen! card, as the game shows it when Actions raises `caught` (wanted-reactions.ts)
+  reactToWanted(bus, {
+    drawStars: () => {},
+    toast: m => g.toast(m),
+    titleCard: (t, m, secs) => g.titleCard(t, m, secs),
+    radio: (e, at) => radio.say(e, at),
+  });
   const a = new Actions(g);
   a.registerCommands(commands);
   return {
     a,
+    radio,
     deps: g,
     commands,
     ran,
@@ -1004,8 +1017,8 @@ describe('Actions after a chase or a crash', () => {
     t.player.x = 120;
     t.player.z = -40;
     let at: [number, number] | null = null;
-    t.deps.radio = () => {
-      at = [t.player.x, t.player.z];
+    t.radio.say = (_e, p) => {
+      at = p ? [p.x, p.z] : null;
       return '”Ja känner din mor, ska du veta.”';
     };
     t.a.busted();
