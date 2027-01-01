@@ -57,6 +57,7 @@ export class RoomNames {
   // what the room shows each player as, by id: the host's table as last heard, or the host's own, and the names of those
   // who left, kept for their entries until the room ends
   private readonly shownById = new Map<string, string>();
+  private changeCount = 0; // goes up whenever shownById does: a top ten shown redraws with the new names
   private saidShown = ''; // the name this player was last told they have
   // as a guest: which of the next snapshots carry the name, and when one last did (ms, this clock)
   private nameLeft = NAME_REPEATS;
@@ -81,6 +82,11 @@ export class RoomNames {
   /** The name the room shows the player `id` by, as the host gave it; null before the host has said. */
   nameOf(id: string): string | null {
     return this.shownById.get(id) ?? null;
+  }
+
+  /** Goes up whenever `nameOf` may give something else. */
+  get changes() {
+    return this.changeCount;
   }
 
   /** Someone new is heard: this player's name goes with the next snapshots, not up to NAME_REFRESH_MS later. */
@@ -140,7 +146,7 @@ export class RoomNames {
   fromHost(table: NameTable, t: number | null) {
     if (t === null ? this.tableAt !== Number.NEGATIVE_INFINITY : t <= this.tableAt) return;
     if (t !== null) this.tableAt = t;
-    for (const [id, shown] of table) this.shownById.set(id, shown);
+    this.show(table);
     const mine = table.find(([id]) => id === this.g.me);
     if (mine) this.tell(mine[1]);
   }
@@ -148,6 +154,7 @@ export class RoomNames {
   /** The room ended, or this player is in another: no names, and the host's next table is taken whatever its time. */
   reset() {
     this.shownById.clear();
+    this.changeCount++;
     this.askedById.clear();
     this.numberById.clear();
     this.givenById.clear();
@@ -191,13 +198,22 @@ export class RoomNames {
     for (const id of order) table.push([id, this.givenById.get(id)?.shown ?? '']);
     const changed = JSON.stringify(table) !== JSON.stringify(this.table);
     this.table = table;
-    for (const [id, shown] of table) this.shownById.set(id, shown);
+    this.show(table);
     if (changed) this.tableLeft = TABLE_REPEATS;
     // alone, the host is shown to nobody: nothing to tell, and a name told in a room is taken back
     if (this.askedById.size) this.tell(hostShown);
     else if (this.saidShown) {
       this.saidShown = '';
       this.g.named?.('', true);
+    }
+  }
+
+  // the names in `table` as the room shows them
+  private show(table: NameTable) {
+    for (const [id, shown] of table) {
+      if (this.shownById.get(id) === shown) continue;
+      this.shownById.set(id, shown);
+      this.changeCount++;
     }
   }
 

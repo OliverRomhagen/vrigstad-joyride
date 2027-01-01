@@ -486,6 +486,21 @@ is `toyHits` (`damage`, the default, or `paint`), set by the host's switch "Toy 
 Friends tab (a guest sees it, greyed), their `room toy-hits` console line or `?toy-hits=` in their
 address; a friendly-fire rule comes later.
 
+**Names and the room's top tens** (#3001; `src/game/net/room-names.ts`, `src/game/net/room-records.ts`). A player
+sets a name once, in the Friends tab, kept between visits under its own key (`src/game/player-profile.ts`; the rules a
+name keeps are `src/game/sim/player-name.ts`). A guest's name rides its first three snapshots as `name`, again when it
+hears someone new or the name changes, and one every 2 s. The host keeps the one table of who is shown as what, and
+sends it as `names` the way it sends the rules: with the welcome, the next three snapshots after a change and one a
+second. The first to come keeps a name and the host's own always wins; the others get "Mikael 2", and a name the
+rules refuse, or none, is "Spelare n", by the order the players came. A guest keeps its own name and is told in a
+toast what the room calls it; until the host has said, a player is shown by no name at all. Each player's top tens
+(`src/game/records-store.ts`) go as `records: { full, byId: [id, values][] }`, taking a snapshot's place reliably at
+most once every 2 s: the whole table once someone new is heard, else only what changed. The receiver checks each
+record's id and values, sorts them by its own order and its own checks (`believableTime`), and only shows them, beside
+its own, with the host's names: nothing of another player's is saved. A player's entries stay after they leave, until
+the room ends with its host. Names are unique only within a room: across rooms, and kept for good, they need the
+server leaderboard in #2696.
+
 **RC planes shooting each other** (#703; `src/game/net/toy-fights.ts`). The shooter tests its own
 shots against the other planes as it draws them and counts what landed: a running total per victim, which rides its
 own plane in every snapshot as `hitsOn: { [victim]: { n, ammo } }` (only victims hit in the last 2 s), so a fight adds

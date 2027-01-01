@@ -4,11 +4,13 @@
 // game's messages and nothing of how they travel, so any connector can carry it. No three.js or DOM here.
 import type { Car } from '#game/cars';
 import { DMG_MAX } from '#game/health';
+import type { OthersRecords, RecordsStore } from '#game/records-store';
 import { AMMOS, type Ammo, type AmmoId } from '#game/sim/ammo';
 import { ToyKind } from '#game/sim/toy-kinds';
 import { type GunPart, type ToyBuild, ToySlot } from '#game/sim/toy-parts';
 import { type CarType, DRIVEN_TYPES } from '#game/sim/vehicle-spec';
 import { isNameMessage, isNameTable, type NameTable, RoomNames, type RoomNamesDeps } from './room-names';
+import { isRecordsMessage, type RecordsMessage, RoomRecords } from './room-records';
 import { DEFAULT_ROOM_RULES, isRoomRules, type RoomRules, ToyHits } from './room-rules';
 import {
   type CarMessage,
@@ -82,9 +84,16 @@ const MAX_POS_M = 1500,
  * claim it. Snapshots go 15 times a second, so one may be lost; everything about cars goes reliably. In a room with the
  * toys, the room's rules (the host's) ride the reliable welcome, the next RULES_REPEATS snapshots after they change and a
  * snapshot every RULES_REFRESH_MS; the toys' fights ride the snapshots (net/toy-fights.ts). The players' names ride the
- * same way (room-names.ts): a guest's own `name` to the host, and the host's table of `names` to everyone.
+ * same way (room-names.ts): a guest's own `name` to the host, and the host's table of `names` to everyone. Each
+ * player's top tens (room-records.ts) take a snapshot's place now and then, as `{ snap, records }` sent reliably.
  */
-type Message = CarMessage & { snap?: Snapshot; rules?: RoomRules; name?: string; names?: NameTable };
+type Message = CarMessage & {
+  snap?: Snapshot;
+  rules?: RoomRules;
+  name?: string;
+  names?: NameTable;
+  records?: RecordsMessage;
+};
 
 /** Draws the other players: render/remote-players.ts in the game. */
 export interface RemoteView {
@@ -132,6 +141,8 @@ export interface SessionDeps {
   rules?: RoomRules;
   /** this player's name, and what the host shows them as (room-names.ts); left out, the room hears no name of theirs */
   names?: Omit<RoomNamesDeps, 'me'>;
+  /** this player's top tens, which the room hears (room-records.ts); left out, with no names, the room hears none */
+  records?: Pick<RecordsStore, 'tables'>;
 }
 
 const isNum = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
@@ -247,7 +258,8 @@ const valid = (m: Message) =>
   (m.drivers === undefined || isDrivers(m.drivers)) &&
   (m.rules === undefined || isRoomRules(m.rules)) &&
   (m.name === undefined || isNameMessage(m.name)) &&
-  (m.names === undefined || isNameTable(m.names));
+  (m.names === undefined || isNameTable(m.names)) &&
+  (m.records === undefined || isRecordsMessage(m.records));
 
 /**
  * A player shown: their snapshots, when one last came (ms, this clock), the delays of the last few, and where this
@@ -299,6 +311,7 @@ export class Session {
   private rulesAt = Number.NEGATIVE_INFINITY; // the host's time (ms) of the snapshot whose rules were last taken
   private readonly fights: ToyFights | null; // the planes' fights, with the toys
   private readonly names: RoomNames | null; // the players' names, the host's table of them; null with no name to tell
+  private readonly records: RoomRecords | null; // the room's top tens, shown by the names
 
   constructor(g: SessionDeps) {
     this.g = g;
@@ -312,7 +325,12 @@ export class Session {
       send: m => (this.hosting ? this.reply(m) : this.send(m, true)),
     });
     this.ownRules = { ...DEFAULT_ROOM_RULES, ...g.rules };
-    this.names = g.names ? new RoomNames({ ...g.names, me: transport.me }) : null;
+    const names = g.names ? new RoomNames({ ...g.names, me: transport.me }) : null;
+    this.names = names;
+    this.records =
+      names && g.records
+        ? new RoomRecords({ own: g.records, nameOf: id => names.nameOf(id), nameChanges: () => names.changes })
+        : null;
     const { toys } = g;
     this.fights = toys
       ? new ToyFights({
@@ -341,6 +359,11 @@ export class Session {
   /** The name the room shows the player `id` by, as its host gave it: null before the host has said (room-names.ts). */
   nameOf(id: string): string | null {
     return this.names?.nameOf(id) ?? null;
+  }
+
+  /** The others' top tens in this room, by the host's names, to mix in with this player's own; null without them. */
+  get roomRecords(): OthersRecords | null {
+    return this.records;
   }
 
   /** whether this player is the room's host */
@@ -421,6 +444,7 @@ export class Session {
     this.rulesAt = Number.NEGATIVE_INFINITY; // another host's snapshots run on another clock
     this.welcomed.clear();
     this.names?.reset(); // another room's, or the room that ended with its host
+    this.records?.reset();
     if (this.hosting) {
       // a guest whose host left plays on alone by the room's rules as they were
       if (!wasHosting) this.ownRules = { ...this.hostRules };
@@ -439,6 +463,7 @@ export class Session {
     if (last === undefined) {
       this.handoverUntil.set(from, clock + HANDOVER_MS);
       this.names?.heardNew(); // someone new hears this player's name with the next snapshots
+      this.records?.heardNew(); // and the whole table of their top tens
     }
     // the host is back after a silence, in which a request of this player's may have been lost
     else if (from === this.host && clock - last > SILENT_MS) this.cars.askHost();
@@ -459,6 +484,7 @@ export class Session {
     } else if (from === this.host) this.cars.fromHost(m);
     if (m.rules && from === this.host && !this.hosting) this.hostRulesFrom(m.rules, m.snap ? m.snap.t : null);
     if (m.names && from === this.host && !this.hosting) this.names?.fromHost(m.names, m.snap ? m.snap.t : null);
+    if (m.records) this.records?.from(from, m.records);
     if (m.snap) this.snapshot(from, m.snap, clock);
     if (this.hosting) this.sendReplies(clock); // here too: a host in the background answers though its frames stopped
   };
@@ -562,6 +588,7 @@ export class Session {
     transport.close();
     for (const id of [...this.heard.keys()]) this.drop(id);
     this.names?.reset();
+    this.records?.reset();
     this.g.toys?.seat(0); // alone again: the toys belong to the first stand
   }
 
@@ -598,7 +625,9 @@ export class Session {
       // the host's table of names, or this guest's own name, when it's due; left out, JSON leaves the field out
       if (this.names && this.hosting) m.names = this.names.tableToSend(clock);
       else if (this.names) m.name = this.names.nameToSend(clock);
-      this.send(m, false);
+      // the top tens in this snapshot's place, reliably, when they're due: a lost one isn't sent again for long
+      m.records = this.records?.toSend(clock);
+      this.send(m, !!m.records);
     }
     this.follow(g.transport.host);
     // not the host: nobody takes their place while they are away (a locked phone), and what they settled stands

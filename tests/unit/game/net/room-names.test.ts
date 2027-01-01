@@ -1,62 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { LoopbackHub } from '#game/net/loopback';
 import { isNameTable, RoomNames, unnamed } from '#game/net/room-names';
-import { Session } from '#game/net/session';
-import type { CarLook } from '#game/net/snapshots';
-
-const look: CarLook = { type: 'volvo', model: null, color: '#27406b' };
-const FRAME_MS = 16;
-
-/** A room of players who stand still at Torget, with no cars: each a session over the loopback, with a name of their own. */
-function room() {
-  const hub = new LoopbackHub();
-  let now = 0;
-  const players: { session: Session }[] = [];
-  function join(me: string, name: string) {
-    const p = { name, told: [] as string[] },
-      transport = hub.join(me),
-      session = new Session({
-        transport,
-        clock: () => now,
-        local: () => ({ x: 0, z: 0, h: 0, vh: 0, v: 0, y: 0, phase: 0, hidden: false }),
-        carrier: () => null,
-        drawnAt: () => {},
-        remotes: { show: () => {}, remove: () => {} },
-        cars: {
-          cars: [],
-          seeded: [],
-          seededAt: [],
-          replacementOf: () => null,
-          canSell: () => false,
-          driven: () => null,
-          look: () => look,
-          modelOf: () => null,
-          replaces: () => false,
-          setReplaceable: () => {},
-          addCar: () => {
-            throw new Error('no cars in this room');
-          },
-          removeCar: () => {},
-          rebuilt: () => {},
-          placeCar: () => {},
-          placeAfterSteps: () => {},
-          lostCar: () => {},
-        },
-        names: { own: () => p.name, named: (shown, isOwn) => void p.told.push(isOwn ? `(own) ${shown}` : shown) },
-      }),
-      player = { p, session, transport };
-    players.push(player);
-    return player;
-  }
-  function run(ms: number) {
-    for (const end = now + ms; now < end; ) {
-      now += FRAME_MS;
-      hub.advance(now);
-      for (const { session } of players) session.update();
-    }
-  }
-  return { join, run };
-}
+import { room } from './room-fixture';
 
 describe('Names in a room', () => {
   it('shows each player by the host’s table: the first to come keeps a name, the next get a number', () => {
