@@ -418,9 +418,10 @@ export function registerRapierDriveTunables(t: Tunables): void {
     max: 0.6,
     help: 'of its wall a held slide charges a turbo from, when that is less than drift-charge-slip; up to drift-at-wall',
   });
+  // never 0: a slide left at its wall would then keep its speed and never wash out
   add('drift-wall-drag', 'DRIFT_WALL_DRAG', {
     unit: 'm/s²',
-    min: 0,
+    min: 0.5,
     max: 20,
     help: 'what a slide at its wall loses, in place of what the throttle gives one held off it, so one left alone washes out with no turbo',
   });
