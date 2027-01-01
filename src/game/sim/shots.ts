@@ -695,6 +695,16 @@ const KNOCK_DOWN_FROM_NS = 100;
 /** Whether a knock (gegga) that pushes `pushNs` (N·s, a headshot's extra included) puts who it hits on the ground. */
 export const knocksDown = (pushNs: number) => pushNs >= KNOCK_DOWN_FROM_NS;
 
+// a shot on someone lying on the ground jolts the body (#2909) at this speed for each N·s of its push: the Minigun's
+// 16 N·s a twitch, the Pickadoll's 40 N·s 3 m/s, about a metre, and from about 67 N·s (a rifle) the cap on a jolt,
+// sim/ragdoll.ts' DOWN_SHOVE.MAX_MS
+const DOWN_JOLT_MS_PER_NS = 0.075;
+/**
+ * How fast a shot that pushes `pushNs` (N·s) jolts someone lying on the ground (m/s, before the jolt's cap): 0 for one
+ * too light to make someone standing stumble, an RC toy's pellet or a drop of a rain.
+ */
+export const downJoltMsOf = (pushNs: number) => (stumbles(pushNs) ? pushNs * DOWN_JOLT_MS_PER_NS : 0);
+
 const CAR_HOLD_NS = 60, // a parked car's brakes hold against a smaller push: a light shot marks it, a rifle's shoves it
   CAR_SLIDE_M_PER_NS = 0.0035; // past that, it slides this far for each N·s of the push
 
@@ -811,25 +821,28 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit, ownCar: C
     const hit = cast
       ? castOrGround(cast, x0, y0, z0, s.x, s.y, s.z, world, out, DRAWN_GROUND_STEP_M, STEP_CLEAR_OF_GROUND_M)
       : hitAt(s, world, out);
-    // you, for a shot that can hit you: when you are nearer along the step than what it met, cover and all, it meets you
-    if (world.you && hitsYou(s, x0, y0, z0, world.you, hit, cast ? out : null, out)) {
-      surface(out, HitKind.PERSON, YOU_TARGET, -out.dx, 0, -out.dz);
-      out.fliesOn = false;
-      return ShotStep.HIT;
-    }
     // someone lying on the ground, nearer along the step than what it met
     // a shot with a fuse goes on to the ground past them and lies there, as it does past anyone lying down
+    let onBody = false;
     if (world.lying?.length && !fuseS) {
       const len = Math.hypot(s.x - x0, s.y - y0, s.z - z0),
         hitT = !hit ? 1 : len > 1e-6 ? Math.hypot(hit.x - x0, hit.y - y0, hit.z - z0) / len : 0;
       // out may hold the cast's hit, but its share is read: written over only when the body is nearer
-      if (lyingHit(x0, y0, z0, s.x, s.y, s.z, world.lying, hitT, out) !== null) {
-        s.x = out.x;
-        s.y = out.y;
-        s.z = out.z;
-        out.fliesOn = false; // a paintball bursts on a body
-        return ShotStep.HIT;
-      }
+      onBody = lyingHit(x0, y0, z0, s.x, s.y, s.z, world.lying, hitT, out) !== null;
+    }
+    // you, for a shot that can hit you: when you are nearer along the step than what it met, cover and all, it meets
+    // you. A body lying between is cover too (#2825): out then holds where the shot meets it
+    if (world.you && hitsYou(s, x0, y0, z0, world.you, onBody ? out : hit, onBody ? out : cast ? out : null, out)) {
+      surface(out, HitKind.PERSON, YOU_TARGET, -out.dx, 0, -out.dz);
+      out.fliesOn = false;
+      return ShotStep.HIT;
+    }
+    if (onBody) {
+      s.x = out.x;
+      s.y = out.y;
+      s.z = out.z;
+      out.fliesOn = false; // a paintball bursts on a body
+      return ShotStep.HIT;
     }
     if (hit) {
       hit.fliesOn = bounce(s, hit);

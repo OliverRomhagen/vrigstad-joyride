@@ -90,7 +90,7 @@ body { isolation: isolate; }
 .heist-mark.on { opacity: .9; }
 .heist-mark.alert { width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 6px; font-size: 17px; background: var(--alarm); }
 @media (prefers-reduced-motion: no-preference) { .heist-mark { transition: opacity .15s ease-in; } .heist-mark.on { transition: opacity .3s ease-out; } }
-/* a witness on the phone to the police (?lab=witnesses, src/game/witness-hud.ts): a ring over their head that fills as the call goes through */
+/* a witness on the phone to the police (src/game/witness-hud.ts): a ring over their head that fills as the call goes through */
 #witness-rings { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .witness-ring { position: absolute; left: 0; top: 0; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; display: grid; place-items: center; opacity: 0;
   background: conic-gradient(var(--alarm) var(--fill, 0%), rgba(16, 22, 20, .85) var(--fill, 0%)); box-shadow: 0 0 0 2px rgba(244, 241, 230, .85); }

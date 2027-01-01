@@ -186,7 +186,7 @@ export class Wanted {
   private graph: RoadGraph | null = null; // the streets-only DRIVE graph, built the first time a car needs a route
   private readonly steerOut = { x: 0, z: 0 }; // steerPoint's result, reused so a frame allocates nothing
   private callIn = false; // a star was set: the next update tells every police car where you are, as the radio would
-  // where the last call said the crime was, while `toldAt` is set (a witness's call, lab witnesses): what the radio tells
+  // where the last call said the crime was, while `toldAt` is set (a witness's call): what the radio tells
   // the police, in place of where you are
   private readonly told = { x: 0, z: 0 };
   private toldAt = false;
