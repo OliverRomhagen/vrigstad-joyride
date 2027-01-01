@@ -228,12 +228,12 @@ describe('the range area', () => {
 
 describe('the end of a round', () => {
   it('says how it went by its score: poor under 120, good from 300, a record above all', () => {
-    expect(verdictOf(PISTOLSERIEN, 119, false)).toBe(GalleryVerdict.POOR);
-    expect(verdictOf(PISTOLSERIEN, 120, false)).toBe(GalleryVerdict.DECENT);
-    expect(verdictOf(PISTOLSERIEN, 299, false)).toBe(GalleryVerdict.DECENT);
-    expect(verdictOf(PISTOLSERIEN, 300, false)).toBe(GalleryVerdict.GOOD);
-    expect(verdictOf(PISTOLSERIEN, 5, true)).toBe(GalleryVerdict.RECORD);
-    expect(verdictOf(PISTOLSERIEN, 0, true)).toBe(GalleryVerdict.POOR); // a first round of nothing is no record to cheer
+    expect(verdictOf(PISTOLSERIEN, WeaponId.PICKADOLL, 119, false)).toBe(GalleryVerdict.POOR);
+    expect(verdictOf(PISTOLSERIEN, WeaponId.PICKADOLL, 120, false)).toBe(GalleryVerdict.DECENT);
+    expect(verdictOf(PISTOLSERIEN, WeaponId.PICKADOLL, 299, false)).toBe(GalleryVerdict.DECENT);
+    expect(verdictOf(PISTOLSERIEN, WeaponId.PICKADOLL, 300, false)).toBe(GalleryVerdict.GOOD);
+    expect(verdictOf(PISTOLSERIEN, WeaponId.PICKADOLL, 5, true)).toBe(GalleryVerdict.RECORD);
+    expect(verdictOf(PISTOLSERIEN, WeaponId.PICKADOLL, 0, true)).toBe(GalleryVerdict.POOR); // a first round of nothing is no record to cheer
   });
 
   it('offers the score as program 1’s record, higher is better, and shows the best', () => {
@@ -349,7 +349,7 @@ describe('each gun’s round (#2303)', () => {
   it('plays Pistolserien exactly as program 1 was: the same order of the same boards', () => {
     const seq = gallerySequence(PISTOLSERIEN);
     expect(seq.map(l => [l.board, l.fromS, l.toS])).toEqual(PROGRAM_1_ORDER);
-    expect(PISTOLSERIEN).toMatchObject({ seed: 545, roundS: 45, lightings: 14, litTimes: 2, scoresDistance: true });
+    expect(PISTOLSERIEN).toMatchObject({ seed: 545, roundS: 45, lightings: 14, litTimes: 2, flatTimes: null });
     expect(PISTOLSERIEN.boards).toEqual(Array.from({ length: BOARD_COUNT }, (_b, k) => k));
   });
 
@@ -412,15 +412,15 @@ describe('each gun’s round (#2303)', () => {
     expect(near.score).toBe(0);
   });
 
-  it('scores every hit in Korthållet ×1, however far it was fired from, and a lit one ×3', () => {
+  it('scores every hit in Korthållet ×4, however far it was fired from, and a lit one ×3 on top', () => {
     const r = shooting(KORTHALLET),
       dark = KORTHALLET.boards.find(k => !isLit(r, k))!;
-    expect(hitBoard(r, dark, 10, 20, IS_FOR_BEST)).toBe(10);
-    expect(hitBoard(r, dark, 10, 52, IS_FOR_BEST)).toBe(10);
+    expect(hitBoard(r, dark, 10, 20, IS_FOR_BEST)).toBe(40);
+    expect(hitBoard(r, dark, 10, 52, IS_FOR_BEST)).toBe(40);
     const [first] = r.lightings;
     runTo(r, COUNT_S + first.fromS + 0.05);
     expect(isLit(r, first.board)).toBe(true);
-    expect(hitBoard(r, first.board, 5, 45, IS_FOR_BEST)).toBe(15);
+    expect(hitBoard(r, first.board, 5, 45, IS_FOR_BEST)).toBe(60);
   });
 
   it('triples a lit board’s hit in Långhållet', () => {
@@ -472,10 +472,19 @@ describe('each gun’s round (#2303)', () => {
     expect(records.best(galleryRecordId(r.weapon))).toBeNull();
   });
 
-  it('says how a round went by its own program’s scores', () => {
-    expect(verdictOf(KORTHALLET, KORTHALLET.poorBelow - 1, false)).toBe(GalleryVerdict.POOR);
-    expect(verdictOf(KORTHALLET, KORTHALLET.goodFrom, false)).toBe(GalleryVerdict.GOOD);
-    expect(verdictOf(LANGHALLET, LANGHALLET.poorBelow, false)).toBe(GalleryVerdict.DECENT);
+  it('says how a round went by its own program’s scores, and a gun’s own where it has them', () => {
+    const { ALGSTUDSARE, HAGELBOSSA, LUFTGEVAR, MINIGUN, PICKADOLL, REPAN } = WeaponId;
+    for (const gun of [REPAN, LUFTGEVAR, ALGSTUDSARE]) {
+      expect(verdictOf(LANGHALLET, gun, 149, false)).toBe(GalleryVerdict.POOR);
+      expect(verdictOf(LANGHALLET, gun, 150, false)).toBe(GalleryVerdict.DECENT);
+      expect(verdictOf(LANGHALLET, gun, 450, false)).toBe(GalleryVerdict.GOOD);
+    }
+    expect(verdictOf(KORTHALLET, HAGELBOSSA, 79, false)).toBe(GalleryVerdict.POOR);
+    expect(verdictOf(KORTHALLET, HAGELBOSSA, 180, false)).toBe(GalleryVerdict.GOOD);
+    expect(verdictOf(KORTHALLET, MINIGUN, 119, false)).toBe(GalleryVerdict.POOR);
+    expect(verdictOf(KORTHALLET, MINIGUN, 180, false)).toBe(GalleryVerdict.DECENT); // good for the hagelbössa
+    expect(verdictOf(KORTHALLET, MINIGUN, 320, false)).toBe(GalleryVerdict.GOOD);
+    expect(verdictOf(PISTOLSERIEN, PICKADOLL, 300, false)).toBe(GalleryVerdict.GOOD); // unchanged
   });
 
   it('takes no saved best that no round could score as the best', () => {

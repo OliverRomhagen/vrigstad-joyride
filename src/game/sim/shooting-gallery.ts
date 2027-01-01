@@ -83,6 +83,12 @@ export const GalleryProgramId = {
 } as const;
 export type GalleryProgramId = (typeof GalleryProgramId)[keyof typeof GalleryProgramId];
 
+/** Where a round's line turns from poor to decent, and from decent to good (points). */
+export interface VerdictLines {
+  readonly poorBelow: number;
+  readonly goodFrom: number;
+}
+
 /** A round at the range, as a row of data: which boards count, for how long, and how the lit ones come and go. */
 export interface GalleryProgram {
   readonly id: GalleryProgramId;
@@ -103,11 +109,13 @@ export interface GalleryProgram {
   readonly litMaxS: number;
   /** a hit on a lit board scores this many times as much */
   readonly litTimes: number;
-  /** whether a hit counts for how far it was fired from (rangeMultiplier); without, every hit is ×1 */
-  readonly scoresDistance: boolean;
+  /** what every hit counts times, whatever the distance; null when it counts for how far it was fired from (rangeMultiplier) */
+  readonly flatTimes: number | null;
   /** under this score a round's line is a poor one; from goodFrom, a good one */
   readonly poorBelow: number;
   readonly goodFrom: number;
+  /** a gun's own poor and good lines, in place of the program's, for a gun that scores far faster or slower than the rest */
+  readonly linesByWeapon?: Readonly<Partial<Record<TableWeapon, VerdictLines>>>;
   /** what the club's man says after Eld!, when only some of the boards count; null when they all do */
   readonly rulesLine: string | null;
 }
@@ -129,10 +137,11 @@ const standingBoards = (keep: (distanceM: number) => boolean) =>
 
 /**
  * The rounds. Pistolserien is the range's first program, as it was before the guns had rounds of their own, so its
- * order and its bests stand. The other two's numbers are first guesses, not yet played: a decent shooter should land
- * between poor and good, as in Pistolserien, where one hits a board about every 2.5 s, 18 in a round, at about 3 for the
- * ring times 4 for the range, some 200 a round. Långhållet has fewer, harder hits at ×4 to ×7, Korthållet more, easier
- * ones at ×1
+ * order and its bests stand. The other two's numbers are first guesses from the systems designer's estimates, not yet
+ * played: a decent shooter should land between poor and good, as in Pistolserien, where one hits a board about every
+ * 2.5 s, 18 in a round, at about 3 for the ring times 4 for the range, some 200 a round. Långhållet has fewer, harder
+ * hits at ×4 to ×7 with the long guns' scopes; Korthållet more, easier ones, each ×4 as the 45 m board's range is in
+ * Pistolserien, and the minigun's far more than the hagelbössa's
  */
 export const PROGRAMS: Readonly<Record<GalleryProgramId, GalleryProgram>> = {
   [GalleryProgramId.PISTOLSERIEN]: {
@@ -146,7 +155,7 @@ export const PROGRAMS: Readonly<Record<GalleryProgramId, GalleryProgram>> = {
     litMinS: 1.5,
     litMaxS: 4,
     litTimes: 2,
-    scoresDistance: true,
+    flatTimes: null,
     poorBelow: 120,
     goodFrom: 300,
     rulesLine: null,
@@ -162,9 +171,9 @@ export const PROGRAMS: Readonly<Record<GalleryProgramId, GalleryProgram>> = {
     litMinS: 1.5,
     litMaxS: 4,
     litTimes: 3,
-    scoresDistance: true,
-    poorBelow: 100,
-    goodFrom: 260,
+    flatTimes: null,
+    poorBelow: 150,
+    goodFrom: 450,
     rulesLine: '”Nu ä dä bara dom bortom nittio meter som räknas. Å älgen!”',
   },
   [GalleryProgramId.KORTHALLET]: {
@@ -178,9 +187,10 @@ export const PROGRAMS: Readonly<Record<GalleryProgramId, GalleryProgram>> = {
     litMinS: 1,
     litMaxS: 2,
     litTimes: 3,
-    scoresDistance: false,
-    poorBelow: 60,
-    goodFrom: 160,
+    flatTimes: 4,
+    poorBelow: 80, // the hagelbössa's
+    goodFrom: 180,
+    linesByWeapon: { [WeaponId.MINIGUN]: { poorBelow: 120, goodFrom: 320 } },
     rulesLine: '”Nu gäller bara dom nära tavlorna å dom som åker. Hur långt ifrån bryr sej ingen om.”',
   },
 };
@@ -434,7 +444,7 @@ export function countsIn(r: GalleryRound, board: number): boolean {
 
 /**
  * A shot met standing `board` while the round's time runs: it scores `ringPoints` (ringPoints) times the range
- * multiplier for `distanceM`, the distance it was fired from (m), when the program scores distance, and its litTimes
+ * multiplier for `distanceM`, the distance it was fired from (m), or the program's flatTimes, and its litTimes
  * that if the board is lit, which puts it out. A board outside the program scores nothing. `isForBest` when the gun
  * that fired it can set a best (countsForBest): another gun scores as well, but keeps the round from setting one. What
  * it scored, 0 outside the shooting. Whether the board was standing is the caller's to know.
@@ -448,7 +458,7 @@ export function hitBoard(
 ): number {
   if (r.phase !== GalleryPhase.SHOOTING || !countsIn(r, board)) return 0;
   if (!isForBest) r.hasOtherGunScored = true;
-  let points = ringPoints * (r.program.scoresDistance ? rangeMultiplier(distanceM) : 1);
+  let points = ringPoints * (r.program.flatTimes ?? rangeMultiplier(distanceM));
   const i = litLighting(r, board);
   if (i >= 0) {
     r.hitByLighting[i] = true;
@@ -458,14 +468,16 @@ export function hitBoard(
   return points;
 }
 
-/** How a round of `program` that scored `score` went. */
-export function verdictOf(program: GalleryProgram, score: number, isRecord: boolean): GalleryVerdict {
+/** How a round of `program` shot with `weapon` that scored `score` went: by the gun's own lines, if it has them. */
+export function verdictOf(
+  program: GalleryProgram,
+  weapon: TableWeapon,
+  score: number,
+  isRecord: boolean,
+): GalleryVerdict {
   if (isRecord && score > 0) return GalleryVerdict.RECORD;
-  return score < program.poorBelow
-    ? GalleryVerdict.POOR
-    : score < program.goodFrom
-      ? GalleryVerdict.DECENT
-      : GalleryVerdict.GOOD;
+  const { poorBelow, goodFrom } = program.linesByWeapon?.[weapon] ?? program;
+  return score < poorBelow ? GalleryVerdict.POOR : score < goodFrom ? GalleryVerdict.DECENT : GalleryVerdict.GOOD;
 }
 
 /** What a finished round leaves: the end toast's text, and whether it was a new best. */
@@ -488,12 +500,15 @@ export function finishRound(r: GalleryRound, records: Pick<RecordsStore, 'offer'
     const best = galleryBest(records, r.weapon),
       score = best === null ? `${r.score} p` : `${r.score} p · best ${best}`,
       gun = WEAPONS.find(w => w.id === r.weapon)?.name ?? r.weapon;
-    return { text: `${score}\n${pick(verdictOf(r.program, r.score, false))}\n${offRecordLine(gun)}`, isRecord: false };
+    return {
+      text: `${score}\n${pick(verdictOf(r.program, r.weapon, r.score, false))}\n${offRecordLine(gun)}`,
+      isRecord: false,
+    };
   }
   const outcome = records.offer(galleryRecordId(r.weapon), r.score, RecordOrder.HIGHER, best =>
       couldBeBest(r.program, best),
     ),
-    verdict = verdictOf(r.program, r.score, outcome.isRecord),
+    verdict = verdictOf(r.program, r.weapon, r.score, outcome.isRecord),
     line = pick(verdict);
   const isRecord = verdict === GalleryVerdict.RECORD;
   return {
