@@ -306,6 +306,32 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('?mode=pastorn puts you by Pastorn at the church, and E talks with him: 1–3 answer, Esc says goodbye (#719)', async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    await page.goto('/play/?mode=pastorn&clouds=off&sunrays=off&veg=low');
+    await expectWebGL(page);
+    await pressStart(page);
+    // the mode's `go pastorn` stands you in his reach (PASTORN_REACH_M in src/game/pastorn.ts), wherever he strolls
+    await expect
+      .poll(async () => {
+        const { x, z, pastorn } = await state(page);
+        return Math.hypot(x - pastorn.x, z - pastorn.z);
+      })
+      .toBeLessThan(2.5);
+    await page.keyboard.press('KeyE');
+    await expect.poll(async () => (await state(page)).pastorn.node).toBe('greet.first');
+    await expect(page.locator('#kmenu')).toBeVisible();
+    await page.keyboard.press('Digit3'); // "Hej! Trevligt att träffas."
+    await expect.poll(async () => (await state(page)).pastorn.node).toBe('coffee');
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await state(page)).pastorn.node).toBeNull();
+    await expect(page.locator('#kmenu')).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
   test("?mode=hopptornet climbs the diving tower's ladder, walks off its top and falls into the lake (#2603)", async ({
     page,
   }) => {

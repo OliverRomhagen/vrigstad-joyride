@@ -8,6 +8,8 @@ import type { WeaponId } from './weapon-id';
 
 /** Vrigstads ostkaka as an item in your bag: the ones set out in the village go there; eating one from it comes later. */
 export const OSTKAKA: ItemDef = { id: 'ostkaka', name: 'Vrigstads ostkaka', kind: ItemKind.COUNTED, max: 5 };
+/** Pastorn's Bible, which he keeps misplacing (#4): it lies lost somewhere in the village until you bring it back */
+export const PASTORNS_BIBEL: ItemDef = { id: 'pastorns-bibel', name: 'Pastorns bibel', kind: ItemKind.TOOL };
 
 /** What a drop is, which says what walking over it does and which glow it has. */
 export const DropKind = {
@@ -17,6 +19,8 @@ export const DropKind = {
   MONEY: 'money',
   /** a gun: yours, if you don't own one already */
   WEAPON: 'weapon',
+  /** something a villager has lost, such as Pastorn's Bible: into your bag, to give back */
+  LOST: 'lost',
 } as const;
 export type DropKind = (typeof DropKind)[keyof typeof DropKind];
 

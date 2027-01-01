@@ -317,6 +317,7 @@ describe('built-in macros', () => {
         'hagabanan',
         'horn',
         'hot-potato',
+        'pastorn',
         'range',
         'roadblock',
         'police-chase',
@@ -374,6 +375,7 @@ describe('built-in macros', () => {
         slattsjon: { x: 0, z: 0, h: 0, name: "Slättsjön's south shore" }, // and Slättsjön's shore, for swimming
         vattenskoter: { x: 0, z: 0, h: 0, name: "the camping's jetski" }, // and the hire jetski's bank, from JETSKI_MOORING
         vaxjovagen: { x: 0, z: 0, h: 0, name: 'Växjövägen, heading out of the village' }, // and the road out, for roadblocks
+        pastorn: { x: 0, z: 0, h: 0, name: 'Pastorn, by the church tower' }, // and wherever Pastorn strolls
         verkstan: { x: 0, z: 0, h: 0, name: "Plåt-Pelle's lift" }, // and this one from the yard's workshop
         range: { x: 0, z: 0, h: 0, name: "the shooting range's firing line" }, // and the range, from GALLERY_SPOT
         rc: { x: 0, z: 0, h: 0, name: "the RC toys' stand" }, // and the toys' stand
@@ -479,6 +481,8 @@ describe('built-in macros', () => {
       keepLoaned: () => {},
       roomForOstkaka: () => true,
       bagOstkaka: () => {},
+      owns: () => false,
+      bagLost: () => {},
       nameOf: id => id,
       weaponIds: Object.values(WeaponId),
     }).registerCommands(commands);
