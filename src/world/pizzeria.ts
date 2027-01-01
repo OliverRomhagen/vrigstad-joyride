@@ -51,7 +51,7 @@ export const PIZZERIA_FURNITURE = {
   /** two tables for two under the windows, a chair at each end */
   windowTableA: { u0: 3.3, u1: 5.1, v0: 0.15, v1: 0.95, hM: 0.9 },
   windowTableB: { u0: 5.3, u1: 7.1, v0: 0.15, v1: 0.95, hM: 0.9 },
-  /** two tables for four in the middle, a chair on each long side */
+  /** two more tables for two in the middle, a chair on the side to the door and one on the side to the booth */
   tableA: { u0: 3.6, u1: 4.8, v0: 2.2, v1: 3.8, hM: 0.9 },
   tableB: { u0: 6.0, u1: 7.2, v0: 2.2, v1: 3.8, hM: 0.9 },
   /** the high-backed booth with its tables along the back wall, under the mural */

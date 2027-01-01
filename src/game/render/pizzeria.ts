@@ -167,7 +167,13 @@ export class PizzeriaMeshes {
       this.printMat = new THREE.MeshBasicMaterial({ color: col(WALL) });
       this.matteMat = new THREE.MeshLambertMaterial({ color: col(WALL) });
     }
-    const chromeMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 80, specular: col('#888888') }),
+    // named so the cel-shaded style gives it the metal's ramp (toon-style.ts finishOf), not flat paint
+    const chromeMat = new THREE.MeshPhongMaterial({
+        name: 'chrome',
+        vertexColors: true,
+        shininess: 80,
+        specular: col('#888888'),
+      }),
       glassMat = new THREE.MeshBasicMaterial({
         color: col('#b9d4de'),
         transparent: true,
@@ -417,7 +423,8 @@ function roomBoxes(openings: readonly Opening[]): Box[] {
     span(f.u0, f.u0 + 0.25, 0.2, 1.8, f.v0, f.v0 + 0.04, FRIDGE),
     span(f.u0, f.u0 + 0.25, 0.2, 1.8, f.v1 - 0.04, f.v1, FRIDGE),
   );
-  // the tables: two for two under the windows, a chair at each end, and two for four, a chair on each long side
+  // the tables, each for two: two under the windows, a chair at each end, and two in the middle, a chair to the door
+  // and one to the booth
   for (const t of [F.windowTableA, F.windowTableB]) {
     const mu = (t.u0 + t.u1) / 2;
     boxes.push(...table(mu, (t.v0 + t.v1) / 2), ...chair(t.u0 + 0.41, 0.55, -1, 0), ...chair(t.u1 - 0.41, 0.55, 1, 0));
