@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { Commands } from '#game/commands';
 import type { Npc } from '#game/pedestrians';
 import type { PoliceCar } from '#game/police';
+import { Breakables } from '#game/sim/breakables';
+import { Glass, panesOf } from '#game/sim/glass-panes';
 import { type ClearLine, SightPose, type SightTarget } from '#game/sim/senses';
 import { WEAPONS, WeaponId } from '#game/sim/shots';
 import {
@@ -12,7 +14,7 @@ import {
   WitnessMode,
   witnessing,
 } from '#game/sim/witness-modes';
-import { DEED_SAME_S, DEED_SPECS, REJUDGE_M, SAW_S, VICTIM_CALL_S } from '#game/sim/witnesses';
+import { DECLINED_S, DEED_SAME_S, DEED_SPECS, REJUDGE_M, SAW_S, VICTIM_CALL_S } from '#game/sim/witnesses';
 import { WitnessLab, type WitnessLabDeps } from '#game/witness-lab';
 
 const DT = 1 / 60;
@@ -77,6 +79,122 @@ describe('the witnesses lab', () => {
     expect(w.stars).toEqual([{ msg: expect.stringContaining('take the car'), x: 0, z: 0 }]);
     expect(w.lab.state.called).toBe(1);
     expect(w.callers).toHaveLength(1); // told once, as the call began
+  });
+
+  it('smashed glass seen by a crowd: some call, the rest let it be, and the same smashing again asks them no more', () => {
+    // twelve people in a ring 10 m round you, each facing you
+    const npcs = Array.from({ length: 12 }, (_, i) => {
+        const a = (i / 12) * 2 * Math.PI;
+        return person(10 * Math.sin(a), -10 * Math.cos(a), a + Math.PI);
+      }),
+      w = world(npcs);
+    expect(w.lab.deed(DeedKind.VANDALISM)).toBe(true);
+    w.run(SAW_S + 0.1);
+    const declined = npcs.filter(n => n.witness!.declinedKind === DeedKind.VANDALISM);
+    expect(w.callers.length).toBeGreaterThan(0);
+    expect(declined.length).toBeGreaterThan(0);
+    for (const n of declined) expect(witnessing(n.witness)).toBe(false); // back to what they did
+    w.run(1);
+    w.lab.deed(DeedKind.VANDALISM); // another pane
+    for (const n of declined) expect(n.witness!.mode).toBe(WitnessMode.NONE); // they let it be
+    w.run(DECLINED_S);
+    w.lab.deed(DeedKind.VANDALISM); // long after: it's news to them again
+    expect(declined.some(n => witnessing(n.witness))).toBe(true);
+  });
+
+  it('a car through a shelter’s glass over several steps is one deed, and one star', () => {
+    const npcs = Array.from({ length: 12 }, (_, i) => {
+        const a = (i / 12) * 2 * Math.PI;
+        return person(10 * Math.sin(a), -10 * Math.cos(a), a + Math.PI);
+      }),
+      w = world(npcs),
+      shelter = { id: 'osm:node/1', kind: 'bus-shelter', x: 0, z: 0, rotationY: 0, scale: 1 } as const,
+      panes = panesOf([shelter], () => 0),
+      fresh: boolean[] = [],
+      glass = new Glass(
+        {
+          breakables: new Breakables(),
+          nowS: () => w.lab.deeds.timeS,
+          groundAt: () => 0,
+          knockedPose: () => false,
+          broke() {},
+          mended() {},
+          sounded() {},
+          vandalised: () => {
+            const before = w.lab.state.deeds;
+            w.lab.deed(DeedKind.VANDALISM);
+            fresh.push(w.lab.state.deeds > before);
+          },
+          cars: () => [],
+        },
+        panes,
+      ),
+      // heading east along the shelter's back, its side scraping the glass: a panel or an end a step or so apart
+      car = {
+        x: -6,
+        z: panes[1].z - 1,
+        h: Math.PI / 2,
+        vh: Math.PI / 2,
+        v: 12,
+        air: 0,
+        T: { lengthM: 4.5, widthM: 1.8 },
+      };
+    for (let i = 0; i < 60; i++) {
+      w.you.x = car.x;
+      w.you.z = car.z;
+      glass.drive(car, DT);
+      w.run(DT);
+      car.x += car.v * DT;
+    }
+    expect(fresh.length).toBeGreaterThan(1); // the glass broke on more than one step
+    expect(fresh.filter(f => f)).toHaveLength(1); // the first raised the deed; the rest were it going on
+    w.run(SAW_S + DEED_SPECS[DeedKind.VANDALISM].callS * 1.5);
+    expect(w.stars).toHaveLength(1);
+  });
+
+  it('someone on the phone who saw smashed glass too calls about it after, or lets it be, as anyone who saw it', () => {
+    const npcs = Array.from({ length: 12 }, (_, i) => person(i - 6, -20, Math.PI)),
+      w = world(npcs, [], () => false),
+      at = { x: 50, z: 50, baseY: 0, pose: SightPose.STANDING },
+      first = w.lab.deeds.raise(DeedKind.CAR_TAKEN, at).deed,
+      second = w.lab.deeds.raise(DeedKind.VANDALISM, { ...at, x: -50 }).deed;
+    for (const n of npcs)
+      n.witness = {
+        ...newWitness(),
+        mode: WitnessMode.CALLING,
+        s: 0.5,
+        callS: 1,
+        deedId: first.id,
+        nextDeedId: second.id,
+      };
+    w.run(0.6);
+    const calling = npcs.filter(n => n.witness!.mode === WitnessMode.CALLING),
+      declined = npcs.filter(n => n.witness!.declinedKind === DeedKind.VANDALISM);
+    expect(calling.length).toBeGreaterThan(0);
+    expect(declined.length).toBeGreaterThan(0);
+    expect(calling.length + declined.length).toBe(npcs.length);
+  });
+
+  it('someone who let smashed glass be a moment ago gets no second roll for more of it seen during a call', () => {
+    const npcs = Array.from({ length: 12 }, (_, i) => person(i - 6, -20, Math.PI)),
+      w = world(npcs, [], () => false),
+      at = { x: 50, z: 50, baseY: 0, pose: SightPose.STANDING },
+      first = w.lab.deeds.raise(DeedKind.CAR_TAKEN, at).deed,
+      second = w.lab.deeds.raise(DeedKind.VANDALISM, { ...at, x: -50 }).deed;
+    for (const n of npcs)
+      n.witness = {
+        ...newWitness(),
+        mode: WitnessMode.CALLING,
+        s: 0.5,
+        callS: 1,
+        deedId: first.id,
+        nextDeedId: second.id,
+        declinedKind: DeedKind.VANDALISM,
+        declinedUntilS: w.lab.deeds.timeS + DECLINED_S,
+      };
+    w.run(0.6);
+    expect(npcs.filter(n => n.witness!.mode === WitnessMode.CALLING)).toHaveLength(0);
+    expect(w.stars.map(s => s.msg)).toEqual([expect.stringContaining('take the car')]);
   });
 
   it('a call about a theft gets through though you fire eight silent shots nobody sees on your way off', () => {

@@ -353,6 +353,13 @@ export function panesAtCar(
   return added;
 }
 
+/**
+ * What broke a pane: your car driven into it, a gun's shot of yours, anything else of yours that flies (a throw, the
+ * hook), or your swing.
+ */
+const BreakCause = { CAR: 'car', SHOT: 'shot', THROWN: 'thrown', SWING: 'swing' } as const;
+type BreakCause = (typeof BreakCause)[keyof typeof BreakCause];
+
 /** Where a pane broke, and which way what broke it was going: the shards fly off that way, as fast as `speedMs`. */
 export interface PaneBreak {
   x: number;
@@ -380,6 +387,13 @@ export interface GlassDeps {
   mended(pane: Pane): void;
   /** one hit's glass breaking, at (x, y, z), `hardness` 0 to 1: one sound for the panes a hit broke together */
   sounded(x: number, y: number, z: number, hardness: number): void;
+  /**
+   * your swing, your car, or something you threw or swung out (a throw, the hook) broke glass: public property, a
+   * crime for whoever sees or hears it (DeedKind.VANDALISM). Called once for the panes one hit broke together; the
+   * witnesses count panes broken within 6 m and 2 s of each other as one deed (Deeds.raise). Not for a gun's shot,
+   * which is a crime of its own already (DeedKind.SHOT)
+   */
+  vandalised(): void;
   /** every car in the village, parked, in traffic or yours: a pane waits to come back while one stands in its shelter */
   cars(): readonly CarBody[];
 }
@@ -500,21 +514,30 @@ export class Glass {
       -Math.cos(way),
       speedMs,
       Math.max(GLASS_HARDNESS.CAR_LEAST, propHardness(speedMs)),
+      BreakCause.CAR,
     );
     return n;
   }
 
   /**
-   * A shot of yours flew from a to b this step: the first pane on its way breaks. Returns the id of the placement whose
-   * pane broke, or null.
+   * A shot of yours flew from a to b this step: the first pane on its way breaks. `byGun` says a gun fired it
+   * (firesShot), whose glass is part of the shot's own deed; anything else that flies, a throw or the hook, breaks
+   * glass as vandalism. Returns the id of the placement whose pane broke, or null.
    */
-  shot(ax: number, ay: number, az: number, bx: number, by: number, bz: number) {
+  shot(ax: number, ay: number, az: number, bx: number, by: number, bz: number, byGun = true) {
     const i = paneOnSegment(this.list, ax, ay, az, bx, by, bz, HIT_PAD_M, this.skip, this.along, this.frameOf);
     if (i < 0) return null;
     const d = Math.hypot(bx - ax, bz - az) || 1;
     this.touched.length = 0;
     this.touched.push(i);
-    this.breakAll(this.touched, (bx - ax) / d, (bz - az) / d, GLASS_SHARD_MS.SHOT, GLASS_HARDNESS.SHOT);
+    this.breakAll(
+      this.touched,
+      (bx - ax) / d,
+      (bz - az) / d,
+      GLASS_SHARD_MS.SHOT,
+      GLASS_HARDNESS.SHOT,
+      byGun ? BreakCause.SHOT : BreakCause.THROWN,
+    );
     return this.list[i].placementId;
   }
 
@@ -570,11 +593,18 @@ export class Glass {
     if (blocked?.(x, z, x + fx * toM, z + fz * toM)) return false;
     this.touched.length = 0;
     this.touched.push(i);
-    this.breakAll(this.touched, fx, fz, GLASS_SHARD_MS.SWING, GLASS_HARDNESS.SWING);
+    this.breakAll(this.touched, fx, fz, GLASS_SHARD_MS.SWING, GLASS_HARDNESS.SWING, BreakCause.SWING);
     return true;
   }
 
-  private breakAll(indices: readonly number[], dx: number, dz: number, speedMs: number, hardness: number) {
+  private breakAll(
+    indices: readonly number[],
+    dx: number,
+    dz: number,
+    speedMs: number,
+    hardness: number,
+    cause: BreakCause,
+  ) {
     const { g, at } = this,
       nowS = g.nowS();
     let sx = 0,
@@ -597,6 +627,7 @@ export class Glass {
       sz += f.z;
       n++;
     }
+    if (n && cause !== BreakCause.SHOT) g.vandalised();
     if (n) g.sounded(sx / n, sy / n, sz / n, Math.min(1, hardness + (n > 1 ? GLASS_HARDNESS.MORE_PANES : 0)));
   }
 }

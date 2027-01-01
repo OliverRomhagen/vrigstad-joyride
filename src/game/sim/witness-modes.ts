@@ -8,6 +8,8 @@ export const DeedKind = {
   CAR_TAKEN: 'car-taken',
   KNOCK_DOWN: 'knock-down',
   SHOT: 'shot',
+  /** breaking public property: a bus shelter's glass for now; a kiosk's or a house's window, a lamp, a bin later */
+  VANDALISM: 'vandalism',
 } as const;
 export type DeedKind = (typeof DeedKind)[keyof typeof DeedKind];
 
@@ -123,6 +125,12 @@ export interface Witness {
    * knocked over by it, whose witnessing the crowd drops while they lie there, calls once they are up
    */
   victimDeedId: number;
+  /**
+   * a kind of deed they saw and chose not to call about (DeedSpec.callShare), and until when they let that kind be (s,
+   * the deeds' clock): a run of panes smashed in front of them is one shrug, not a roll each. null for none
+   */
+  declinedKind: DeedKind | null;
+  declinedUntilS: number;
 }
 
 export const newWitness = (attentive = 1): Witness => ({
@@ -140,6 +148,8 @@ export const newWitness = (attentive = 1): Witness => ({
   doerWasFar: false,
   isVictim: false,
   victimDeedId: 0,
+  declinedKind: null,
+  declinedUntilS: 0,
 });
 
 /** Whether `w` is witnessing anything: the crowd leaves their walk alone while they are. */
