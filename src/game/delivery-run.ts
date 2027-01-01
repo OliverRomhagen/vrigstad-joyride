@@ -3,7 +3,7 @@
 // as a record (records-store.ts) beside the round's par, as a course's is (ring-run.ts). A crash, the remote put down or
 // the challenge left ends a round. Each player flies it alone: nothing of it goes to a room, only the top ten it made
 // (records-store.ts). No three.js, no DOM.
-import { believableTime, RecordOrder, type RecordsStore, type Standing } from './records-store';
+import { believableTime, placeOf, RecordOrder, type RecordsStore, type Standing } from './records-store';
 import {
   DeliveryEvent,
   type DeliveryRound,
@@ -37,7 +37,7 @@ export interface DeliveryRunDeps {
   /** whether the round is on, the helicopter, and a count of the picks, as a course's runner has; after the toys' step */
   carrier: { readonly on: boolean; readonly at: ParcelCarrier; readonly pick?: number };
   world: DeliveryWorld;
-  records: Pick<RecordsStore, 'offer' | 'best' | 'standings'>;
+  records: Pick<RecordsStore, 'offer' | 'standings'>;
   /** each event of a round as it happens, `drop` the drop it was at (0-based) */
   heard?(event: RoundEvent, drop: number): void;
 }
@@ -56,7 +56,14 @@ export class DeliveryRun {
     private readonly g: DeliveryRunDeps,
     readonly round: DeliveryRound,
   ) {
-    this.state.bestS = believableTime(g.records.best(deliveryRecordId(round)), round.parTimeS);
+    // the best shown: the first of the top ten that could be a run's, the room's in a room, so a bad first entry hides
+    // none after it
+    this.state.bestS =
+      g.records.standings(
+        deliveryRecordId(round),
+        RecordOrder.LOWER,
+        t => believableTime(t, round.parTimeS) !== null,
+      )[0]?.value ?? null;
   }
 
   /** Whether the round is on: the HUD, the parcel and the next drop's mark show. */
@@ -115,16 +122,21 @@ export class DeliveryRun {
       id = deliveryRecordId(this.round),
       couldBe = (b: number) => believableTime(b, this.round.parTimeS) !== null,
       outcome = this.g.records.offer(id, s.clockS, RecordOrder.LOWER, couldBe);
-    s.bestS = believableTime(outcome.best, this.round.parTimeS) ?? s.clockS;
+    const standings = this.g.records.standings(id, RecordOrder.LOWER, couldBe),
+      place = placeOf(standings, outcome.at ?? null),
+      // a record is the first place of the top ten shown, the room's in a room, which bestBefore was the best of; a
+      // result the check leaves out of it (faster than any par allows) is one as the store says
+      isRecord = place < 0 ? outcome.isRecord : place === 0;
+    s.bestS = standings[0]?.value ?? s.clockS;
     this.resultNow = {
       totalS: s.clockS,
       broken: s.broken,
       parS: this.round.parTimeS,
       bestS: s.bestS,
       bestBeforeS: bestBefore,
-      isRecord: outcome.isRecord,
+      isRecord,
       kept: outcome.kept,
-      standings: this.g.records.standings(id, RecordOrder.LOWER, couldBe),
+      standings,
       latestAt: outcome.at ?? null,
     };
     this.rounds++;

@@ -303,6 +303,24 @@ describe('ring course run with the RC plane', () => {
     }
   });
 
+  it('shows the best that could be a run’s, past a first entry no run could have made', () => {
+    const storage = memory(),
+      id = recordIdOf(TORGET_RINGS);
+    storage.setItem(
+      RECORDS_KEY,
+      JSON.stringify({
+        v: 2,
+        records: {
+          [id]: [
+            { value: 1, at: 1 },
+            { value: 50, at: 2 },
+          ],
+        },
+      }),
+    );
+    expect(setup(storage).run.state.bestS).toBe(50);
+  });
+
   it('keeps the course within the plane’s remote range of its stand', () => {
     for (const r of TORGET_RINGS.rings)
       expect(Math.hypot(r.x - RC_STAND_SPOT.x, r.z - RC_STAND_SPOT.z) + LINE_UP_M).toBeLessThan(RANGE_M[ToyKind.PLANE]);

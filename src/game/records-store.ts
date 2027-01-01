@@ -149,7 +149,11 @@ export class RecordsStore {
     let rank = list.findIndex(e => beats(value, e.value, order));
     if (rank < 0) rank = list.length;
     if (rank >= TOP_KEPT) return { isRecord: false, best: list[0].value, rank: null, at: null, kept: this.persists };
-    const entry: RecordEntry = { value, at: this.now() };
+    // later than every entry in the list, by a ms if it must: the date finds this result in `standings`, and two results
+    // in one ms, or in two tabs, would be one
+    let at = this.now();
+    for (const e of list) if (e.at !== null && e.at >= at) at = e.at + 1;
+    const entry: RecordEntry = { value, at };
     list.splice(rank, 0, entry);
     list.length = Math.min(list.length, TOP_KEPT);
     this.topById.set(id, list);
@@ -179,14 +183,15 @@ export class RecordsStore {
   }
 
   // the save as it is now, with this visit's results the storage refused merged in: another tab may have saved results
-  // since, and each id keeps the best ten of both
+  // since, and each id keeps the best ten of both. When the save couldn't be read (blocked, or a newer game's), what
+  // this visit already holds stands in for it, so a result read before the storage refused isn't lost
   private refresh(): Read {
     const read = this.read();
     this.hasRead = true;
     this.readCount++;
     const ids = new Set([...read.topById.keys(), ...this.unsavedById.keys()]);
     for (const id of ids) {
-      const saved = read.topById.get(id) ?? [],
+      const saved = (read.writable ? read.topById.get(id) : this.topById.get(id)) ?? [],
         unsaved = this.unsavedById.get(id),
         order = this.orderById.get(id);
       if (!unsaved || !order) {
@@ -239,6 +244,9 @@ export class RecordsStore {
         const { value: n, at } = e as { value?: unknown; at?: unknown };
         if (isValue(n) && (at === null || isValue(at))) list.push({ value: n, at });
       }
+      // best first by this game's order, once it knows it, whatever order the save holds them in; a tie keeps its place
+      const order = this.orderById.get(id);
+      if (order) list.sort((a, b) => compare(a.value, b.value, order));
       if (list.length) topById.set(id, list);
     }
     return { topById, writable: true };

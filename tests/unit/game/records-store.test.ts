@@ -240,6 +240,46 @@ describe('RecordsStore', () => {
     expect(store.top(TIME).map(e => e.value)).toEqual([50, 60]);
   });
 
+  it('keeps what it read before the storage started refusing', () => {
+    const storage = memory();
+    let isBlocked = false;
+    storage.setItem(RECORDS_KEY, JSON.stringify({ v: 2, records: { [SCORE]: [{ value: 100, at: 1 }] } }));
+    const flaky: MacroStorage = {
+        getItem: key => {
+          if (isBlocked) throw new Error('site data is blocked');
+          return storage.getItem(key);
+        },
+        setItem: (key, value) => storage.setItem(key, value),
+      },
+      store = new RecordsStore(() => flaky, clock(10));
+    expect(store.best(SCORE)).toBe(100);
+    isBlocked = true;
+    expect(store.offer(SCORE, 50, RecordOrder.HIGHER)).toMatchObject({ isRecord: false, rank: 1, kept: false });
+    expect(store.offer(SCORE, 40, RecordOrder.HIGHER)).toMatchObject({ isRecord: false, rank: 2, kept: false });
+    expect(store.top(SCORE).map(e => e.value)).toEqual([100, 50, 40]);
+    expect(store.offer(SCORE, 60, RecordOrder.HIGHER)).toMatchObject({ isRecord: false, best: 100, rank: 1 });
+  });
+
+  it('sorts a saved top ten by its own order, not the order the save holds', () => {
+    const storage = memory();
+    storage.setItem(
+      RECORDS_KEY,
+      JSON.stringify({
+        v: 2,
+        records: {
+          [TIME]: [
+            { value: 80, at: 1 },
+            { value: 60, at: 2 },
+            { value: 70, at: 3 },
+          ],
+        },
+      }),
+    );
+    const store = new RecordsStore(() => storage, clock(10));
+    expect(store.offer(TIME, 90, RecordOrder.LOWER)).toMatchObject({ isRecord: false, best: 60, rank: 3 });
+    expect(store.top(TIME).map(e => e.value)).toEqual([60, 70, 80, 90]);
+  });
+
   it('drops a saved entry that fails the check, and a malformed one, and reads no more than ten', () => {
     const storage = memory(),
       many = Array.from({ length: 14 }, (_, i) => ({ value: 100 - i, at: i }));
