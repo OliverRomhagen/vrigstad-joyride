@@ -1299,6 +1299,17 @@ describe('bathers at Slättsjöbadet (#2602)', () => {
     expect(bathers(w)).toHaveLength(BATHERS_MAX);
   });
 
+  it('find their place on the road waiting for them when they get there, not walked off without them', () => {
+    const w = atBeach(13);
+    w.clock.hour = 23;
+    w.c.update(w.player, 0.4);
+    const n = w.c.npcs.find(m => m.swimwear && !m.bathe)!;
+    const place = { ri: n.ri, a: n.a, t: n.t };
+    w.run(5);
+    expect(n.lost).toBeGreaterThan(0); // still on their way
+    expect({ ri: n.ri, a: n.a, t: n.t }).toEqual(place);
+  });
+
   it('turn back for home at nightfall even while still on their way down to the water', () => {
     const w = atBeach(7);
     w.clock.hour = 13;

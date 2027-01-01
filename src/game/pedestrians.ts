@@ -713,6 +713,8 @@ export class Crowd {
       // at their spot, or on their way back to it: they don't walk a path, but stand still for a talk all the same
       if (n.idle > 0) n.idle -= dt;
       if (!n.lost) n.phase *= 0.8;
+    } else if (n.swimwear && n.lost) {
+      // a bather on their way home to the road: their place on it waits for them, or they'd be put on it far along
     } else if (n.idle > 0) {
       n.idle -= dt;
       n.phase *= 0.8;
