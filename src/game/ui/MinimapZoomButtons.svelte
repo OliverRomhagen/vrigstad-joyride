@@ -67,9 +67,16 @@ function keepFocus(root: HTMLElement) {
 </fieldset>
 
 <style>
-/* a group with no box of its own: each rim button places itself on the ring */
+/* a group the size of the ring's box (#minimap-rim), so each rim button places itself on the ring as before; a box of
+   its own, not display: contents, which older Safari drops from the accessibility tree with the group's name */
 .zoom {
-  display: contents;
+  position: absolute;
+  inset: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  pointer-events: none; /* the buttons take their own (.rim) */
 }
 /* the zoom after a change, beside − off the ring, over the world, past its key cap */
 .readout {
@@ -91,10 +98,10 @@ function keepFocus(root: HTMLElement) {
 }
 @media (prefers-reduced-motion: no-preference) {
   .readout {
-    transition: opacity 160ms ease-out;
+    transition: opacity 100ms ease-out; /* it goes quicker than it comes */
   }
   .readout.shown {
-    transition-duration: 100ms;
+    transition-duration: 160ms;
   }
 }
 </style>

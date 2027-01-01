@@ -5,11 +5,11 @@
  * The places on the minimap's ring a button can sit, as the hour on a clock face it points to (0 at the top, clockwise,
  * in degrees). Each button gets its own, so two never overlap; together they run down the ring's right side as one set,
  * below the top, where the view ahead is, and clear of the street sign and the clock under the ring. The rest of the ring
- * is kept for the buttons the minimap will want (north up). 38° apart: a phone's smaller ring still leaves a gap.
+ * is kept for the buttons the minimap will want (north up). 42° apart: on a phone's smaller ring too, their 44 px touch targets don't overlap.
  */
 export const RimSlot = {
-  ZOOM_IN: { id: 'zoom-in', deg: 59 }, // + above −, as a zoom's buttons stand
-  ZOOM_OUT: { id: 'zoom-out', deg: 97 }, // about three o'clock
+  ZOOM_IN: { id: 'zoom-in', deg: 51 }, // + above −, as a zoom's buttons stand
+  ZOOM_OUT: { id: 'zoom-out', deg: 93 }, // about three o'clock
   LAYERS: { id: 'layers', deg: 135 }, // half past four
 } as const;
 export type RimSlot = (typeof RimSlot)[keyof typeof RimSlot];

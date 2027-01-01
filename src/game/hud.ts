@@ -24,7 +24,7 @@ const NO_DASH: number[] = [];
 const _from: RoutePoint = [0, 0]; // scratch: where the player is, for the route guide
 const _wpOffset = { dx: 0, dz: 0, onRim: false }; // scratch: where the waypoint sits on the minimap
 const MINI_R = 210; // the minimap shows this far around the player (m), at zoom 1
-const PIN_SHARE = 0.88; // a mark past the minimap's rim is pinned this far out (a share of its radius), nearer in under the ring's controls
+const PIN_SHARE = 0.88; // a mark past the minimap's rim is pinned this far out (a share of its radius), nearer in under the ring's buttons
 const MINI_BORDER_PX = 3; // the ring round the minimap (#mini's border in the game's page, CSS px): the rim's buttons sit just past its middle
 const SAFE_MARK_PX = 13.5; // a pinned mark's half size (canvas px, with its edge): the safehouse's roof, the largest
 const WAYPOINT_MARK_PX = 11.5; // the waypoint's diamond, with its edge
@@ -105,7 +105,7 @@ export class Hud {
   private readonly lastToy = { dx: 0, dz: 0 }; // where the toy was from you when last steered: the view eases back to you from there
   private readonly centre = { x: 0, z: 0 }; // the point the minimap is centred on now
   private viewAt = 0; // ms of the last minimap drawn, for the easing
-  private readonly rim: RimButtons = { ringShare: 1, pxShare: 0 }; // the ring's controls, measured as the minimap resizes
+  private readonly rim: RimButtons = { ringShare: 1, pxShare: 0 }; // the ring's buttons, measured as the minimap resizes
   private fog: CanvasGradient | null = null; // the fog past a remote's range, made round (0, 0), and the radii (px) it was made for
   private readonly fogKey = [0, 0];
   private calmMotion: MediaQueryList | null = null; // prefers-reduced-motion: the view takes a new radius at once
@@ -131,7 +131,7 @@ export class Hud {
     this.drawClock();
   }
 
-  // the ring's controls in shares of the map's radius, for the marks pinned to its rim: the minimap is drawn narrower on
+  // the ring's buttons in shares of the map's radius, for the marks pinned to its rim: the minimap is drawn narrower on
   // a phone, which only CSS knows. Read as it resizes, never in a frame
   private measureRim(mini: HTMLElement) {
     const r = mini.clientWidth / 2; // the map's radius on the page (CSS px), inside the ring
@@ -402,7 +402,7 @@ export class Hud {
       let dx = p.x - C.x,
         dz = p.z - C.z;
       const L = Math.hypot(dx, dz),
-        pin = MR * this.pinShare(dx, dz, PIN_SHARE, SAFE_MARK_PX); // nearer in under a ring's control
+        pin = MR * this.pinShare(dx, dz, PIN_SHARE, SAFE_MARK_PX); // nearer in under a ring's button
       if (L > pin) {
         // past it, the kiosk and the names go; safehouses and Skroten stay pinned there so they can be found
         if (p.kind === PlaceKind.KIOSK || p.kind === MapPlaceKind.NAME_ONLY) continue;
@@ -519,8 +519,8 @@ export class Hud {
   }
 
   // how far out a mark toward (dx, dz) may be drawn, as a share of the minimap's radius: `pin`, or nearer in where that
-  // would be under one of the ring's controls (#game/minimap-rim). A mark nearer than that is drawn where it is, one
-  // farther out is pinned there, so it slides to the pin and stays clear of the controls at every distance. `markPx`
+  // would be under one of the ring's buttons (#game/minimap-rim). A mark nearer than that is drawn where it is, one
+  // farther out is pinned there, so it slides to the pin and stays clear of the buttons at every distance. `markPx`
   // is the mark's half size (canvas px)
   private pinShare(dx: number, dz: number, pin: number, markPx: number): number {
     return rimPinShare(dx, dz, pin, markPx / (this.MW / 2), this.rim);

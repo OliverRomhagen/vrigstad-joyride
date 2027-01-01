@@ -6,6 +6,7 @@ const DESKTOP: RimButtons = { ringShare: (74 + 1.5 + RIM_OUT_PX) / 74, pxShare: 
 const PHONE: RimButtons = { ringShare: (54 + 1.5 + RIM_OUT_PX) / 54, pxShare: 1 / 54 };
 const MARK = 0.09; // a safehouse's half size, as a share of the radius
 const GAP_PX = 2; // the gap a mark keeps (minimap-rim.ts)
+const TOUCH_TARGET_PX = 44; // the target round each button on a phone (MinimapRimButton.svelte)
 
 // a point far out at `deg` clockwise from north (the top)
 function toward(deg: number): [number, number] {
@@ -45,13 +46,13 @@ describe('rimPinShare', () => {
       }
   });
 
-  it('keeps every button apart from the next, with a gap, on a phone too', () => {
+  it('keeps every button apart from the next, and on a phone their touch targets too', () => {
     const slots = Object.values(RimSlot);
     for (const rim of [DESKTOP, PHONE])
       for (let i = 1; i < slots.length; i++) {
         const apart = (((slots[i].deg - slots[i - 1].deg) / 2) * Math.PI) / 180,
           centresPx = (2 * rim.ringShare * Math.sin(apart)) / rim.pxShare;
-        expect(centresPx).toBeGreaterThan(RIM_BUTTON_PX + 2);
+        expect(centresPx).toBeGreaterThanOrEqual(rim === PHONE ? TOUCH_TARGET_PX : RIM_BUTTON_PX + 2);
       }
   });
 
