@@ -106,8 +106,8 @@ export class Hud {
   private readonly centre = { x: 0, z: 0 }; // the point the minimap is centred on now
   private viewAt = 0; // ms of the last minimap drawn, for the easing
   private readonly rim: RimButtons = { ringShare: 1, pxShare: 0 }; // the ring's controls, measured as the minimap resizes
-  private fog: CanvasGradient | null = null; // the fog past a remote's range, and its centre and radii (px) it was made for
-  private readonly fogKey = [0, 0, 0, 0];
+  private fog: CanvasGradient | null = null; // the fog past a remote's range, made round (0, 0), and the radii (px) it was made for
+  private readonly fogKey = [0, 0];
   private calmMotion: MediaQueryList | null = null; // prefers-reduced-motion: the view takes a new radius at once
   private readonly held: HeldToast[] = []; // raised while paused, shown in turn once the game runs
   private shownMsg: string | null = null; // the timed toast on screen, kept again if one raised while paused covers it
@@ -535,18 +535,20 @@ export class Hud {
       r0 = reach.fadeM * pxPerM,
       r1 = reach.rangeM * pxPerM,
       k = this.fogKey;
-    // made again only when it moves or the zoom eases, not every frame
-    if (!this.fog || k[0] !== cx || k[1] !== cy || k[2] !== r0 || k[3] !== r1) {
-      this.fog = mctx.createRadialGradient(cx, cy, r0, cx, cy, r1);
+    // made round (0, 0) and moved to its centre as it is drawn, so it is made again only while the zoom eases, not on
+    // every frame the minimap follows a moving toy
+    if (!this.fog || k[0] !== r0 || k[1] !== r1) {
+      this.fog = mctx.createRadialGradient(0, 0, r0, 0, 0, r1);
       this.fog.addColorStop(0, REACH_CLEAR);
       this.fog.addColorStop(1, REACH_FOG);
-      k[0] = cx;
-      k[1] = cy;
-      k[2] = r0;
-      k[3] = r1;
+      k[0] = r0;
+      k[1] = r1;
     }
+    mctx.save();
+    mctx.translate(cx, cy);
     mctx.fillStyle = this.fog;
-    mctx.fillRect(0, 0, MW, MW);
+    mctx.fillRect(-cx, -cy, MW, MW);
+    mctx.restore();
     // a thin amber line where the signal starts to break up, in a dark edge so it reads over the ground
     mctx.beginPath();
     mctx.arc(cx, cy, reach.fadeM * pxPerM, 0, Math.PI * 2);
