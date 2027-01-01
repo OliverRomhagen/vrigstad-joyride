@@ -1183,7 +1183,7 @@ test.describe('game (index.html)', () => {
     // the round waits for Rapier to build the range, counts three, and lights the first board a moment after Eld!
     await expect
       .poll(async () => (await state(page)).gallery, { timeout: 90_000 })
-      .toMatchObject({ running: true, shooting: true, lit: expect.any(Number) });
+      .toMatchObject({ running: true, shooting: true, lit: expect.any(Number), program: 'pistolserien' }); // the pickadoll's round (#2303)
     await expect.poll(async () => (await state(page)).gallery.lit, { timeout: 60_000 }).toBeGreaterThan(0);
     expect((await state(page)).pickadoll).toMatchObject({ weapon: 'pickadoll', ammo: 'gegga', owned: ['pickadoll'] }); // lent for the round: yours until it ends
     expect((await state(page)).held).toBe('pickadoll'); // the weapon out is the one in your hands
@@ -1231,6 +1231,13 @@ test.describe('game (index.html)', () => {
     await typeLine('practice minigun');
     await expect.poll(async () => (await state(page)).held).toBe('minigun');
     expect((await state(page)).pickadoll.owned).toEqual(['minigun']); // and the hagelbössa as the minigun came
+    // the skjutserier mode (#2303): at the firing line with the Älgstudsare lent, E offers its round, Långhållet
+    await typeLine('macro skjutserier');
+    await expect.poll(async () => (await state(page)).held).toBe('algstudsare');
+    expect((await state(page)).gallery).toMatchObject({ running: false, program: 'langhallet' });
+    await expect(page.locator('#prompt')).toHaveText('EShoot Långhållet');
+    await typeLine('practice minigun'); // the minigun back in your hands, for the bench below
+    await expect.poll(async () => (await state(page)).held).toBe('minigun');
     // the bossmakarn mode (#511): the minigun isn't a gun the bench works on, so the range lends the hagelbössa into its
     // vise; taken apart it can't be tried, Trimmaren puts it together in one pick, and Prova gives it back built so
     // the bench's screen closes the console as it opens, and Escape there would be Avbryt: typed without it

@@ -177,6 +177,7 @@ export const GATEWAYS: readonly Gateway[] = [
     enter: 'Borrow a weapon at the range',
     leave: 'Give the weapon back',
     lines: 'macro skjutbanan', // the `skjutbanan` mode: at the weapon table with the pickadoll lent
+    modes: ['skjutserier'], // at the firing line with the Älgstudsare lent, for the guns' own rounds
     leaveLines: 'practice off', // the lent weapon back, and what you own stays
     saysIn: ["Skjutbanan: the pickadoll is yours while you're on the range. E at a gun on the table swaps it."],
     saysOut: ['The weapon is back with the range.'],

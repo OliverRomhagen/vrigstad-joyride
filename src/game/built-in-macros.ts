@@ -256,6 +256,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: "at the shooting range's weapon table with the pickadoll lent: E at another gun swaps it, and leaving the range hands it back",
     showcase: true,
   },
+  // each gun on the table has a round of its own (#2303): at the firing line with the Älgstudsare lent, E starts
+  // Långhållet, its round. The skjutbanan gateway's mode, so Leave hands the gun back
+  {
+    name: 'skjutserier',
+    lines: 'go range; practice algstudsare',
+    help: "at the shooting range's firing line with the Älgstudsare lent: E starts Långhållet, its round, and a gun from the table starts its own",
+    showcase: true,
+  },
   // the arena north-west of the range: the village switched off around it, and Halmgubben, the first fighter, to shoot
   // until he's utslagen; walking off its grounds brings the village back. Each arena mode lays out one of its stages
   // (sim/arena-stages.ts), which are plain data
