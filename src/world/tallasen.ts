@@ -3,6 +3,7 @@
 // unknown): the pitches by their painted corners, the rest by their edges. OpenStreetMap maps them too, but its outlines
 // lie up to 3 m off what the photo shows here, though its roads and houses round about match it within about 1.5 m.
 // Pure: no three.js. The markings, the props and the clubhouse are all placed in these frames.
+import { fromFrame } from './polygon';
 
 /** A rectangle on the ground: its middle, its turn as a landmark's (radians, clockwise on the map), and its size. u runs along its width (east), v along its length (south) (m). */
 export interface PitchFrame {
@@ -32,10 +33,8 @@ export const TENNIS_COURT: PitchFrame = { x: 543.5, z: 284.6, angle: 0.095, widt
 export const BOULES: PitchFrame = { x: 483.8, z: 285.4, angle: 0.005, widthM: 14.8, lengthM: 14.9 };
 
 /** The world point at (u, v) from a pitch's middle. */
-export function pitchPoint({ x, z, angle }: PitchFrame, u: number, v: number) {
-  const c = Math.cos(angle),
-    s = Math.sin(angle);
-  return { x: x + u * c - v * s, z: z + u * s + v * c };
+export function pitchPoint(pitch: PitchFrame, u: number, v: number) {
+  return fromFrame(pitch, u, v);
 }
 
 /** The rail round the A-plan: how far it stands from the pitch's middle, across and along (m). Across, as the photo shows it along the path, to a whole panel; along, a guess, which the photo doesn't show. */

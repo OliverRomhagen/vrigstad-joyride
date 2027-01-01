@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CarMode } from '#game/cars';
+import { GunMuzzle, gunTraits, TYSTA_TORA_BUILD } from '#game/sim/gun-builds';
 import {
   aimAt,
   aimAtMoving,
@@ -751,10 +752,12 @@ describe('a knock', () => {
 describe('Tysta Tora, Kaparen’s rifle', () => {
   const byId = (id: WeaponId) => WEAPONS.find(w => w.id === id)!;
 
-  it('hits as hard and as fast as the Älgstudsare it was made from, a little slower to fire again', () => {
+  it('hits as hard as the Älgstudsare it was made from, its shot slower for its suppressor, slower to fire again', () => {
     const tora = byId(WeaponId.TYSTA_TORA),
       club = byId(WeaponId.ALGSTUDSARE);
-    expect([tora.speedMs, tora.damage, tora.shotMassKg]).toEqual([club.speedMs, club.damage, club.shotMassKg]);
+    expect(tora.damage).toBe(club.damage);
+    expect(tora.shotMassKg * tora.speedMs).toBeCloseTo(club.shotMassKg * club.speedMs); // the same push
+    expect(tora.speedMs).toBeCloseTo(club.speedMs * 0.8, 0);
     expect(tora.coolS).toBeGreaterThan(club.coolS);
   });
 
@@ -762,6 +765,12 @@ describe('Tysta Tora, Kaparen’s rifle', () => {
     const tora = byId(WeaponId.TYSTA_TORA);
     expect(tora.streakM).toBe(0);
     expect('suppressed' in tora && tora.suppressed).toBe(true);
+  });
+
+  it('is silent for the suppressor on its barrel, not for being his', () => {
+    expect(TYSTA_TORA_BUILD.muzzle).toBe(GunMuzzle.SUPPRESSOR);
+    expect(gunTraits(TYSTA_TORA_BUILD).suppressed).toBe(true);
+    expect(heardAsShot(byId(WeaponId.TYSTA_TORA))).toBe(false);
   });
 });
 
@@ -825,6 +834,22 @@ describe('a shot that can hit you', () => {
     };
     expect(fly(shot(), world({ you: you(-10), cast }))).toMatchObject({ kind: 'wall' });
     expect(fly(shot(), world({ you: you(-3), cast }))).toMatchObject({ target: YOU_TARGET }); // you before the wall
+  });
+
+  it('meets a body lying between first, and you when you stand before it (#2825)', () => {
+    const s = shot(),
+      people = [{ x: 0, z: -5, scale: 1, down: true }],
+      // lying across the way 5 m off, on a table at the muzzle's height: in a level shot's way
+      lying = [{ person: 0, headX: -0.9, headY: s.y, headZ: -5, feetX: 0.9, feetY: s.y, feetZ: -5, radiusM: 0.22 }],
+      // a ray cast that meets nothing: the shot flies in its long pieces, and you just past the body share one with
+      // it on a slow frame
+      cast: NonNullable<ShotWorld['cast']> = () => null;
+    for (const z of [-5.7, -10])
+      expect(fly(shot(), world({ you: you(z), people, lying, cast }), 1 / 10)).toMatchObject({
+        kind: 'person',
+        target: 0,
+      });
+    expect(fly(shot(), world({ you: you(-3), people, lying, cast }), 1 / 10)).toMatchObject({ target: YOU_TARGET });
   });
 
   it('meets you at once when its step starts inside you, and not when it flies away or stops short', () => {

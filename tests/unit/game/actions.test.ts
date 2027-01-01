@@ -9,11 +9,12 @@ import { FINE_PER_STAR_KR } from '#game/economy';
 import { EmoteId, type Emoting, startEmote } from '#game/emotes';
 import { HP_MAX } from '#game/health';
 import type { Place } from '#game/places';
-import { HOME } from '#game/player';
+import { ASHORE_REACH_M, HOME } from '#game/player';
 import { BassBoxMode } from '#game/sim/parts/bass-box';
 import { Keeper } from '#game/sim/riding';
 import { toastSecs } from '#game/sim/toast-secs';
 import { ToyKind } from '#game/sim/toy-kinds';
+import { Locomotion } from '#game/sim/vehicle-spec';
 import { newStamina, STAMINA_S } from '#game/stamina';
 import { newGameState, newViewState } from '#game/state';
 import { throwDriver } from '#game/thrown-driver';
@@ -62,9 +63,10 @@ function actions(
     back?: { canKnock: boolean; canTalk: boolean; answering?: boolean }; // standing at the kiosk's back hatch
     person?: { x: number; z: number }; // someone in the street in reach, standing there (#718)
     kr?: number;
-    remote?: (calls: string[]) => ActionsDeps['remote']; // the RC toys' remotes (lab rc), recording into calls
+    remote?: (calls: string[]) => ActionsDeps['remote']; // the RC toys' remotes, recording into calls
     box?: { on: boolean; near: boolean }; // a bass box you man, or stand at the tail of (lab crews)
     pickup?: boolean; // an item lying in reach, which E takes (the shovel)
+    wet?: (x: number, z: number) => boolean; // where the lake is; dry everywhere when left out
   } = {},
 ) {
   const calls: string[] = [],
@@ -154,7 +156,7 @@ function actions(
     nearRange: () => !!o.range,
     offerCar: c => void calls.push('offer ' + c.saleKr),
     collide: () => {},
-    inWater: () => false,
+    inWater: o.wet ?? (() => false),
     placeCar: () => {},
     rnd: () => o.roll ?? 0.9,
     pick: a => a[0],
@@ -387,7 +389,7 @@ describe('Actions.action', () => {
     expect(t.calls).toEqual(['toast Not with the police after you.']);
   });
 
-  it('takes the RC helicopter back from range only when no car is in reach (lab rc)', () => {
+  it('takes the RC helicopter back from range only when no car is in reach', () => {
     // nothing in your hands' reach; the helicopter on a roof or in the air within its range
     const remote = (calls: string[]) => ({
       steering: null,
@@ -533,6 +535,43 @@ describe('Actions.action', () => {
     expect(t.view.lookOff).toBe(0);
     expect(t.view.camYaw).toBeCloseTo(0.5);
     expect(t.mesh.visible).toBe(true);
+  });
+});
+
+describe('getting off a jetski (#2786)', () => {
+  // a lake east of x = 10: a jetski 2 m out from its shore, or far out on it, facing north
+  const lakeEast = (x: number) => x > 10;
+  const jetski = (x: number) =>
+    parked({
+      x,
+      type: 'jetski',
+      T: { name: 'Vattenskoter', locomotion: Locomotion.WATER } as Car['T'],
+      mode: CarMode.PLAYER,
+    });
+  const riding = (c: Car) => {
+    const t = actions({ cars: [c], wet: lakeEast });
+    t.game.pcar = c;
+    t.game.inCar = true;
+    return t;
+  };
+
+  it('is refused out on the lake, with no dry ground in a stride, and you stay aboard', () => {
+    const c = jetski(10 + ASHORE_REACH_M + 2),
+      t = riding(c);
+    expect(t.a.interactions.top).toMatchObject({ label: '', noKey: true, run: 'exit' });
+    expect(t.commands.execute('exit')).toMatchObject({ ok: false, code: ACTION_REFUSAL.NO_SHORE });
+    expect(t.game.inCar).toBe(true);
+  });
+
+  it('puts you on the shore beside it, facing its way, when it lies in a stride of it', () => {
+    const c = jetski(12),
+      t = riding(c);
+    expect(t.a.interactions.top).toMatchObject({ label: 'Get out', run: 'exit' });
+    expect(t.commands.execute('exit')).toMatchObject({ ok: true });
+    expect(t.game.inCar).toBe(false);
+    expect(lakeEast(t.player.x)).toBe(false);
+    expect(Math.hypot(t.player.x - c.x, t.player.z - c.z)).toBeLessThanOrEqual(ASHORE_REACH_M + 1e-9);
+    expect(t.player.h).toBe(c.h);
   });
 });
 
@@ -908,7 +947,7 @@ describe('what E does, as commands typed or run by a script', () => {
     expect(garage.calls).toEqual([]);
   });
 
-  it('remote takes no toy from up on a roof, but puts the remote down there (lab rc)', () => {
+  it('remote takes no toy from up on a roof, but puts the remote down there', () => {
     let steering: ToyKind | null = null;
     const remote = (calls: string[]) => ({
       get steering() {

@@ -1,4 +1,4 @@
-// Where an RC toy's parts fit on its chassis (#2079, lab rc): a named fitting point for each slot that takes a part,
+// Where an RC toy's parts fit on its chassis (#2079): a named fitting point for each slot that takes a part,
 // as plain data per chassis, so a part can be drawn bolted on where it goes whatever chassis it is on. The motor fits
 // at the nose, the rear deck or the mast; the guns at the mounts, where sim/toy-guns.ts fires them from. Later slots
 // (the wing, the tail and the gear) are new ToySlot entries and a fit each here. No three.js, no DOM.

@@ -10,6 +10,7 @@ import {
   type GunBuild,
   GunCharm,
   GunFeed,
+  GunMuzzle,
   GunPower,
   GunSight,
   GunSlot,
@@ -117,6 +118,13 @@ const CHARMS: Readonly<Record<GunCharm, PartInfo>> = {
   [GunCharm.NONE]: { name: 'No charm', help: '' },
   [GunCharm.DUCK_CALL]: { name: 'Duck call', help: 'Only looks: a hunter’s keepsake' },
 };
+const MUZZLES: Readonly<Record<GunMuzzle, PartInfo>> = {
+  [GunMuzzle.NONE]: { name: 'Bare muzzle', help: '' },
+  [GunMuzzle.SUPPRESSOR]: {
+    name: 'Suppressor',
+    help: 'Nobody hears the shot, but it flies slower. Fits a single barrel',
+  },
+};
 const PARTS = {
   [BenchShelf.BODY]: BODIES,
   [BenchShelf.BARREL]: BARRELS,
@@ -125,6 +133,7 @@ const PARTS = {
   [BenchShelf.SIGHT]: SIGHTS,
   [BenchShelf.UNDER]: UNDERS,
   [BenchShelf.CHARM]: CHARMS,
+  [BenchShelf.MUZZLE]: MUZZLES,
 } as const;
 type PartShelf = keyof typeof PARTS;
 
@@ -140,6 +149,7 @@ const TABS: readonly WorkshopTab<BenchTab, BenchShelf>[] = [
       BenchShelf.POWER,
       BenchShelf.SIGHT,
       BenchShelf.UNDER,
+      BenchShelf.MUZZLE,
       BenchShelf.CHARM,
     ],
   },
@@ -153,6 +163,7 @@ const SHELF_LABELS: Readonly<Record<BenchShelf, string>> = {
   [BenchShelf.SIGHT]: 'Sight',
   [BenchShelf.UNDER]: 'Under the barrel',
   [BenchShelf.CHARM]: 'Charm',
+  [BenchShelf.MUZZLE]: 'Muzzle',
 };
 const SHELF_LINES: Readonly<Record<BenchShelf, string>> = {
   [BenchShelf.BUILDS]: 'Pick a ready-made build to put the gun together as one.',
@@ -163,6 +174,7 @@ const SHELF_LINES: Readonly<Record<BenchShelf, string>> = {
   [BenchShelf.SIGHT]: 'How you aim: a steadier shot, or a zoom.',
   [BenchShelf.UNDER]: 'Something under the barrel to steady it.',
   [BenchShelf.CHARM]: 'Something that hangs on the side.',
+  [BenchShelf.MUZZLE]: 'What goes on the barrel’s end: something to quiet the shot.',
 };
 /** said once the gun is apart and nothing is back on it yet */
 const START_LINE = 'Start with the barrel.';
@@ -195,8 +207,8 @@ export function wholeBuild(v: ViseBuild): GunBuild | null {
 export const onBench = (weapon: string): weapon is WeaponId =>
   weapon !== WeaponId.MINIGUN && GUN_BUILDS[weapon as WeaponId] !== undefined;
 
-/** the parts that are a slot's "none": a sight, an under-barrel part or a charm that isn't there */
-const NONES: ReadonlySet<string> = new Set([GunSight.NONE, GunUnder.NONE, GunCharm.NONE]);
+/** the parts that are a slot's "none": a sight, an under-barrel part, a charm or a muzzle part that isn't there */
+const NONES: ReadonlySet<string> = new Set([GunSight.NONE, GunUnder.NONE, GunCharm.NONE, GunMuzzle.NONE]);
 
 /** The slot's part in a build in the vise, null when it's off (a needed slot) or its "none" (the rest). */
 export function partIn(v: ViseBuild, s: Exclude<GunSlot, typeof GunSlot.BODY>): string | null {
@@ -212,7 +224,9 @@ const offOf = (s: BenchSlot) =>
       ? GunUnder.NONE
       : s === BenchSlot.CHARM
         ? GunCharm.NONE
-        : null;
+        : s === BenchSlot.MUZZLE
+          ? GunMuzzle.NONE
+          : null;
 
 type Choice = { choice: WorkshopChoice; set(): void };
 
@@ -527,7 +541,8 @@ function sameParts(a: GunBuild, b: GunBuild): boolean {
     a.power === b.power &&
     a.sight === b.sight &&
     a.under === b.under &&
-    a.charm === b.charm
+    a.charm === b.charm &&
+    a.muzzle === b.muzzle
   );
 }
 

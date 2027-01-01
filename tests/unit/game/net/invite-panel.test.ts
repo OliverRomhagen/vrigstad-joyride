@@ -174,7 +174,7 @@ describe('friendsToasts', () => {
   });
 });
 
-describe('showInvitePanel: the room’s rules (lab rc)', () => {
+describe('showInvitePanel: the room’s rules', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 

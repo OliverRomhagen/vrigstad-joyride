@@ -2,12 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Commands } from '#game/commands';
 import { MouseButton } from '#game/input';
 import { handsLabel, Pickadoll, type PickadollDeps } from '#game/pickadoll';
+import { JoltBy } from '#game/ragdolls';
 import { AMMOS, AmmoId } from '#game/sim/ammo';
-import { FIGHTER, newFighter, Team } from '#game/sim/fighter';
+import { FIGHTER, isUtslagen, newFighter, Team } from '#game/sim/fighter';
+import { GUN_BUILDS, GunMuzzle } from '#game/sim/gun-builds';
 import { countOf, give, hold, Items, newInventory } from '#game/sim/inventory';
-import { HitKind, WEAPONS, WeaponId } from '#game/sim/shots';
+import { downJoltMsOf, HitKind, knockbackOf, WEAPONS, WeaponId } from '#game/sim/shots';
 import { SHOVEL } from '#game/sim/shovel';
 import { newGameState } from '#game/state';
+import { LAB_KEYS } from '#game/weapon-keys';
 import { makeRnd } from '#world/random';
 
 // Node has no DOM, and Svelte mounts nothing there: the wheel and the HUD are stand-ins that do nothing
@@ -40,13 +43,20 @@ const element = () => ({
 
 // The weapons on foot, with the shovel in your hands and nothing else owned but what the range lends
 function weapons(over: object = {}) {
-  const items = new Items(),
+  const controls: Parameters<PickadollDeps['input']['addControl']>[0][] = [],
+    idle = () => ({ held: false, hold() {}, dropAll() {} }),
+    trigger = idle(),
+    items = new Items(),
     inventory = newInventory(),
     game = newGameState();
   items.register(SHOVEL);
   game.started = true;
   const g = {
-    input: { addControl: () => anything, keys: {} },
+    input: {
+      // the trigger is the first control the weapons add
+      addControl: (spec: (typeof controls)[number]) => (controls.push(spec) === 1 ? trigger : idle()),
+      keys: {},
+    },
     commands: new Commands(),
     items,
     inventory,
@@ -74,7 +84,16 @@ function weapons(over: object = {}) {
   const p = new Pickadoll(deps);
   give(items, inventory, SHOVEL.id);
   hold(items, inventory, SHOVEL.id);
-  return { p, inventory };
+  const pull = () => {
+    trigger.held = true;
+    controls[0].press?.();
+  };
+  const letGo = () => {
+    trigger.held = false;
+  };
+  // C: aiming on until it is pressed again
+  const pressAim = () => controls.find(c => c.codes?.includes(LAB_KEYS.AIM.code))?.press?.();
+  return { p, g: deps, inventory, pull, letGo, pressAim };
 }
 
 describe('the range lends and gives back what you held', () => {
@@ -132,6 +151,16 @@ describe('the range lends and gives back what you held', () => {
     p.returnKit();
     expect(countOf(inventory, WeaponId.HAGELBOSSA)).toBe(1);
     expect(countOf(inventory, WeaponId.KPISTEN)).toBe(0);
+  });
+
+  it('lends a gun built at the bench and puts it in your hands, as the exercise lends the Älgstudsare', () => {
+    const { p, inventory } = weapons();
+    const build = GUN_BUILDS[WeaponId.ALGSTUDSARE]!;
+    expect(p.fit(WeaponId.ALGSTUDSARE, { ...build, muzzle: GunMuzzle.SUPPRESSOR })).toBe(true);
+    expect(() => p.lendKit([WeaponId.ALGSTUDSARE], WeaponId.ALGSTUDSARE)).not.toThrow();
+    expect(inventory.held).toBe(WeaponId.ALGSTUDSARE);
+    p.returnKit();
+    expect(countOf(inventory, WeaponId.ALGSTUDSARE)).toBe(0);
   });
 
   it('gives back the shovel when practice takes over from a round, as the range does', () => {
@@ -218,6 +247,113 @@ describe('swimming puts the weapon away (#92)', () => {
   });
 });
 
+describe('a shot through the scope', () => {
+  beforeEach(() => {
+    vi.stubGlobal('document', { createElement: element });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // looking north from 1.6 m up, through the Älgstudsare's scope: the line of sight runs straight out of your eye
+  it('leaves from under the sight, on the line of sight, not from the arm out to the right, and leaves no puff', () => {
+    const puff = vi.fn();
+    let pullTrigger = () => {};
+    const aim = { held: false, hold() {}, dropAll() {} };
+    const { p } = weapons({
+      input: {
+        keys: {},
+        addControl: (c: { mouseButton?: number; press?: () => void }) => {
+          if (c.mouseButton === MouseButton.LEFT) pullTrigger = c.press as () => void;
+          if (c.mouseButton === MouseButton.RIGHT) return aim;
+          return { held: false, hold() {}, dropAll() {} };
+        },
+      },
+      fx: new Proxy({ puff, sightLine: (_y: number, line: object) => line } as Record<string | symbol, unknown>, {
+        get: (t, key) => t[key] ?? anything,
+      }),
+      view: { camYaw: 0, camPitch: 0 },
+      calmMotion: { matches: true }, // straight into the aim, with no kick to move the view
+      eye: { x: 0, y: 1.6, z: 0 },
+      feet: { x: 0, z: 0 },
+      bodyY: 0,
+      player: { x: 0, y: 0, z: 0, h: 0, mesh: { rotation: { x: 0, y: 0 } } },
+      waterLevelAt: () => -Infinity,
+    });
+    // where each shot leaves, as it is let go: it flies on, and may land, in the same frame
+    type At = { x: number; y: number; z: number };
+    const shots = (p as unknown as { shots: At[] }).shots,
+      left: At[] = [];
+    shots.push = (...s: At[]) => {
+      for (const { x, y, z } of s) left.push({ x, y, z });
+      return Array.prototype.push.apply(shots, s);
+    };
+    p.borrow(WeaponId.ALGSTUDSARE);
+    p.ownedChanged();
+    aim.held = true;
+    const frame = () => {
+      p.update(1 / 60);
+      p.aimCamera(); // the scope goes on where the camera is placed, after the frame's update (main.ts)
+    };
+    for (let i = 0; i < 3; i++) frame();
+    expect(p.state.scoped).toBe(true);
+    pullTrigger();
+    frame();
+    expect(p.state.fired).toBe(1);
+    const shot = left[0]!;
+    expect(Math.abs(shot.x)).toBeLessThan(0.05); // the arm's barrel stands about 0.3 m to your right
+    expect(shot.y).toBeCloseTo(1.6 - 0.05, 1);
+    expect(puff).not.toHaveBeenCalled();
+  });
+});
+
+describe('whether your shot is a crime is judged as it leaves (#34)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('document', { createElement: element });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps what it was where it was fired or thrown, wherever you stand when it lands', () => {
+    let pullTrigger = () => {};
+    const here = { isCrime: true };
+    const { p } = weapons({
+      input: {
+        keys: {},
+        addControl: (c: { mouseButton?: number; press?: () => void }) => {
+          if (c.mouseButton === MouseButton.LEFT) pullTrigger = c.press as () => void;
+          return { held: false, hold() {}, dropAll() {} };
+        },
+      },
+      fx: new Proxy({ sightLine: (_y: number, line: object) => line } as Record<string | symbol, unknown>, {
+        get: (t, key) => t[key] ?? anything,
+      }),
+      gunLook: () => null,
+      view: { camYaw: 0, camPitch: 0 },
+      calmMotion: { matches: false },
+      player: { x: 0, y: 0, z: 0, h: 0, mesh: { rotation: { x: 0, y: 0 } } },
+      waterLevelAt: () => -Infinity,
+      shootingIsCrime: () => here.isCrime,
+    });
+    // shots is private: the ones in the air
+    const inAir = () => (p as unknown as { shots: { isCrime: boolean }[] }).shots;
+    p.borrow(WeaponId.PICKADOLL);
+    p.ownedChanged();
+    p.update(1 / 60);
+    pullTrigger(); // in the village
+    p.update(1 / 60);
+    expect(inAir().map(s => s.isCrime)).toEqual([true]);
+    here.isCrime = false; // you step onto the firing line while it flies
+    p.update(1 / 60);
+    expect(inAir()[0]?.isCrime).toBe(true);
+    for (let i = 0; i < 120; i++) p.update(1 / 60); // the gun ready again
+    pullTrigger(); // from the firing line
+    p.update(1 / 60);
+    expect(inAir().at(-1)?.isCrime).toBe(false);
+  });
+});
+
 describe('a shot that lands on someone lying on the ground', () => {
   beforeEach(() => {
     vi.stubGlobal('document', { createElement: element });
@@ -228,17 +364,21 @@ describe('a shot that lands on someone lying on the ground', () => {
 
   // a pickadoll's gegga, which knocks and splats, landing on the crowd's first person: Halmgubben, at full health.
   // What it paints on a body lying down is counted; everything else it draws does nothing
-  function landOn(down: boolean) {
-    const fighter = newFighter(Team.TARGETS, FIGHTER.DUMMY_HP),
+  function landOn(down: boolean, hp: number = FIGHTER.DUMMY_HP) {
+    const fighter = newFighter(Team.TARGETS, hp),
       halmgubbe = { x: 0, z: -10, scale: 1, down, fighter },
       paintedOnBody = vi.fn(),
+      nudge = vi.fn(() => true),
+      shotPerson = vi.fn(),
+      knockedOutLying = vi.fn(),
       fx = new Proxy({}, { get: (_t, key) => (key === 'splatOnBox' ? paintedOnBody : anything) }),
       { p } = weapons({
         crowd: { npcs: [halmgubbe], stare: () => false },
-        ragdolls: { bodies: [], push() {} },
+        ragdolls: { bodies: [], push() {}, nudge, hipsOf: () => false, knockedOutLying },
         meshOf: () => null,
         fx,
         lyingPartNear: () => true, // the shot met the body where it lies
+        shotPerson,
       });
     const shot = {
         x: 0,
@@ -257,6 +397,7 @@ describe('a shot that lands on someone lying on the ground', () => {
         from: null,
         sizeK: 1,
         isMine: true,
+        isCrime: true, // fired in the village
         fromToy: false,
         hitsPlanes: false,
         isTracer: false,
@@ -278,16 +419,255 @@ describe('a shot that lands on someone lying on the ground', () => {
       };
     // land is private: what a shot does once it meets something, which only a whole frame of flying shots would reach
     (p as unknown as { land(s: typeof shot, h: typeof hit): void }).land(shot, hit);
-    return { hp: fighter.hp, painted: paintedOnBody.mock.calls.length };
+    return {
+      halmgubbe,
+      fighter,
+      hp: fighter.hp,
+      knockedOut: knockedOutLying.mock.calls as unknown[][],
+      painted: paintedOnBody.mock.calls.length,
+      nudges: nudge.mock.calls as unknown[][],
+      told: shotPerson.mock.calls as unknown[][],
+    };
   }
 
-  it('takes no health from them, where it would from someone standing', () => {
-    expect(landOn(true).hp).toBe(FIGHTER.DUMMY_HP);
-    expect(landOn(false).hp).toBeLessThan(FIGHTER.DUMMY_HP);
+  it('takes the health from a fighter lying there that it would from one standing', () => {
+    const lying = landOn(true).hp;
+    expect(lying).toBeLessThan(FIGHTER.DUMMY_HP);
+    expect(lying).toBe(landOn(false).hp);
+  });
+
+  it('knocks out a fighter lying there with the shot that takes the last of his health, with what he drops', () => {
+    const { halmgubbe, fighter, knockedOut } = landOn(true, 1);
+    expect(isUtslagen(fighter)).toBe(true);
+    expect(knockedOut).toEqual([[halmgubbe, true]]); // your shot: what a knock-out drops is yours
+    expect(landOn(true).knockedOut).toEqual([]); // one with health left isn't out
   });
 
   it('paints the body where it met it', () => {
     expect(landOn(true).painted).toBe(1);
+  });
+
+  it('jolts the body along the shot, by its push, as no crime of its own (#2909)', () => {
+    const { halmgubbe, nudges, told } = landOn(true);
+    expect(told).toEqual([[halmgubbe, true, false]]); // the shot's victim, as anyone it hits, fired where it is a crime, and no blast's
+    expect(nudges.length).toBe(1);
+    const [, dx, dz, speedMs, by] = nudges[0]!;
+    expect([dx, dz]).toEqual([0, -1]); // the shot's way along the ground
+    expect(speedMs).toBeCloseTo(downJoltMsOf(knockbackOf(WEAPONS.find(w => w.id === WeaponId.PICKADOLL)!)), 9);
+    expect(by).toBe(JoltBy.YOUR_SHOT); // its crime is the shot's: no knock-down of its own
+    expect(landOn(false).nudges.length).toBe(0); // someone standing is knocked as before
+  });
+
+  // a grenade that goes off on the ground 1 m from a villager lying there, out of the blast's reach where they stood:
+  // whom the blast jolts, how, and whom it tells the witnesses of. `over`: whose it is, and where it was thrown
+  function blastNearBody(over: { isMine?: boolean; fromToy?: boolean; isCrime?: boolean } = {}) {
+    const villager = { x: 6, z: -10, scale: 1, down: true },
+      nudge = vi.fn(() => true),
+      shotPerson = vi.fn(),
+      { p } = weapons({
+        crowd: { npcs: [villager], stare: () => false },
+        ragdolls: {
+          bodies: [],
+          push() {},
+          nudge,
+          hipsOf: (_n: unknown, out: { x: number; z: number }) => {
+            out.x = 1;
+            out.z = -10;
+            return true;
+          },
+        },
+        meshOf: () => null,
+        fx: new Proxy({}, { get: () => anything }),
+        shotPerson,
+      });
+    const granat = {
+        x: 0,
+        y: 0,
+        z: -10,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        ageS: 2.2,
+        bounced: 0,
+        lifeS: 2.2,
+        lying: true,
+        weapon: WEAPONS.findIndex(w => w.id === WeaponId.GRANAT),
+        ammo: AMMOS.findIndex(a => a.id === AmmoId.PANG),
+        seed: 1,
+        from: null,
+        sizeK: 1,
+        isMine: over.isMine ?? true,
+        isCrime: over.isCrime ?? true, // thrown in the village, unless said
+        fromToy: over.fromToy ?? false,
+        hitsPlanes: false,
+        isTracer: false,
+      },
+      wentOff = {
+        kind: HitKind.GROUND,
+        x: 0,
+        y: 0,
+        z: -10,
+        nx: 0,
+        ny: 1,
+        nz: 0,
+        dx: 0,
+        dz: -1,
+        target: -1,
+        fliesOn: false,
+        wentOff: true,
+        reLocked: false,
+      };
+    (p as unknown as { land(s: typeof granat, h: typeof wentOff): void }).land(granat, wentOff);
+    return { villager, nudges: nudge.mock.calls as unknown[][], told: shotPerson.mock.calls as unknown[][] };
+  }
+
+  it("jolts a body lying in your grenade's blast away from it, from where the body lies, as the blast's victim", () => {
+    const { villager, nudges, told } = blastNearBody();
+    expect(nudges.length).toBe(1);
+    const [n, dx, dz, speedMs, by] = nudges[0]!;
+    expect(n).toBe(villager);
+    expect([dx, dz]).toEqual([1, 0]); // east, away from the blast, from the hips rather than where they stood
+    expect(speedMs).toBeGreaterThan(0);
+    expect(by).toBe(JoltBy.YOUR_SHOT); // the blast's crime: the jolt adds no knock-down of its own
+    expect(told).toEqual([[villager, true, true]]); // a victim of the blast, who reports it
+  });
+
+  it('thrown where shooting is free, its victim lying there is told so', () => {
+    const { villager, nudges, told } = blastNearBody({ isCrime: false });
+    expect(told).toEqual([[villager, false, true]]);
+    expect(nudges[0]![4]).toBe(JoltBy.YOUR_SHOT);
+  });
+
+  it("another player's blast jolts the body as nobody's, and a toy's none: neither tells the witnesses", () => {
+    const others = blastNearBody({ isMine: false });
+    expect(others.nudges.length).toBe(1);
+    expect(others.nudges[0]![4]).toBe(JoltBy.OTHER);
+    expect(others.told).toEqual([]);
+    const toy = blastNearBody({ fromToy: true });
+    expect(toy.nudges).toEqual([]); // a toy's ammo throws and knocks nobody (TOY_AMMOS)
+    expect(toy.told).toEqual([]);
+  });
+});
+
+describe('who your shot hits, for the witnesses (#34)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('document', { createElement: element });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // a shot of `weapon` landing on Halmgubben, with someone else standing 2 m off, inside a grenade's blast: who it hits
+  // and who `shotPerson` is told of, by their names (with `:free` where it was fired where shooting is free), and what
+  // `blastWentOff` is told as it lands
+  function hitBy(weapon: WeaponId, shotOver: { isMine?: boolean; fromToy?: boolean; isCrime?: boolean } = {}) {
+    const halmgubbe = { name: 'halmgubbe', x: 0, z: -10, scale: 1, down: false, mad: 0 },
+      passerBy = { name: 'passer-by', x: 2, z: -10, scale: 1, down: false, mad: 0 },
+      shotPerson = vi.fn((n: { name: string }, isCrime: boolean) => (isCrime ? n.name : `${n.name}:free`)),
+      blastWentOff = vi.fn((x: number, z: number, thrownAgoS: number) => ({ x, z, thrownAgoS })),
+      { p } = weapons({
+        crowd: { npcs: [halmgubbe, passerBy], stare: () => false },
+        ragdolls: { bodies: [], push() {} },
+        meshOf: () => null,
+        holdPicture() {},
+        shake() {},
+        shotPerson,
+        blastWentOff,
+      }),
+      // hitPerson is private: whom the shot, or its blast, reached
+      hitPerson = vi.spyOn(p as unknown as { hitPerson(n: { name: string }): void }, 'hitPerson');
+    const shot = {
+        x: 0,
+        y: 1,
+        z: -10,
+        vx: 0,
+        vy: 0,
+        vz: -60,
+        ageS: 0.2,
+        bounced: 0,
+        lifeS: 0.2,
+        lying: false,
+        weapon: WEAPONS.findIndex(w => w.id === weapon),
+        ammo: shotOver.fromToy ? 0 : AMMOS.findIndex(a => a.id === AmmoId.GEGGA),
+        seed: 1,
+        from: null,
+        sizeK: 1,
+        isMine: shotOver.isMine ?? true,
+        isCrime: shotOver.isCrime ?? true,
+        fromToy: shotOver.fromToy ?? false,
+        hitsPlanes: false,
+        isTracer: false,
+      },
+      hit = {
+        kind: HitKind.PERSON,
+        x: 0,
+        y: 1,
+        z: -10,
+        nx: 0,
+        ny: 0,
+        nz: 1,
+        dx: 0,
+        dz: -1,
+        target: 0,
+        fliesOn: false,
+        wentOff: true,
+        reLocked: false,
+      };
+    (p as unknown as { land(s: typeof shot, h: typeof hit): void }).land(shot, hit);
+    return {
+      hit: hitPerson.mock.calls.map(([n]) => n.name),
+      told: shotPerson.mock.results.map(r => r.value),
+      blasts: blastWentOff.mock.results.map(r => r.value),
+    };
+  }
+
+  it('tells of the one your gun hits, once, and of nobody beside them; the shot was told of as it was fired, not here', () => {
+    expect(hitBy(WeaponId.PICKADOLL)).toEqual({ hit: ['halmgubbe'], told: ['halmgubbe'], blasts: [] });
+  });
+
+  it("tells of nobody a toy's shot or another player's shot hits", () => {
+    expect(hitBy(WeaponId.PICKADOLL, { fromToy: true })).toEqual({ hit: ['halmgubbe'], told: [], blasts: [] });
+    expect(hitBy(WeaponId.PICKADOLL, { isMine: false })).toEqual({ hit: ['halmgubbe'], told: [], blasts: [] });
+  });
+
+  it('tells of your grenade going off, heard, once, and of everyone it hits or its blast pushes', () => {
+    expect(hitBy(WeaponId.GRANAT)).toEqual({
+      hit: ['halmgubbe', 'passer-by'],
+      told: ['halmgubbe', 'passer-by'],
+      blasts: [{ x: 0, z: -10, thrownAgoS: 0.2 }], // where it went off, and how long since it was thrown
+    });
+  });
+
+  it('thrown from the range or in the arena, its blast is no crime wherever it goes off, and its knock-downs free', () => {
+    expect(hitBy(WeaponId.GRANAT, { isCrime: false })).toEqual({
+      hit: ['halmgubbe', 'passer-by'],
+      told: ['halmgubbe:free', 'passer-by:free'],
+      blasts: [],
+    });
+  });
+
+  it("tells of nothing for another player's grenade", () => {
+    expect(hitBy(WeaponId.GRANAT, { isMine: false })).toEqual({
+      hit: ['halmgubbe', 'passer-by'],
+      told: [],
+      blasts: [],
+    });
+  });
+
+  it('tells of nothing for a thrown fotangel, which never goes off', () => {
+    expect(hitBy(WeaponId.FOTANGLAR).blasts).toEqual([]);
+  });
+
+  it("tells of everyone a gun's blast pushes, the one it hit first", () => {
+    // no gun has a blast yet: the pickadoll is given the grenade's for this test
+    const gun = WEAPONS.find(w => w.id === WeaponId.PICKADOLL) as { blastM: number },
+      was = gun.blastM;
+    gun.blastM = 5;
+    try {
+      expect(hitBy(WeaponId.PICKADOLL).told).toEqual(['halmgubbe', 'passer-by']);
+    } finally {
+      gun.blastM = was;
+    }
   });
 });
 
@@ -334,5 +714,105 @@ describe('both hands on a ladder (#2603)', () => {
     frames();
     pullTrigger();
     expect(press).toHaveBeenCalledTimes(1);
+  });
+});
+
+// the weapons on foot, played: a shot needs the game's loop, so the few things it reads for numbers are stand-ins
+function shooting(deps: Partial<PickadollDeps> = {}) {
+  const recoilBody = vi.fn(),
+    nothing = () => anything,
+    fx = new Proxy(
+      {
+        // the camera looks level, east
+        sightLine: (_y: number, line: object) => Object.assign(line, { x: 0, y: 1.5, z: 0, dx: 1, dy: 0, dz: 0 }),
+        gunReachM: 1,
+        gunAboveArmM: 0.1,
+      },
+      { get: (t, key) => (key in t ? t[key as keyof typeof t] : nothing) },
+    );
+  const w = weapons({
+    fx: fx as unknown as PickadollDeps['fx'],
+    player: { x: 0, y: 0, z: 0, h: 0, mesh: { rotation: { x: 0, y: 0 } } } as unknown as PickadollDeps['player'],
+    view: { camYaw: 1, camPitch: 0 },
+    calmMotion: { matches: false },
+    eye: { x: 0, y: 2, z: 0 },
+    crowd: { npcs: [], stare: () => false },
+    recoilBody,
+    ...deps,
+  });
+  const steps = (n: number) => {
+    for (let i = 0; i < n; i++) w.p.update(1 / 60);
+  };
+  return { ...w, recoilBody, steps };
+}
+
+describe('your body and your shots on foot', () => {
+  beforeEach(() => {
+    vi.stubGlobal('document', { createElement: element });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('drops the aim and holds fire while you are knocked down, and fires again once you are up', () => {
+    let knockedDown = false;
+    const { p, g, pull, letGo, pressAim, steps } = shooting();
+    Object.defineProperty(g, 'knockedDown', { get: () => knockedDown });
+    p.borrow(WeaponId.ALGSTUDSARE);
+    steps(2); // the weapons wait a frame after Start
+    pressAim();
+    steps(60); // long enough for the camera to get over the shoulder, or back
+    expect(p.aimShare).toBe(1);
+    knockedDown = true;
+    pull();
+    steps(1);
+    letGo();
+    steps(60);
+    expect(p.state.fired).toBe(0);
+    expect(p.aimShare).toBe(0);
+    knockedDown = false;
+    pull();
+    steps(1);
+    expect(p.state.fired).toBe(1);
+    steps(60);
+    expect(p.aimShare).toBe(1);
+  });
+
+  it('knocks your body back with a heavy shot, the way you fired', () => {
+    const { p, recoilBody, pull, steps } = shooting();
+    p.borrow(WeaponId.ALGSTUDSARE);
+    steps(2);
+    pull();
+    steps(1);
+    expect(recoilBody).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.closeTo(Math.PI / 2));
+  });
+
+  it('leaves your body be for a throw and for a shot from a car', () => {
+    const thrown = shooting();
+    thrown.p.borrow(WeaponId.GRANAT);
+    thrown.steps(2);
+    thrown.pull();
+    thrown.steps(1);
+    thrown.letGo();
+    thrown.steps(1);
+    expect(thrown.p.state.fired).toBe(1);
+    expect(thrown.recoilBody).not.toHaveBeenCalled();
+
+    const driving = shooting();
+    driving.p.borrow(WeaponId.ALGSTUDSARE);
+    driving.g.game.inCar = true;
+    driving.g.game.pcar = {
+      x: 0,
+      z: 0,
+      h: 0,
+      vh: 0,
+      v: 0,
+      T: { twoWheel: false },
+    } as unknown as PickadollDeps['game']['pcar'];
+    driving.steps(2);
+    driving.pull();
+    driving.steps(1);
+    expect(driving.p.state.fired).toBe(1);
+    expect(driving.recoilBody).not.toHaveBeenCalled();
   });
 });

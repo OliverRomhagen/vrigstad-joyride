@@ -29,6 +29,15 @@ export interface SetupOption {
   readonly stats?: readonly SetupStat[];
   /** what it is, in a word or two each, such as 'Auto' or 'Two hands': tags over its stats */
   readonly traits?: readonly string[];
+  /** a picture of it, for a choice drawn as cards (ChoiceLook.CARDS): its course over the streets round it */
+  readonly sketch?: SetupSketch;
+  /** a line of numbers under its hint, for a choice drawn as cards: your best time and the par */
+  readonly detail?: string;
+  /**
+   * Why it can't start now, such as a mode for players you aren't in a room with: drawn greyed with this said on it, and
+   * still pickable, so a screen reader reads why; its command refuses it as ever
+   */
+  readonly unavailable?: string;
   /**
    * Shown, and pickable, only while another field holds one of these values: a toy's builds while that toy is picked
    * (rc-play.ts). Left out, always. A choice whose option is hidden by a change holds its first one shown (choiceOf).
@@ -113,9 +122,38 @@ interface FieldBase {
   readonly emphasis?: SetupEmphasis;
 }
 
+/** How a choice is drawn: its options on one strip, as tabs over the stage, or as big cards with their pictures. */
+export const ChoiceLook = {
+  /** a joined row of buttons, one pressed: the default */
+  BUTTONS: 'buttons',
+  /** tabs over the stage (ModeSetup.stage), such as Lillebror's toys: the thing the stage shows */
+  TABS: 'tabs',
+  /** a card each, with its sketch, hint and detail, such as what to do with a toy */
+  CARDS: 'cards',
+} as const;
+type ChoiceLook = (typeof ChoiceLook)[keyof typeof ChoiceLook];
+
+/**
+ * A button beside a field that does something with the picks other than Start, such as rebuilding the toy picked: it
+ * runs the line Start would (setupLine) under its own command, after the screen closes, so the console can run it too.
+ */
+export interface SetupAction {
+  readonly label: string;
+  /** the label's language when it isn't English, for a screen reader */
+  readonly lang?: string;
+  /** what it does, in a line, for a screen reader and the button's title */
+  readonly hint: string;
+  /** the command the picks are added to, as ModeSetup.command is */
+  readonly command: string;
+}
+
 export interface ChoiceField extends FieldBase {
   readonly kind: typeof SetupFieldKind.CHOICE;
   readonly options: readonly SetupOption[];
+  /** BUTTONS when left out */
+  readonly look?: ChoiceLook;
+  /** a button beside it; a staged setup draws a field with one open, never folded away */
+  readonly action?: SetupAction;
 }
 
 export interface PickField extends FieldBase {
@@ -231,6 +269,72 @@ export interface SetupMap {
   readonly marks: readonly MapMark[];
 }
 
+/** What a mark on a sketch stands for. */
+export const SketchMarkKind = {
+  /** a ring to fly through, drawn edge on, across its heading */
+  RING: 'ring',
+  /** a gate on the ground to drive through, drawn as its two posts */
+  GATE: 'gate',
+  /** where something is picked up */
+  PICKUP: 'pickup',
+  /** where something is set down */
+  DROP: 'drop',
+  /** where you start: the stand */
+  START: 'start',
+} as const;
+type SketchMarkKind = (typeof SketchMarkKind)[keyof typeof SketchMarkKind];
+
+/** One mark on a sketch, in world metres (x east, z south), as the course's own data has it. */
+export interface SketchMark {
+  readonly kind: SketchMarkKind;
+  readonly x: number;
+  readonly z: number;
+  /** its heading (rad, 0 north, as a car's), for a ring or a gate: which way it is passed */
+  readonly h?: number;
+  /** its half width (m), for a ring or a gate */
+  readonly radius?: number;
+}
+
+/** How a sketch's route joins its marks: not at all, from the first to the last, or round and back to the first. */
+export const SketchRoute = { NONE: 'none', OPEN: 'open', LOOP: 'loop' } as const;
+export type SketchRoute = (typeof SketchRoute)[keyof typeof SketchRoute];
+
+/**
+ * A picture of a course, north up, as a map of the streets round it: what an option of a choice drawn as cards shows.
+ * In world metres, so it is drawn from the course's own data and can't go stale when the course moves.
+ */
+export interface SetupSketch {
+  /** the picture in a few words, for a screen reader: what it shows and where */
+  readonly label: string;
+  /** what it takes in (m): west, north, east and south edges */
+  readonly box: readonly [number, number, number, number];
+  /** the streets in it, each a line of points as x, z, x, z, … */
+  readonly streets: readonly (readonly number[])[];
+  /** the buildings in it, each a footprint as x, z, x, z, … */
+  readonly blocks: readonly (readonly number[])[];
+  /** the lakes in it, each an outline as x, z, x, z, … */
+  readonly water: readonly (readonly number[])[];
+  readonly marks: readonly SketchMark[];
+  /** how the route joins the marks other than the start, in order; NONE when left out */
+  readonly route?: SketchRoute;
+  /** a circle round a spot: how far a signal reaches */
+  readonly reach?: { readonly x: number; readonly z: number; readonly r: number };
+}
+
+/**
+ * What a setup with a stage shows behind its card: the game's own view of the thing picked, such as Lillebror's toy,
+ * framed by the game's camera in the part of the screen the card leaves clear. The screen tells it each pick, each drag
+ * and where its clear part is; what it draws is the game's.
+ */
+export interface SetupStage {
+  /** frames what `values` picks, as the screen opens and after each pick */
+  show(values: SetupValues): void;
+  /** a drag over the stage: `dx` px right, `dy` px down */
+  spin(dx: number, dy: number): void;
+  /** the screen closed: the view goes back to how it was */
+  stop(): void;
+}
+
 /** One measure on a roster row: a share for its bar, and the word for it, which says it without the bar. */
 export interface RosterStat {
   readonly label: string;
@@ -252,10 +356,28 @@ export interface RosterRow {
   readonly stats: readonly RosterStat[];
 }
 
-/** What a setup shows beside its fields for the picks now: a map of the grounds and who is on them. */
+/**
+ * A card for what the hero field has picked, under it: its name, what it is in a tag or two, and what it does as the
+ * workshop's rows, against what it is compared with (Lillebror's toy with its build, against its own).
+ */
+export interface SetupCard {
+  readonly label: string;
+  /** the label's language when it isn't English, for a screen reader */
+  readonly lang?: string;
+  readonly traits?: readonly string[];
+  readonly rows: readonly WorkshopStat[];
+  /** what the rows are measured against, said over them, such as 'Against the standard build' */
+  readonly against?: string;
+}
+
+/**
+ * What a setup shows beside its fields for the picks now: a map of the grounds and who is on them, or a card for the
+ * hero's pick.
+ */
 export interface SetupPreview {
   readonly map?: SetupMap;
   readonly roster?: readonly RosterRow[];
+  readonly card?: SetupCard;
 }
 
 /** A mode's setup: its title, its fields in order, the command Start runs and what its button says. */
@@ -282,6 +404,11 @@ export interface ModeSetup {
   readonly rosterAfter?: string;
   /** the heading over the compact fields when a field is the hero, such as 'The fight' */
   readonly compactLabel?: string;
+  /**
+   * The game's view of what is picked, behind the card: the card docks to the side (to the bottom on a phone) and
+   * leaves the rest of the screen to it. Left out, the card sits in the middle over a dimmed game.
+   */
+  readonly stage?: SetupStage;
 }
 
 /**
@@ -337,11 +464,11 @@ export type SetupValues = Readonly<Record<string, SetupValue>>;
 export const NONE_PICKED = '-';
 
 /**
- * The line Start runs: the setup's command, then each field's value as a word, in order. A choice is its option's id, a
+ * The line Start runs: the setup's command (or an action's), then each field's value as a word, in order. A choice is its option's id, a
  * pick its ids joined by commas (NONE_PICKED for none), a level its sliders' values in the sliders' order.
  */
-export function setupLine(setup: ModeSetup, values: SetupValues): string {
-  const words = [setup.command];
+export function setupLine(setup: ModeSetup, values: SetupValues, command = setup.command): string {
+  const words = [command];
   for (const f of setup.fields) {
     const v = values[f.id];
     if (f.kind === SetupFieldKind.CHOICE) words.push(choiceOf(f, values) ?? NONE_PICKED);

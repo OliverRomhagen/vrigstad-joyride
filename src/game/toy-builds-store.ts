@@ -1,4 +1,4 @@
-// The RC toys' builds you made yourself (lab rc): a build put on a toy with Prova that is none of the ready-made ones is
+// The RC toys' builds you made yourself: a build put on a toy with Prova that is none of the ready-made ones is
 // kept under a name of its own, "Mitt bygge 1" and on, so the builds shelf and the toys' setup screen at Lillebror list
 // it next visit too. Saved as JSON under one key, as the records are (records-store.ts), and read again before each
 // write, so another tab's builds aren't written over. Pure: no DOM. The page passes in where it's kept (localStorage)

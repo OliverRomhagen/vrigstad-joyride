@@ -974,8 +974,8 @@ const outline = (acrossM: number, downM: number, w: number, d: number, turnRad =
 
 /**
  * What a player, a car or an animal can't walk through on the grounds, as outlines in the world (flat x, z, ...): the
- * pavilion's walls, its doorway left open, and the shooting bench along its open side, so you take a gun from in front of
- * the bench or from behind it; the cottage, the privy, the woodpile, the bench, the pit's wall and the moose's screens.
+ * pavilion's walls, its doorway left open, the shooting bench along its open side, so you take a gun from in front of
+ * the bench or from behind it, and the gun bench inside; the cottage, the privy, the woodpile, the bench, the pit's wall and the moose's screens.
  */
 export function rangeSolids(): number[][] {
   const p = PAVILION,
@@ -989,6 +989,7 @@ export function rangeSolids(): number[][] {
       outline(p.acrossM + p.widthM / 2, p.downM + (s.fromM + s.toM) / 2, wallM, s.toM - s.fromM),
     ),
     outline(p.acrossM, bench.downM, bench.widthM, p.benchDepthM),
+    outline(GUN_BENCH.acrossM, GUN_BENCH.downM, GUN_BENCH.widthM, GUN_BENCH.depthM),
     outline(CLUBHOUSE.acrossM, CLUBHOUSE.downM, CLUBHOUSE.widthM, CLUBHOUSE.depthM),
     outline(OUTHOUSE.acrossM, OUTHOUSE.downM, OUTHOUSE.sizeM, OUTHOUSE.sizeM, OUTHOUSE.turnRad),
     outline(WOODPILE.acrossM, WOODPILE.downM, WOODPILE.lengthM, WOODPILE.depthM),
