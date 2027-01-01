@@ -153,7 +153,13 @@ export class SalonMeshes {
       return m;
     };
     this.glowMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: col(GLOW) });
-    const chromeMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 80, specular: col('#888888') }),
+    // named so the cel-shaded style gives it the metal's ramp (toon-style.ts finishOf), not flat paint
+    const chromeMat = new THREE.MeshPhongMaterial({
+        name: 'chrome',
+        vertexColors: true,
+        shininess: 80,
+        specular: col('#888888'),
+      }),
       glassMat = new THREE.MeshBasicMaterial({
         color: col('#b9d4de'),
         transparent: true,
