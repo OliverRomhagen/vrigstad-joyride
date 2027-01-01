@@ -45,3 +45,27 @@ describe('DriftFx on the tractor', () => {
     expect(fx['exhaust'].z).toBeCloseTo(1.9 - 0.12); // just inside its rear bumper
   });
 });
+
+describe('DriftFx in a donut', () => {
+  it("throws each rear tyre's sparks against the way that tyre moves, not the car's line of travel", () => {
+    const fx = makeFx(),
+      T = VEHICLE_SPECS.traktor, // its rear axle 1.5 m behind its middle, with no profile needed
+      dt = 1 / 60;
+    // spinning on the spot about its middle, nose turning clockwise: the car itself goes nowhere, heading north
+    const spin = 3; // rad/s
+    let h = 0;
+    for (let i = 0; i < 3; i++, h += spin * dt) fx.update(dt, { ...sliding, h, vh: h, type: 'traktor', T });
+    for (const tyre of fx['tyres']) {
+      // the rear swings west as the nose turns east, so its sparks go east, against that (and a little to the side)
+      expect(tyre.backX).toBeGreaterThan(0.8);
+    }
+  });
+
+  it("keeps to the car's line of travel when a tyre hardly moves or was moved far in one frame", () => {
+    const fx = makeFx(),
+      T = VEHICLE_SPECS.volvo;
+    fx.update(1 / 60, { ...sliding, type: 'volvo', T });
+    fx.update(1 / 60, { ...sliding, x: 500, type: 'volvo', T }); // put somewhere else
+    for (const tyre of fx['tyres']) expect(tyre.backZ).toBeCloseTo(1); // heading north: behind is +z
+  });
+});

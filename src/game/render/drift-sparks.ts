@@ -17,11 +17,11 @@ const BLADES = 6, // in each tyre's spray
 const FLASH_M = [0.07, 0.02]; // the flash's size, and how much more for each turbo step
 const SPARKS_MAX = 140,
   SPARKS_PER_S = 55, // off each tyre while it slides
-  SPARK_LIFE_S = [0.14, 0.34],
+  SPARK_LIFE_S = [0.3, 0.6], // long enough to be seen leaving, in a donut too
   SPARK_MS = [3, 7], // how fast one leaves, against the travel
-  SPARK_UP_MS = [0.8, 3],
-  SPARK_THICK_M = 0.016,
-  SPARK_HULL_M = 0.011,
+  SPARK_UP_MS = [1.5, 3.5], // its arc clears the car's body, seen from the chase camera
+  SPARK_THICK_M = 0.028,
+  SPARK_HULL_M = 0.016, // the same all its life, while the spark thins: the ink is more of it as it leaves
   GRAVITY_MS2 = 9.8,
   SKIP = 0.4; // the share of its fall a spark keeps when it skips off the road
 const HALO_M = [0.8, 0.3], // the halo's size, and how much more for each turbo step
@@ -279,8 +279,8 @@ export class DriftSparks {
         sp.v.y *= -SKIP;
       }
       const left = 1 - sp.age / sp.life,
-        thick = SPARK_THICK_M * (0.5 + left * 0.5),
-        len = 0.04 + sp.v.length() * 0.011; // half its length: longer the faster it goes
+        thick = SPARK_THICK_M * (0.7 + left * 0.3),
+        len = 0.06 + sp.v.length() * 0.015; // half its length: longer the faster it goes
       _q.setFromUnitVectors(_z, _d.copy(sp.v).normalize());
       this.flying.setMatrixAt(k, _m.compose(sp.p, _q, _s.set(thick, thick, len)));
       this.flyingHulls.setMatrixAt(

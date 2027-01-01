@@ -37,6 +37,11 @@ const EXHAUST_IN_M = 0.12, // the fire's root this far inside the rear bumper, s
   EXHAUST_Y_M = 0.3,
   EXHAUST_SIDE = 0.25, // the pipe this share of the car's width right of its middle
   SPIT_PER_TIER = 3; // fireballs the exhaust spits as the turbo steps up, and one more each step
+// a rear tyre moving at least this fast (m/s) throws its sparks against its own way, not the car's line of travel: in a
+// donut the rear swings round far faster than the car goes, and the car's way would throw them under it. A tyre that
+// moved more than TYRE_JUMP_M in a frame was moved there (a teleport, a new car), and keeps to the car's way
+const TYRE_OWN_WAY_MS = 1,
+  TYRE_JUMP_M = 3;
 const _sp = new THREE.Vector3(),
   _sq = new THREE.Quaternion(),
   _ss = new THREE.Vector3(),
@@ -78,6 +83,8 @@ export class DriftFx {
   private readonly flame: DriftFlame;
   private readonly tyres: SparkTyre[] = [0, 1].map(() => ({ x: 0, z: 0, y: 0, backX: 0, backZ: 0, outX: 0, outZ: 0 }));
   private readonly exhaust: Exhaust = { x: 0, y: 0, z: 0, h: 0, ground: 0 };
+  // where each rear tyre was drawn the frame before, to tell the way it moves; has: whether it was drawn at all
+  private readonly tyreWas = [0, 1].map(() => ({ x: 0, z: 0, has: false }));
   private timeS = 0; // the effects' own clock (s), which the fire's and the sparks' steps count
   private tierWas = 0; // the turbo's step last frame: the exhaust spits as it steps up
   private boostWas = false;
@@ -181,6 +188,17 @@ export class DriftFx {
         t.y = groundAt(t.x, t.z);
         t.backX = bx;
         t.backZ = bz;
+        const was = this.tyreWas[w],
+          mx = t.x - was.x,
+          mz = t.z - was.z,
+          moved = Math.hypot(mx, mz);
+        if (was.has && dt > 0 && moved / dt >= TYRE_OWN_WAY_MS && moved < TYRE_JUMP_M) {
+          t.backX = -mx / moved; // against the tyre's own way
+          t.backZ = -mz / moved;
+        }
+        was.x = t.x;
+        was.z = t.z;
+        was.has = true;
         t.outX = -fz * out;
         t.outZ = fx * out;
       }
@@ -192,7 +210,7 @@ export class DriftFx {
       e.ground = groundAt(e.x, e.z);
       e.y = e.ground + EXHAUST_Y_M;
       e.h = p.h;
-    }
+    } else for (const was of this.tyreWas) was.has = false; // out of the car: the next one's tyres start afresh
     // the exhaust spits fireballs as the turbo steps up, and its biggest when the boost fires
     if (c && sliding && tier > this.tierWas) this.flame.spit(SPIT_PER_TIER + tier, tier, this.exhaust);
     this.tierWas = sliding ? tier : 0;
