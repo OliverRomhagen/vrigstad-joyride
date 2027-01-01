@@ -202,7 +202,8 @@ export interface OstkakaSpot {
 
 /**
  * The ostkaka set out in the village (#30), each where someone might leave one: all on open ground off the roads and the
- * houses, checked against data/vrigstad.json. Each is there once a visit: taken, it stays gone until the page loads again.
+ * houses, checked against data/vrigstad.json or the hand-built landmarks it stands among (src/world/landmarks.ts). Each
+ * is there once a visit: taken, it stays gone until the page loads again.
  */
 export const OSTKAKA_SPOTS: readonly OstkakaSpot[] = [
   // Torget's one: on Torggrillen's paving between its two café tables (GRILL_TABLES), 0.8 m clear of each, on their
