@@ -359,19 +359,16 @@ export class Decks {
   private meeting(deck: Deck, i: number, out: { x: number; z: number }) {
     const b = deck.planks[i + 1];
     if (i < 0) {
-      const at = landmarkPoint(deck, (b.u0 + b.u1) / 2, b.v0 - SHORE_END_M);
-      out.x = at.x;
-      out.z = at.z;
+      fromFrame(deck, (b.u0 + b.u1) / 2, b.v0 - SHORE_END_M, out);
       return;
     }
-    const a = deck.planks[i],
-      at = landmarkPoint(
-        deck,
-        (Math.max(a.u0, b.u0) + Math.min(a.u1, b.u1)) / 2,
-        (Math.max(a.v0, b.v0) + Math.min(a.v1, b.v1)) / 2,
-      );
-    out.x = at.x;
-    out.z = at.z;
+    const a = deck.planks[i];
+    fromFrame(
+      deck,
+      (Math.max(a.u0, b.u0) + Math.min(a.u1, b.u1)) / 2,
+      (Math.max(a.v0, b.v0) + Math.min(a.v1, b.v1)) / 2,
+      out,
+    );
   }
 
   private blocks(x: number, z: number, feetY: number) {
