@@ -1178,7 +1178,7 @@ export class Pickadoll {
     // what you held went back: the first of the rest in your hands instead, so putting one back doesn't leave you empty-handed
     if (out === null && wasHolding && inventory.held === null) out = kit.find(id => countOf(inventory, id) > 0) ?? null;
     if (out !== null && countOf(inventory, out) > 0) {
-      const index = this.arsenal.find(i => WEAPONS[i].id === out);
+      const index = this.arsenal.find(i => gunAt(i).id === out); // gunAt: a gun built at the bench is past WEAPONS
       if (index !== undefined) this.pickWeapon(index);
       else hold(items, inventory, out);
     }

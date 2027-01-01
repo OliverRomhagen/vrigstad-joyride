@@ -4,6 +4,7 @@ import { MouseButton } from '#game/input';
 import { handsLabel, Pickadoll, type PickadollDeps } from '#game/pickadoll';
 import { AMMOS, AmmoId } from '#game/sim/ammo';
 import { FIGHTER, newFighter, Team } from '#game/sim/fighter';
+import { GUN_BUILDS, GunMuzzle } from '#game/sim/gun-builds';
 import { countOf, give, hold, Items, newInventory } from '#game/sim/inventory';
 import { HitKind, WEAPONS, WeaponId } from '#game/sim/shots';
 import { SHOVEL } from '#game/sim/shovel';
@@ -149,6 +150,16 @@ describe('the range lends and gives back what you held', () => {
     p.returnKit();
     expect(countOf(inventory, WeaponId.HAGELBOSSA)).toBe(1);
     expect(countOf(inventory, WeaponId.KPISTEN)).toBe(0);
+  });
+
+  it('lends a gun built at the bench and puts it in your hands, as the exercise lends the Älgstudsare', () => {
+    const { p, inventory } = weapons();
+    const build = GUN_BUILDS[WeaponId.ALGSTUDSARE]!;
+    expect(p.fit(WeaponId.ALGSTUDSARE, { ...build, muzzle: GunMuzzle.SUPPRESSOR })).toBe(true);
+    expect(() => p.lendKit([WeaponId.ALGSTUDSARE], WeaponId.ALGSTUDSARE)).not.toThrow();
+    expect(inventory.held).toBe(WeaponId.ALGSTUDSARE);
+    p.returnKit();
+    expect(countOf(inventory, WeaponId.ALGSTUDSARE)).toBe(0);
   });
 
   it('gives back the shovel when practice takes over from a round, as the range does', () => {
