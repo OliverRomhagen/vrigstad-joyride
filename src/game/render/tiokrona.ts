@@ -1,4 +1,4 @@
-// The kiosk's floating coin, drawn as a Swedish tiokrona: Nordic gold with a raised rim, a profile in relief on its face
+// The shop's floating coin, over the kiosk and the pantmaskin at Hemköp, drawn as a Swedish tiokrona: Nordic gold with a raised rim, a profile in relief on its face
 // with the legend running round it, and on its back the three crowns over a 10. The icon turns, so both sides show
 // (render/mark-meshes.ts). The legend's letters are blocks too small to read, in relief with no ink: inked, fifty of them
 // would smudge into a dark band at any distance the icon is seen from.

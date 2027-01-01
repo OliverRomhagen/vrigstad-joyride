@@ -172,7 +172,7 @@ export class MarkMeshes {
 // the icons' details, against their purpose's colour: the door, the plate's white field
 const DARK = { HIDE: '#2f8a4f', CARS: '#f4f1e6', OBJECTIVE: '#2b8fb8' } as const;
 
-/** The icons, by purpose, as the minimap draws them: a house, a coin (a tiokrona, tiokrona.ts), a number plate. A gateway gets none: its dashed
+/** The icons, by purpose, as the minimap draws them: a house, a coin (a tiokrona, tiokrona.ts, over the kiosk and the pantmaskin at Hemköp), a number plate. A gateway gets none: its dashed
  * violet ring and whoever stands at it say enough. Baked for ink now, so the toon style needn't rebuild the shared
  * paint's shaders the first time one shows. */
 function iconGeometries(mergeGeo: MarkMeshesDeps['mergeGeo']): Partial<Record<MarkPurpose, THREE.BufferGeometry>> {

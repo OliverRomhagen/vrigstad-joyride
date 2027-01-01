@@ -80,7 +80,7 @@ export const INTERACTION_RANK = {
 export const MarkPurpose = {
   /** a safehouse: lie low to lose the stars */
   HIDE: 'hide',
-  /** the kiosk: money changes hands */
+  /** the kiosk, and the pantmaskin at Hemköp: money changes hands */
   SHOP: 'shop',
   /** Skroten: sell, mend or buy a car */
   CARS: 'cars',
