@@ -153,7 +153,7 @@ const STUCK_S = 2,
   JUMP_M = 2,
   JUMPS_MAX = 2;
 // going home, through the gap in the fence once this near its middle (m): someone standing in it doesn't stop them
-const THROUGH_M = 1.5; // a bather shoved this far off their spot walks back to it
+const THROUGH_M = 1.5;
 const BATHER_SEED = 2602; // their looks have a stream of their own
 
 type Point = { x: number; z: number };
