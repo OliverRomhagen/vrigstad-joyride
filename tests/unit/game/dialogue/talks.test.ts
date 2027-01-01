@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Outcome } from '#game/commands';
 import { type Conversation, Fact, newMemory } from '#game/dialogue/conversation';
-import { TalkCommand, type Talker, Talks } from '#game/dialogue/talks';
+import { TALK_REFUSAL, TalkCommand, type Talker, Talks } from '#game/dialogue/talks';
 import { SAYINGS_MAX, SpeakerKind, Speech } from '#game/sim/speech';
 
 const line = (id: string) => ({ id: 'test.' + id, sv: id });
@@ -77,6 +77,15 @@ describe('a talk', () => {
     talks.answer(2);
     expect(saying()).toEqual([]);
     expect(talks.with).toBeNull();
+  });
+
+  it('refuses a number with no answer as no such answer, and keeps the talk going', () => {
+    const { talks, saying } = setup();
+    const a = talker(0, 'A');
+    talks.start(a);
+    expect(talks.answer(4)).toMatchObject({ ok: false, code: TALK_REFUSAL.NO_SUCH_ANSWER });
+    expect(talks.with).toBe(a);
+    expect(saying()).toEqual(['test.ask']);
   });
 
   it('says a goodbye line for its usual time, not held up', () => {

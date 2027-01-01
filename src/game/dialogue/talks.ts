@@ -26,6 +26,12 @@ export const TALK_MENU_KIND = 'talk';
 /** the command an answer on the menu plate runs */
 export const TalkCommand = { ANSWER: 'answer' } as const;
 
+/** Why an answer wasn't given, by name (`outcome.code`), beside the sentence shown. */
+export const TALK_REFUSAL = {
+  /** the number is none of the answers showing */
+  NO_SUCH_ANSWER: 'no-such-answer',
+} as const;
+
 /** how long a line with answers under it stays up (s): longer than anyone takes to choose, so the question is still
  * there while you read the answers, and finite, so a saying stays plain data. The talk's end hushes it. */
 const OPEN_LINE_S = 600;
@@ -115,7 +121,7 @@ export class Talks {
       talk = this.talk;
     if (!who || !talk) return nobody();
     const reply = answerTalk(who.conversation, talk, n - 1, this.context(who));
-    if (!reply) return refuse(INTERACTION_REFUSAL.NOT_IN_REACH, `There is no answer ${n}.`);
+    if (!reply) return refuse(TALK_REFUSAL.NO_SUCH_ANSWER, `There is no answer ${n}.`);
     const ran = reply.answer.run === undefined ? null : this.g.run(reply.answer.run);
     const next = reply.next(ran !== null && !ran.ok);
     this.reach(who, next);
