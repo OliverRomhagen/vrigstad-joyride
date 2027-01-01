@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { BenchRefusal, BenchShelf, BenchTab, GunBench, OWN_BUILD_NAME, onBench, wholeBuild } from '#game/gun-bench';
-import { GUN_BUILDS, GunBarrel, GunBody, type GunBuild, GunFeed, GunPower, GunSight } from '#game/sim/gun-builds';
+import {
+  GUN_BUILDS,
+  GunBarrel,
+  GunBody,
+  type GunBuild,
+  GunFeed,
+  GunMuzzle,
+  GunPower,
+  GunSight,
+} from '#game/sim/gun-builds';
 import { gunStats } from '#game/sim/gun-stats';
 import { WeaponId } from '#game/sim/shots';
 
@@ -132,5 +141,21 @@ describe('the gun bench', () => {
     expect(onBench(WeaponId.REPAN)).toBe(true);
     expect(onBench(WeaponId.MINIGUN)).toBe(false);
     expect(onBench(WeaponId.GRANAT)).toBe(false);
+  });
+
+  it('fits a suppressor on the muzzle shelf, refuses it on the double barrel, and takes it off with the rest', () => {
+    const { bench } = openBench();
+    bench.setTab(BenchTab.PARTS);
+    expect(bench.shelves()).toContain(BenchShelf.MUZZLE);
+    bench.setShelf(BenchShelf.MUZZLE);
+    pickNamed(bench, 'Suppressor');
+    expect(bench.shown?.muzzle).toBe(GunMuzzle.SUPPRESSOR);
+    expect(bench.refusal).toBe(BenchRefusal.WONT_FIT); // the hagelbössa's double barrel
+    bench.setShelf(BenchShelf.BARREL);
+    pickNamed(bench, 'Vent-rib barrel');
+    expect(bench.refusal).toBeNull();
+    expect(bench.pickedName(BenchShelf.MUZZLE)).toBe('Suppressor');
+    bench.takeApart();
+    expect(bench.shown?.muzzle).toBe(GunMuzzle.NONE);
   });
 });

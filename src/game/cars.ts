@@ -45,11 +45,18 @@ import { isAground, type ShoreDistance, stepOnWater } from './sim/water-drive';
 
 const WIDEST_ROAD_M = Math.max(...Object.values(ROAD_W)); // the widest road's width (m)
 
+/** the car command parks this far to your side (m), east of you */
+export const CAR_BY_YOU_M = 3.5;
+const PARK_CLEAR_M = 2.6; // a parked car stands this clear of any wall
+/** m: a car the car command parked within this of where it parks the next stands on that spot (a car's width and a little) */
+const CAR_SPOT_M = 2;
+/** what `car` takes to park a car that isn't yours: taking it is then a theft (the `witness` mode) */
+export const SOMEONES_CAR = 'someones';
+
+export const PARK_HALF_LENGTH_M = 2.75; // half the longest model (impala1970, 5.49 m): it can stand across a crossing road's edge
+
 // Drifting (player only): brake plus steering at speed breaks the rear loose. The car keeps sliding along its line of
 // travel (c.vh) while the nose (c.h) swings into the turn. Holding a slide charges a mini-turbo, fired when the brake is let go.
-const CAR_BY_YOU_M = 3.5, // the car command parks this far to your side
-  PARK_CLEAR_M = 2.6; // a parked car stands this clear of any wall
-export const PARK_HALF_LENGTH_M = 2.75; // half the longest model (impala1970, 5.49 m): it can stand across a crossing road's edge
 /**
  * The driving model's numbers, in one object so the tunables registry can change them while the game runs; drive()
  * reads them every frame as plain properties. Each one's unit, range and meaning are in sim/car-tunables.ts, and only
@@ -419,6 +426,8 @@ export class Fleet {
   // cars whose sale parks no new one: the car command's and another player's, which were never the village's, and traffic you
   // took, which replaceTaken already replaced
   private readonly noReplacement = new WeakSet<Car>();
+  /** the car command's cars, which the next one on the same spot takes the place of while nobody has got in (dropCommandCarAt) */
+  private readonly commandParked = new WeakSet<Car>();
   private readonly collideBuildings = (o: Point, r: number) => this.g.buildings.collide(o, r); // once, not a bind per car per frame
 
   constructor(g: FleetDeps) {
@@ -428,7 +437,9 @@ export class Fleet {
   /**
    * car [model] [paint]: parks a car next to you, already yours, so getting in gives no star: for trying out Skroten, the models and
    * the paints. They come in either order, and one left out is rolled. `models` maps each model's id to its type; `paints` each paint's name to its colours
-   * (skroten.ts paintsByName); `facing` is the way the car points; `carName` names it in the reply.
+   * (skroten.ts paintsByName); `facing` is the way the car points; `carName` names it in the reply. With `drop`, which
+   * takes a car out of the game, a car the command parked before and that still stands where the new one parks goes, so
+   * a mode run twice (witness) parks no car inside another, and `car` again swaps the car beside you.
    */
   registerCommands(
     commands: Pick<Commands, 'register'>,
@@ -437,6 +448,7 @@ export class Fleet {
     facing: () => number,
     carName: (c: Car) => string,
     roll: Rnd, // the command's own stream, made in main.ts: the shared `rnd()` repeats the same first rolls on every load (#908)
+    drop?: (c: Car) => void,
   ) {
     const pick = <T>(a: readonly T[]) => a[Math.floor(roll() * a.length)]!;
     const ids = [...models.keys()],
@@ -445,13 +457,22 @@ export class Fleet {
       'car',
       command({
         help: 'park a car next to you',
-        details: 'Give both in either order, or one, or neither: what is left out is randomized.',
-        examples: ['car', 'car volvo240', 'car guldmetallic', 'car volvo240 guldmetallic'],
+        details:
+          'Give the model and paint in either order, or one, or neither: what is left out is randomized. It is yours, unless you add ' +
+          `${SOMEONES_CAR}: then taking it is a theft, for whoever sees it.`,
+        examples: [
+          'car',
+          'car volvo240',
+          'car guldmetallic',
+          'car volvo240 guldmetallic',
+          `car volvo240 ${SOMEONES_CAR}`,
+        ],
         args: [
           optional(described(choice('model', ids), 'traktor is a car type, which picks its model')),
           optional(choice('paint', names)), // no paint shares a model's name (a test checks), so one word is whichever it names
+          optional(choice('owner', [SOMEONES_CAR])),
         ],
-        run: ({ model, paint }) => {
+        run: ({ model, paint, owner }) => {
           if (this.g.inCar) return 'Get out of the car first.';
           const choices = paint === undefined ? undefined : paints.get(paint)!;
           // a model of a type that is itself on the list (jd6820, of traktor) isn't rolled too, or that type comes up twice as often
@@ -464,13 +485,30 @@ export class Fleet {
               : pick(newCarPaints(specFor(type))); // no paint given: rolled here, not by addCar from the shared stream
           const o = { x: this.g.player.x + CAR_BY_YOU_M, z: this.g.player.z };
           this.g.buildings.collide(o, PARK_CLEAR_M);
+          if (drop) this.dropCommandCarAt(o, drop);
           const c = this.g.addCar(type, o.x, o.z, facing(), CarMode.PARKED, id === type ? undefined : id, colour); // a type picks one of its models
-          c.owned = true;
+          c.owned = owner === undefined;
           this.noReplacement.add(c);
-          return 'Parked a ' + carName(c) + (paint ? ' in ' + paint : '') + ' next to you.';
+          this.commandParked.add(c);
+          return (
+            'Parked ' + (c.owned ? 'a ' : "someone's ") + carName(c) + (paint ? ' in ' + paint : '') + ' next to you.'
+          );
         },
       }),
     );
+  }
+
+  /**
+   * Takes away, through `drop`, the car command's cars that nobody has got into and that stand within CAR_SPOT_M of `o` now.
+   * Getting in ends PARKED for good (out again, a car is IDLE), so a car someone drove is kept wherever it is left.
+   */
+  private dropCommandCarAt(o: Point, drop: (c: Car) => void) {
+    // backwards, so a removal doesn't shift the cars still to come
+    for (let i = this.cars.length - 1; i >= 0; i--) {
+      const c = this.cars[i];
+      if (this.commandParked.has(c) && c.mode === CarMode.PARKED && Math.hypot(c.x - o.x, c.z - o.z) <= CAR_SPOT_M)
+        drop(c);
+    }
   }
 
   /** Parks Skroten's cars for sale on its lot, at their asking price. Selling one back to Skroten parks no new car in the village. */

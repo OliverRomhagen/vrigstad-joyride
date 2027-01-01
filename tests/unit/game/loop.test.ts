@@ -54,7 +54,14 @@ function makeLoop(extra: Partial<GameLoopDeps> = {}) {
     wanted: { update: () => false },
     cars: [car],
     roofs: { aboveGround: () => -Infinity, edgeNear: () => null },
-    tower: { near: () => false, keepOff: () => false, ladders: [], topAt: () => -Infinity, level: 0 },
+    tower: { near: () => false, keepOff: () => false, ladders: [] },
+    dives: {
+      tower: { topAt: () => -Infinity, level: 0, ladders: [] },
+      finished: () => {},
+      landedDry: () => {},
+      onBoard: () => {},
+      fellIn: () => {},
+    },
     footMoves: null,
     thrown: { down: false, step: noop, shown: () => null, cancel: noop }, // on the bike or your feet, never thrown off
     remote: null,
@@ -308,7 +315,7 @@ describe('GameLoop', () => {
           groundAt: () => 0,
           inWater: () => false,
           roofs: { aboveGround: (x: number) => (x >= 0.8 && x <= 2 ? 2.6 : -Infinity), edgeNear: () => null },
-          tower: { near: () => true, keepOff: () => false, ladders: [ladder], topAt: () => -Infinity, level: 0 },
+          tower: { near: () => true, keepOff: () => false, ladders: [ladder] },
         } as unknown as Partial<GameLoopDeps>),
         step = (made.loop as unknown as { step(dt: number, mx: number, my: number): void }).step.bind(made.loop);
       made.game.inCar = false;
@@ -418,7 +425,7 @@ describe('GameLoop', () => {
             aboveGround: (x: number) => (x >= 0.8 && x <= 3 ? 3.6 - groundAt(x) : -Infinity),
             edgeNear: () => null,
           },
-          tower: { near: () => true, keepOff: () => false, ladders: [], topAt: () => -Infinity, level: 0 },
+          tower: { near: () => true, keepOff: () => false, ladders: [] },
           offDeck,
         } as unknown as Partial<GameLoopDeps>),
         step = (made.loop as unknown as { step(dt: number, mx: number, my: number): void }).step.bind(made.loop);
@@ -470,7 +477,13 @@ describe('GameLoop', () => {
       };
     const onTop = (x: number, h = Math.PI / 2, footMoves: unknown = null) => {
       const player = { x, z: 0, y: 4.2, vy: 0, floor: 4.2, landedMs: 0, h, speed: 0, phase: 0, emote: null },
-        dives = { finished: vi.fn(), landedDry: vi.fn(), onBoard: vi.fn(), fellIn: vi.fn() },
+        dives = {
+          tower: { topAt, level: 0, ladders: [ladder] },
+          finished: vi.fn(),
+          landedDry: vi.fn(),
+          onBoard: vi.fn(),
+          fellIn: vi.fn(),
+        },
         made = makeLoop({
           places: { inside: null },
           cars: [],
@@ -485,7 +498,7 @@ describe('GameLoop', () => {
           stamina: newStamina(),
           crouching: () => false,
           roofs: { aboveGround: (x: number) => topAt(x) - groundAt(x), edgeNear: () => null },
-          tower: { near: () => true, keepOff: () => false, ladders: [ladder], topAt, level: 0 },
+          tower: { near: () => true, keepOff: () => false, ladders: [ladder] },
           dives,
           footMoves,
         } as unknown as Partial<GameLoopDeps>),
@@ -847,8 +860,6 @@ describe('GameLoop', () => {
           near: () => true,
           keepOff: () => false,
           ladders: [{ ...ladder, landings }],
-          topAt: () => -Infinity,
-          level: 0,
         },
         swing: null,
         carried: null,

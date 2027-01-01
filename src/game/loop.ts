@@ -131,13 +131,15 @@ export interface GameLoopDeps {
   offDeck?(o: Point, x0: number, z0: number, above: number): unknown; // keeps you off a jetty you can't step up onto from (x0, z0) (Decks.keepOff, #2602)
   roofs: RoofsToStandOn;
   /** Slättsjön's diving tower (#2603): its railings and frame stop you, and its ladders and the jetty's bathing ladders are climbed */
-  tower: Pick<DivingTower, 'near' | 'keepOff' | 'ladders' | 'topAt' | 'level'>;
+  tower: Pick<DivingTower, 'near' | 'keepOff' | 'ladders'>;
   /**
    * a dive off the tower (#2603): `finished` as it hits the water `fromM` m below where it took off, at (x, z), to be
    * said, heard and seen (dive-run.ts); `landedDry` when it came down on the boards; the hints as you first stand on a
-   * platform and after stepping off one without a jump
+   * platform and after stepping off one without a jump. `tower` is the diving tower alone: only its platforms score,
+   * and its ladder is the first of the loop's `tower.ladders`
    */
   dives: {
+    readonly tower: Pick<DivingTower, 'topAt' | 'level' | 'ladders'>;
     finished(r: DiveResult, fromM: number, x: number, z: number): void;
     landedDry(): void;
     onBoard(): void;
@@ -873,7 +875,8 @@ export class GameLoop {
 
   // the platform of the tower you stand on (#2603): how high it is over the water (m), 0 off them
   private boardUnder(standing: boolean) {
-    const { player, tower } = this.g;
+    const { player } = this.g,
+      { tower } = this.g.dives;
     if (!standing || player.floor <= 0) return 0;
     const top = tower.topAt(player.x, player.z);
     return Math.abs(this.g.groundAt(player.x, player.z) + player.y - top) < BOARD_EPS_M ? top - tower.level : 0;
@@ -910,7 +913,7 @@ export class GameLoop {
       { player } = g,
       c = this.climbState,
       at = this.climbAt,
-      ladder = g.tower.ladders[0];
+      ladder = g.dives.tower.ladders[0];
     this.diveBackS = 0;
     c.ladder = 0;
     c.t = 0;
