@@ -98,7 +98,7 @@ export interface MultiplayerDeps {
   seededAt: readonly Pose[];
   /** the car the village parked in place of `c` when this player sold it, if any */
   replacementOf: (c: Car) => Car | null;
-  /** whether a car standing at (x, z) is where it can be sold: at Skroten, while it is open by the room's clock */
+  /** whether a car standing at (x, z) is where it can be sold: at Skroten, whatever this player's clock says of its hours */
   canSell: (x: number, z: number) => boolean;
   remotes: RemotePlayersDeps;
   /** the RC toys, this player's and the others'; absent in a test's room without them */

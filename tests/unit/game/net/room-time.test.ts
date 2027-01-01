@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makePace, makeRealClock, momentOf, stepClock } from '#game/day-cycle';
 import { type Link, LoopbackHub } from '#game/net/loopback';
-import { isRoomTime, type RoomClock, type RoomTime } from '#game/net/room-time';
+import { isRoomTime, type RoomClock, type RoomTime, TimeFollower } from '#game/net/room-time';
 import { Session } from '#game/net/session';
 
 const FRAME_MS = 16;
@@ -23,6 +23,7 @@ function room(link: Partial<Link> = {}) {
       day: RoomClock = {
         clock: makeRealClock(JULY_NOON, hour),
         pace: makePace(),
+        utcNow: () => JULY_NOON + now + player.skewMs, // the computer's clock, as far off as its other one
         moved: jumped => {
           if (jumped) player.jumps++;
         },
@@ -122,6 +123,20 @@ describe("the host's time of day in a room", () => {
     expect(guest.day.pace).toMatchObject({ real: true, running: true, fromHost: true });
   });
 
+  it("keeps a guest's sky moving while the host's page is in the background on Swedish time", () => {
+    const { join, run } = room(BAD),
+      host = join('h', 12),
+      guest = join('g', 8);
+    host.day.pace.real = true; // Swedish time: only the host's drawn frames would set its clock from the computer's
+    run(2000);
+    const from = momentOf(guest.day.clock)!;
+    // hidden: no frames, so the host's clock stands where it was, while the backup timer still sends its snapshots
+    run(10_000);
+    expect(momentOf(host.day.clock)).toBe(JULY_NOON);
+    expect((momentOf(guest.day.clock)! - from) / 1000).toBeCloseTo(10, 0);
+    expect(Math.abs(momentOf(guest.day.clock)! - host.day.utcNow()) / 1000).toBeLessThan(1);
+  });
+
   it("takes the time only from the host, never from a guest's word", () => {
     const { join, run } = room(),
       host = join('h', 14),
@@ -178,5 +193,20 @@ describe("the host's time of day in a room", () => {
     expect(guest.day.pace).toMatchObject({ running: true, speed: 20, fromHost: false });
     run(1000); // its own steps move it now, at the room's pace
     expect((momentOf(guest.day.clock)! - at) / 1000).toBeCloseTo(20, 0);
+  });
+
+  it('leaves the time of an older snapshot that arrives after a newer one', () => {
+    const follower = new TimeFollower(),
+      day: RoomClock = {
+        clock: makeRealClock(JULY_NOON, 8),
+        pace: makePace(),
+        utcNow: () => JULY_NOON,
+        moved: () => {},
+      },
+      held = { offsetH: 2, running: false, speed: 1, swedish: false };
+    follower.heard({ ...held, at: JULY_NOON }, 2000, 50, 2100);
+    follower.heard({ ...held, at: JULY_NOON - 3600_000 }, 1000, 50, 2120); // sent before it, overtaken on the way
+    follower.apply(day, 2150);
+    expect(momentOf(day.clock)).toBe(JULY_NOON);
   });
 });

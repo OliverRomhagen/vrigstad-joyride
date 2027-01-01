@@ -3,7 +3,15 @@
 // out the host's moment from that and the delay it sees on the host's snapshots (session.ts), and runs its own clock
 // there by its computer's clock, not by the game's steps, whose time runs slow below 15 fps (docs/multiplayer.md, "No
 // shared clock"). No three.js or DOM here.
-import { type DayClock, type DayPace, MAX_SPEED, MIN_SPEED, momentOf, setToUtc } from '#game/day-cycle';
+import {
+  type DayClock,
+  type DayPace,
+  MAX_SPEED,
+  MIN_SPEED,
+  momentOf,
+  setToUtc,
+  swedishUtcOffsetH,
+} from '#game/day-cycle';
 
 // how many snapshots in a row carry the host's time after it jumps, or someone new comes in: one may be lost
 const TIME_REPEATS = 3,
@@ -18,9 +26,9 @@ const TIME_REPEATS = 3,
   SNAP_MS = 5 * 60_000,
   // ms of this computer's clock a smaller correction is eased over, so the sun never jumps: a share 1/e is left after it
   EASE_MS = 1500,
-  // what a peer may say: a moment up to about the year 2286, and Swedish time's offsets with room to spare
+  // what a peer may say: a moment up to about the year 2286, on Swedish winter or summer time (hours ahead of UTC)
   MAX_MOMENT_MS = 1e13,
-  MAX_OFFSET_H = 14;
+  OFFSETS_H: readonly number[] = [1, 2];
 
 /** The host's clock, as a snapshot carries it. */
 export interface RoomTime {
@@ -43,8 +51,7 @@ export const isRoomTime = (t: unknown): t is RoomTime => {
     Number.isFinite(at) &&
     at >= 0 &&
     at <= MAX_MOMENT_MS &&
-    Number.isFinite(offsetH) &&
-    Math.abs(offsetH) <= MAX_OFFSET_H &&
+    OFFSETS_H.includes(offsetH) &&
     typeof running === 'boolean' &&
     Number.isFinite(speed) &&
     speed >= MIN_SPEED &&
@@ -60,6 +67,11 @@ const rateOf = (t: Pick<RoomTime, 'running' | 'speed' | 'swedish'>) => (t.runnin
 export interface RoomClock {
   clock: DayClock;
   pace: DayPace;
+  /**
+   * this computer's clock, ms since 1970 UTC (Date.now): a host on Swedish time sends the moment from it, as a page in
+   * the background draws no frames that would set the clock from it, while its snapshots still go out
+   */
+  utcNow(): number;
   /** the room's time moved this player's clock; `jumped` when it went there at once rather than easing */
   moved(jumped: boolean): void;
 }
@@ -77,12 +89,13 @@ export class TimeSender {
 
   /** The host's time to go with a snapshot stamped `stamp` (ms, this computer's clock), or null when none is due. */
   due(c: RoomClock, stamp: number): RoomTime | null {
-    const at = momentOf(c.clock);
-    if (at === null) return null; // the game's own day has no moment to share
     const { pace } = c,
-      now: RoomTime = {
+      swedishNow = pace.real && pace.running,
+      at = swedishNow ? c.utcNow() : momentOf(c.clock);
+    if (at === null) return null; // the game's own day has no moment to share
+    const now: RoomTime = {
         at: Math.round(at),
-        offsetH: c.clock.real!.utcOffsetH,
+        offsetH: swedishNow ? swedishUtcOffsetH(at) : c.clock.real!.utcOffsetH,
         running: pace.running,
         speed: pace.speed,
         swedish: !!pace.real,
@@ -123,7 +136,8 @@ export class TimeFollower {
     if (t <= this.takenT) return;
     const before = this.word ? this.shownAt(now) : Number.NaN;
     this.takenT = t;
-    this.word = { ...time };
+    const { at, offsetH, running, speed, swedish } = time; // the known fields only
+    this.word = { at, offsetH, running, speed, swedish };
     this.wordAt = t + delay;
     const err = before - this.targetAt(now);
     if (!(Math.abs(err) <= SNAP_MS)) this.jump = true; // NaN too: the first word

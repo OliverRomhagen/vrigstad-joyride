@@ -490,13 +490,15 @@ address; a friendly-fire rule comes later.
 moment the host's clock shows at the snapshot's stamp, its offset from UTC, whether it runs, its speed and whether it
 follows Swedish time. It goes with one snapshot a second, with the next three when it jumps (a `time` of the host's,
 or their Time settings) and with the next three after someone new comes in. Not in the reliable welcome, which has no
-stamp to time it by. A guest takes it only from its host, works out the host's moment from the stamp and the delay it
+stamp to time it by. Only Swedish time's offsets (+1 and +2 h) are taken. A guest takes it only from its host, works out the host's moment from the stamp and the delay it
 sees on the host's snapshots, and runs its own clock there by its computer's clock, not its game steps. The first word
 jumps the sky there; later corrections, a game second or so, are eased over about 1.5 s, and only one past five game
 minutes jumps. Meanwhile the guest's Time settings and the console's `time` are refused ("In a room, the host sets the
 time of day."), and nothing of the room's time is saved: as a link's, it isn't, until the player changes the time
-themselves. When the host leaves, or the guest does, the guest plays on from the room's time at the room's pace. The
-host also checks Skroten's hours, on its clock, when a guest sells a car there.
+themselves. When the host leaves, or the guest does, the guest plays on from the room's time at the room's pace. A host
+on Swedish time sends the moment from its computer's clock, so a host whose page is in the background, drawing no
+frames, still sends the time as it runs. Skroten's hours are still the seller's to check: a guest's clock trails the
+host's a little.
 
 **RC planes shooting each other** (#703; `src/game/net/toy-fights.ts`). The shooter tests its own
 shots against the other planes as it draws them and counts what landed: a running total per victim, which rides its
