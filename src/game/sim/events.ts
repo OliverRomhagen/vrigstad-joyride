@@ -6,20 +6,23 @@
 // An event raised during a step is queued and delivered after it (the loop flushes after each step, and at the start of
 // each frame for what a command raised between frames), so a listener never changes the step that raised it.
 //
-// Once the room sends events on (#1305), their names and payloads are part of the protocol: renaming one, or changing
-// what a field means, bumps PROTOCOL_VERSION (net/relay-protocol.ts). A payload is plain data, every number finite, and
-// small (EVENT_MAX_BYTES), as it rides in its owner's message of each tick.
+// Once the room sends events on (#1305), their names and payloads are part of the protocol. A relay room is already one
+// build (its address holds the build, net/relay-protocol.ts), but a WebRTC room is not: renaming an event, or changing
+// what a field means, then bumps the join code's CODE_PREFIX (net/webrtc-transport.ts). A payload is ids and numbers,
+// every number finite, and small (EVENT_MAX_BYTES): events ride in their owner's message of each tick, never in one of
+// their own. A string field that is only this game's own to read says so in its declaration's `localOnly`.
 
 import type { RadioEvent } from './police-radio';
 
 /**
  * Who sees an event in a multiplayer room. Declared for every event, with no default: a room is one village (#737), so
  * `ROOM` is the usual answer, and an `OWN` event says beside it why only its player sees it. Seeing isn't changing: a
- * listener that changes a player's own state (their stars on the HUD, their wallet) acts only on events from
- * `EventOrigin.LOCAL`, and one that only shows or plays something may act on a friend's too.
+ * listener that changes a player's own state (their wallet, their bag) or shows it as theirs (their stars on the HUD,
+ * their Gripen! card) acts only on events from `EventOrigin.LOCAL`; one that only shows or plays something happening in
+ * the village may act on a friend's too.
  */
 export const Reach = {
-  /** everyone in the room: the room's code sends it on by itself, so a friend's plays out as your own */
+  /** everyone in the room: the room's code sends it on by itself, and a friend's reaches your listeners, marked with their origin */
   ROOM: 'room',
   /** only the player it happened to, such as money into their own wallet */
   OWN: 'own',
@@ -30,7 +33,7 @@ type Reach = (typeof Reach)[keyof typeof Reach];
 export const EventOrigin = { LOCAL: 'local' } as const;
 type EventOrigin = (typeof EventOrigin)[keyof typeof EventOrigin];
 
-/** The most one event's payload may take as JSON (bytes): up to eight ride in a tick's message beside its cars. */
+/** The most one event's payload may take as JSON (bytes). #1305 plans up to eight a tick, in the owner's message beside its cars. */
 export const EVENT_MAX_BYTES = 256;
 
 /** A star was added to your wanted level (police.ts, Wanted.addStar). */
@@ -39,7 +42,8 @@ export interface StarAdded {
   readonly stars: number;
   /**
    * why, as your toast says it (what was shouted, then what happened, in English UI); none for a star that comes
-   * without a word. Only this game's own toast reads it: it becomes a reason's id before events go to the room (#1305)
+   * without a word. Only this game's own toast reads it (`localOnly`): it becomes a reason's id, and the event gets
+   * where it happened, before events go to the room (#1305)
    */
   readonly why?: string;
   /** the police radio's moment that answers it (police-radio.ts): each game rolls its own line for it */
@@ -65,15 +69,17 @@ export interface GameEventPayloads {
 export type GameEventName = keyof GameEventPayloads;
 
 /** What every event declares. A receiver's checks of each field (as net/session.ts checks a snapshot's) go here with #1305. */
-interface EventDeclaration {
+interface EventDeclaration<K extends GameEventName> {
   readonly reach: Reach;
+  /** the payload's string fields only this game reads, such as UI text, which the room won't be sent (#1305); any other string is an id */
+  readonly localOnly?: readonly (keyof GameEventPayloads[K] & string)[];
 }
 
 /** Every event, declared once: a new one doesn't typecheck until it is here, with its reach. */
 export const GAME_EVENTS = {
-  'star-added': { reach: Reach.ROOM },
+  'star-added': { reach: Reach.ROOM, localOnly: ['why'] },
   caught: { reach: Reach.ROOM },
-} as const satisfies { readonly [K in GameEventName]: EventDeclaration };
+} as const satisfies { readonly [K in GameEventName]: EventDeclaration<K> };
 
 type Listener<K extends GameEventName> = (payload: GameEventPayloads[K], origin: EventOrigin) => void;
 

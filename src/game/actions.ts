@@ -31,7 +31,7 @@ import type { GameEvents } from './sim/events';
 import { Locomotion } from './sim/vehicle-spec';
 import { NOBODY_NOTICED } from './sim/witness-modes';
 import type { Stamina } from './stamina';
-import type { GameState, ViewState } from './state';
+import { type GameState, TITLE_CARD_S, type ViewState } from './state';
 
 type Point = { x: number; z: number };
 const WAKE_LINES = ['”Va hände? Ja minns ingenting.”', '”Aj, mitt huve…”'];
@@ -386,6 +386,7 @@ export class Actions {
     const x = Math.round(T.x),
       z = Math.round(T.z);
     caught();
+    game.titleCardT = TITLE_CARD_S; // Gripen! holds you still from now, not from when its card shows, after the step
     const fineKr = fine(wallet.kr, stars);
     pay(wallet, fineKr);
     this.respawn();

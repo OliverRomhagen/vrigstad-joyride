@@ -27,6 +27,9 @@ const SAMPLES: { [K in GameEventName]: GameEventPayloads[K][] } = {
   caught: [{ stars: 3, fineKr: 12_500, x: -1100, z: 1250 }],
 };
 
+/** The values a payload's string may take when it is an id: every id map a payload uses. */
+const IDS: ReadonlySet<unknown> = new Set<unknown>([...Object.values(RadioEvent)]);
+
 const allNumbersFinite = (v: unknown): boolean =>
   typeof v === 'number'
     ? Number.isFinite(v)
@@ -122,6 +125,17 @@ describe('GAME_EVENTS', () => {
   it('declares a reach for every event', () => {
     for (const { reach } of Object.values(GAME_EVENTS)) expect(Object.values(Reach)).toContain(reach);
     expect(Object.keys(SAMPLES).sort()).toEqual(Object.keys(GAME_EVENTS).sort());
+  });
+
+  it('sends a room event only ids and numbers: any other string is declared local-only', () => {
+    for (const [name, declared] of Object.entries(GAME_EVENTS)) {
+      if (declared.reach !== Reach.ROOM) continue;
+      const localOnly: readonly string[] = 'localOnly' in declared ? declared.localOnly : [];
+      for (const payload of SAMPLES[name as GameEventName])
+        for (const [field, value] of Object.entries(payload))
+          if (typeof value === 'string' && !localOnly.includes(field))
+            expect(IDS.has(value), `${name}.${field} is text, not an id`).toBe(true);
+    }
   });
 
   it('keeps every room event’s payload the same through JSON, with finite numbers, within its size', () => {
