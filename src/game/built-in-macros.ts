@@ -206,7 +206,7 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   {
     name: 'pizzeria',
     title: 'Pizzeria',
-    lines: 'go pizzeria',
+    lines: 'time noon; go pizzeria', // within the pizzeria's hours (PIZZERIA_HOURS), its lamps on
     help: 'inside Nya Gondola, the pizzeria by the main road: its oven, its tables, an arcade cabinet and a gaming machine',
     showcase: true,
   },

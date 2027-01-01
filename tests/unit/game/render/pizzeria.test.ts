@@ -4,11 +4,19 @@ import { paintMat } from '#game/render/models';
 import { PizzeriaMeshes } from '#game/render/pizzeria';
 import { pizzeriaPoint, pizzeriaRoom } from '#world/pizzeria';
 
-function setUp(night = 0, door = 0) {
+function setUp(night = 0, door = 0, lightsOn = true) {
   const scene = new THREE.Scene(),
     hemi = new THREE.HemisphereLight(0xffffff, 0x000000, 0.1),
     room = pizzeriaRoom({ heightAt: () => 0 }),
-    meshes = new PizzeriaMeshes({ scene, hemi, room, frontBase: 0.3, nightLevel: () => night, doorOpen: () => door });
+    meshes = new PizzeriaMeshes({
+      scene,
+      hemi,
+      room,
+      frontBase: 0.3,
+      nightLevel: () => night,
+      doorOpen: () => door,
+      lightsOn: () => lightsOn,
+    });
   return { scene, hemi, room, meshes };
 }
 
@@ -66,5 +74,37 @@ describe('PizzeriaMeshes', () => {
       return n;
     };
     expect(turned(1) - turned(0)).toBe(1);
+  });
+
+  it('puts its lamps out and lends you no room light while it is shut', () => {
+    const { hemi, meshes, scene } = setUp(1, 0, false),
+      at = pizzeriaPoint(5, 3),
+      day = hemi.intensity;
+    meshes.update(new THREE.Vector3(at.x, 1.6, at.z), true);
+    let during = -1;
+    meshes.lit(() => {
+      during = hemi.intensity;
+    });
+    expect(during).toBe(day);
+    const glowing: THREE.MeshLambertMaterial[] = [];
+    scene.traverse(o => {
+      const m = (o as THREE.Mesh).material;
+      if (m instanceof THREE.MeshLambertMaterial && m.vertexColors && m !== paintMat) glowing.push(m);
+    });
+    expect(glowing.length).toBeGreaterThan(0);
+    for (const m of glowing) expect(m.emissive.getHex()).toBe(0);
+    // the screens are off: one more of the plain unlit meshes is hidden than while it is open
+    const hidden = (open: boolean) => {
+      const { scene: s, meshes: m } = setUp(1, 0, open);
+      m.update(new THREE.Vector3(at.x, 1.6, at.z), true);
+      m.update(new THREE.Vector3(at.x, 1.6, at.z), true); // past the load's first frame, which draws everything
+      let n = 0;
+      s.traverse(o => {
+        const mat = (o as THREE.Mesh).material;
+        if (mat instanceof THREE.MeshBasicMaterial && !mat.vertexColors && !mat.transparent && !o.visible) n++;
+      });
+      return n;
+    };
+    expect(hidden(false) - hidden(true)).toBe(1);
   });
 });

@@ -241,7 +241,7 @@ import { consoleOwnsKey, DevConsole } from './devconsole';
 import { newWallet, registerWalletCommands, TRISS_KR } from './economy';
 import { SkrotenGate } from './skroten-gate';
 import { ClosingTime } from './closing-time';
-import { GILLET_HOURS, isOpenAt, SALON_HOURS, SKROTEN_HOURS, type Weekday, weekdayOf } from './opening-hours';
+import { GILLET_HOURS, isOpenAt, PIZZERIA_HOURS, SALON_HOURS, SKROTEN_HOURS, type Weekday, weekdayOf } from './opening-hours';
 import { CAN_SPOTS, canDayOf, CanPickup, cansLying, keepDay, pickUpCan, registerCanCommands, rollCans, TOMBURK } from './sim/cans';
 import { PANT_LINES, PANT_MACHINE_AT, PANT_STAND_AT, Pantmaskin } from './pant';
 import { isFeeding, owedKr, PANT_SEED } from './sim/pant';
@@ -1042,9 +1042,10 @@ const salonOpen = () => isOpenAt(SALON_HOURS, hourOf(dayClock));   // the salon 
 const salonDoor = new ShopDoor({ room: salonAt, door: SALON_DOOR, leaf: SALON_DOOR_LEAF, get isOpen() { return salonOpen(); }, you: player, get inCar() { return game.inCar; } });   // swings open as you come to it, and is locked from outside out of hours (src/game/shop-door.ts)
 buildings.addBarrier(salonDoor);
 const salonMeshes = new SalonMeshes({ scene, hemi, room: salonAt, player: player.mesh, nightLevel: () => dark, doorOpen: () => salonDoor.openShare, lightsOn: salonOpen });
-const pizzeriaDoor = new ShopDoor({ room: pizzeriaAt, door: PIZZERIA_DOOR, leaf: PIZZERIA_DOOR_LEAF, isOpen: true, you: player, get inCar() { return game.inCar; } });   // the pizzeria's door swings as the salon's; it keeps no hours yet, so it is never locked
+const pizzeriaOpen = () => isOpenAt(PIZZERIA_HOURS, hourOf(dayClock));   // the pizzeria keeps its hours: its lamps on, its door unlocked
+const pizzeriaDoor = new ShopDoor({ room: pizzeriaAt, door: PIZZERIA_DOOR, leaf: PIZZERIA_DOOR_LEAF, get isOpen() { return pizzeriaOpen(); }, you: player, get inCar() { return game.inCar; } });   // swings as the salon's, and is locked from outside out of hours
 buildings.addBarrier(pizzeriaDoor);
-const pizzeriaMeshes = new PizzeriaMeshes({ scene, hemi, room: pizzeriaAt, frontBase: pizzeriaFrontBase(heightfield), nightLevel: () => dark, doorOpen: () => pizzeriaDoor.openShare, doc: document });
+const pizzeriaMeshes = new PizzeriaMeshes({ scene, hemi, room: pizzeriaAt, frontBase: pizzeriaFrontBase(heightfield), nightLevel: () => dark, doorOpen: () => pizzeriaDoor.openShare, lightsOn: pizzeriaOpen, doc: document });
 const skrotenMeshes = new SkrotenMeshes({ scene, heightAt: hAt, owner: () => yardOwner.owner, now: () => loop.drawnS, layout: yard, coarse, carModel: d => vehicleVisuals.template(d), nightLevel: () => dark, calmMotion });
 const priceTags = new PriceTags({ doc: document, cars, visibleModel: c => vehicleVisuals.visibleModel(c) });   // Plåt-Pelle's price in the windscreens and rear windows on his lot
 await step(LoadPartId.FURNITURE);

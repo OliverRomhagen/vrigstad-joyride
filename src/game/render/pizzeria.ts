@@ -36,6 +36,9 @@ import {
   ROOM_GLOW,
   ROOM_GLOW_DAY,
   ROOM_GLOW_NIGHT,
+  ROOM_LAMP_OFF,
+  ROOM_LAMP_OFF_NIGHT_K,
+  ROOM_UNLIT_NIGHT_K,
   roomFrame,
   span,
   swingLeaf,
@@ -80,6 +83,8 @@ const WALL = '#efe3cc',
   STEP = '#8d8f8b',
   CHROME = '#c9ced2',
   LIT_PANE = '#ffd9a0';
+/** how bright the unlit embers, cans and buttons are while it is shut, by day (linear colour scale; the open room's is 0.85) */
+const SHUT_SHINE = 0.6;
 // what glows (sRGB): embers, the fridge's header and cans, the machines' buttons
 const EMBER = '#ff7a2a',
   FRIDGE_HEADER = '#c8362d',
@@ -118,6 +123,8 @@ export interface PizzeriaMeshDeps {
   nightLevel(): number;
   /** how far the door is open, 0 shut to 1 (src/game/shop-door.ts) */
   doorOpen(): number;
+  /** the pizzeria keeps its hours now, its lamps on (PIZZERIA_HOURS) */
+  lightsOn(): boolean;
   /** where the printed canvas is made: none in a unit test, where the panes take a plain colour */
   doc?: Document;
 }
@@ -128,6 +135,7 @@ export class PizzeriaMeshes {
   private readonly far: THREE.Mesh; // the windows' and doorway's panes, from far off
   private readonly front: THREE.Mesh; // the frames and the step, seen from anywhere
   private readonly leaf: THREE.Group; // the door's leaf at its hinge, with the room
+  private readonly printed: THREE.Mesh; // the screens, the header and the marquee, dark while it is shut
   private readonly middle: THREE.Vector3;
   private readonly glowMat: THREE.MeshLambertMaterial;
   private readonly lampMat = new THREE.MeshBasicMaterial({ color: col(ROOM_GLOW) });
@@ -139,6 +147,7 @@ export class PizzeriaMeshes {
   private readonly glow = col(ROOM_GLOW);
   private readonly glass = col(WINDOW_GLASS);
   private readonly litPane = col(LIT_PANE);
+  private readonly lampOff = col(ROOM_LAMP_OFF);
   /** the room shows: the camera came inside SHOW_M and hasn't gone past HIDE_M */
   private near = false;
   /** the camera is in the room this frame */
@@ -239,6 +248,7 @@ export class PizzeriaMeshes {
     inked.userData[INK_FLAG] = true;
     inked.add(rest, rounds, chrome);
     this.inside.add(inked, lamps, shine, printed, matte, glass, shade);
+    this.printed = printed;
     // the door's glazed leaf on its hinge, with the room, near: from further off the doorway's pane hides it
     const leafGlass = mesh(leafGlassPane(PIZZERIA_DOOR_LEAF, PIZZERIA_DOOR.headM), glassMat, false);
     leafGlass.receiveShadow = false; // it stands in the room's shade box
@@ -262,12 +272,21 @@ export class PizzeriaMeshes {
     const near = this.near || warm;
     this.inside.visible = near;
     this.far.visible = !near;
-    this.glowMat.emissive.copy(this.glow).multiplyScalar(ROOM_GLOW_DAY + ROOM_GLOW_NIGHT * dark);
-    this.lampMat.color.copy(this.glow).multiplyScalar(0.8 + 0.2 * dark);
-    const lit = 0.85 + 0.15 * dark;
-    this.shineMat.color.setScalar(lit);
-    if (this.printMat.map) this.printMat.color.setScalar(lit); // the matte ones take the room's light as the walls do
-    this.farMat.color.copy(this.glass).lerp(this.litPane, dark);
+    // shut, its lamps are out, the oven and the fridge are cold and the machines' screens dark, as the salon's lamps
+    const on = this.g.lightsOn();
+    this.glowMat.emissive.copy(this.glow).multiplyScalar(on ? ROOM_GLOW_DAY + ROOM_GLOW_NIGHT * dark : 0);
+    this.glowMat.color.setScalar(on ? 1 : 1 - ROOM_UNLIT_NIGHT_K * dark); // times the paint's vertex colours
+    if (on) this.lampMat.color.copy(this.glow).multiplyScalar(0.8 + 0.2 * dark);
+    else this.lampMat.color.copy(this.lampOff).multiplyScalar(1 - ROOM_LAMP_OFF_NIGHT_K * dark);
+    // the embers, the cans and the buttons: drawn unlit, so shut they are dimmed below the open room's by day, and darken
+    // with the walls at night
+    this.shineMat.color.setScalar(on ? 0.85 + 0.15 * dark : SHUT_SHINE * (1 - ROOM_UNLIT_NIGHT_K * dark));
+    if (this.printMat.map) this.printMat.color.setScalar(0.85 + 0.15 * dark);
+    // shut, the screens are off: each stands in front of its black bezel, so hiding it shows that (but for the load's
+    // first frame, which builds its pipeline)
+    this.printed.visible = on || warm;
+    if (this.matteMat.map) this.matteMat.color.setScalar(on ? 1 : 1 - ROOM_UNLIT_NIGHT_K * dark); // the mural, menu, cloths: as the walls
+    this.farMat.color.copy(this.glass).lerp(this.litPane, on ? dark : 0);
     swingLeaf(this.leaf, this.g.doorOpen());
     this.cullAll(!warm);
     if (warm) this.warmFrames--;
@@ -284,7 +303,7 @@ export class PizzeriaMeshes {
 
   /** Draws with `draw`, in the room's light while the camera is in the room (room-kit.ts drawInRoomLight). */
   lit(draw: () => void) {
-    if (!this.within) return draw();
+    if (!this.within || !this.g.lightsOn()) return draw();
     drawInRoomLight(this.g.hemi, this.g.nightLevel(), draw);
   }
 

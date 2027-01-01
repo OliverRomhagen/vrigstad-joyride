@@ -43,6 +43,9 @@ import {
   leafBoxes,
   leafGlassPane,
   pane,
+  ROOM_LAMP_OFF,
+  ROOM_LAMP_OFF_NIGHT_K,
+  ROOM_UNLIT_NIGHT_K,
   roomFrame,
   span,
   swingLeaf,
@@ -65,11 +68,7 @@ const HOUSE_BEHIND_M = 5;
 const SHOT_FROM = { u: 0.75, y: 1.45, v: 0.35 },
   FACE_Y_M = 1.35, // your face over the floor, sitting
   FACE_V_M = 0.08; // ahead of the chair's middle
-/** the lamps' shade with the bulb out, by day: it darkens with the night, as nothing lights it (sRGB) */
-const LAMP_OFF = '#b8b2a6',
-  LAMP_OFF_NIGHT_K = 0.8, // how much of it the night takes
-  UNLIT_NIGHT_K = 0.85, // how much darker the room's paint is at night with its lamps out, in linear colour (about 60 % to the eye): its pale walls would read as lit
-  DAYLIGHT_NIGHT_K = 0.97; // how much of the daylight behind the mirror's window the night takes, in linear colour: less, and the mirror shows a bright window at midnight
+const DAYLIGHT_NIGHT_K = 0.97; // how much of the daylight behind the mirror's window the night takes, in linear colour: less, and the mirror shows a bright window at midnight
 // the room's paints (sRGB)
 const WALL = '#e6dccd',
   SKIRTING = '#8c7a66',
@@ -131,7 +130,7 @@ export class SalonMeshes {
   private readonly glass = col(WINDOW_GLASS);
   private readonly litPane = col(LIT_PANE);
   private readonly day = col(DAYLIGHT);
-  private readonly lampOff = col(LAMP_OFF);
+  private readonly lampOff = col(ROOM_LAMP_OFF);
   /** the room shows: the camera came inside SHOW_M and hasn't gone past HIDE_M */
   private near = false;
   /** the camera is in the room this frame, its mirror showing */
@@ -289,9 +288,9 @@ export class SalonMeshes {
     this.mirrorPane.visible = !this.mirrored;
     const on = this.g.lightsOn();
     this.glowMat.emissive.copy(this.glow).multiplyScalar(on ? GLOW_DAY + GLOW_NIGHT * dark : 0);
-    this.glowMat.color.setScalar(on ? 1 : 1 - UNLIT_NIGHT_K * dark); // times the paint's vertex colours
+    this.glowMat.color.setScalar(on ? 1 : 1 - ROOM_UNLIT_NIGHT_K * dark); // times the paint's vertex colours
     if (on) this.lampMat.color.copy(this.glow).multiplyScalar(0.8 + 0.2 * dark);
-    else this.lampMat.color.copy(this.lampOff).multiplyScalar(1 - LAMP_OFF_NIGHT_K * dark);
+    else this.lampMat.color.copy(this.lampOff).multiplyScalar(1 - ROOM_LAMP_OFF_NIGHT_K * dark);
     this.farMat.color.copy(this.glass).lerp(this.litPane, on ? dark : 0);
     for (const l of this.leaves) swingLeaf(l, this.g.doorOpen());
     this.daylightMat.color.copy(this.day).multiplyScalar(1 - DAYLIGHT_NIGHT_K * dark);

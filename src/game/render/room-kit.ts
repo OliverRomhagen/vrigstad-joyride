@@ -12,6 +12,10 @@ import { smooth } from './pose-blend';
 export const ROOM_GLOW = '#ffd9a0',
   ROOM_GLOW_DAY = 0.05,
   ROOM_GLOW_NIGHT = 0.06;
+/** a room's lamp shades with the bulbs out, by day (sRGB): they darken with the night, as nothing lights them */
+export const ROOM_LAMP_OFF = '#b8b2a6',
+  ROOM_LAMP_OFF_NIGHT_K = 0.8, // how much of it the night takes
+  ROOM_UNLIT_NIGHT_K = 0.85; // how much darker a room's paint is at night with its lamps out, in linear colour (about 60 % to the eye): pale walls would read as lit
 /** the sky light while the camera is in a room, its lamps on (r128 units, as daylight.ts's; sRGB colours): at night it
  * lights you as the room glows, by day the day's stronger light stays */
 const ROOM_FILL_I = 0.5 * LEGACY_LIGHT,
