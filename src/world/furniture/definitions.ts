@@ -108,6 +108,12 @@ export interface FurnitureDefinition {
    * all the way through its footprint: a car drives into a goal's mouth and is stopped by its net
    */
   solids?: readonly SolidBox[];
+  /**
+   * the glass panes that break on their own, each a box (m, model space, y from the ground to the box's middle), in a
+   * fixed order: a pane's number is its place in this list, and its id the placement's id and that number (paneId).
+   * They stop nothing by themselves: a car meets the frame's `solids`
+   */
+  panes?: readonly SolidBox[];
 }
 
 export interface SolidBox {
@@ -167,7 +173,45 @@ const panel = (widthM: number, heightM: number, depthM: number) => ({
 export const PITCH_PANEL_M = 3;
 export const SHELTER = { widthM: 5, depthM: 1.4, heightM: 2.1, wallM: 0.08 } as const;
 /** a busskur: its footprint is its roof's, which reaches `roofOverM` past the glass back and ends over its open front, +z (m) */
-export const BUS_SHELTER = { widthM: 4.2, depthM: 1.6, heightM: 2.5, roofOverM: 0.35, frameM: 0.07 } as const;
+export const BUS_SHELTER = {
+  widthM: 4.2,
+  depthM: 1.6,
+  heightM: 2.5,
+  roofOverM: 0.35,
+  frameM: 0.07,
+  roofM: 0.09,
+  /** the glass stands this far above the ground, and stops this far under the roof (m) */
+  glassFootM: 0.1,
+  glassTopGapM: 0.15,
+  glassM: 0.02,
+} as const;
+/** A shelter's glass: 0 the back, between its corner posts, then each end from the back post to the front one, 1 to the left (−x) and 2 to the right. */
+export const BUS_SHELTER_PANES: readonly SolidBox[] = (() => {
+  const {
+      widthM: w,
+      depthM: d,
+      heightM: h,
+      roofOverM: over,
+      frameM: t,
+      roofM,
+      glassFootM,
+      glassTopGapM,
+      glassM,
+    } = BUS_SHELTER,
+    back = -d / 2 + t / 2,
+    front = d / 2 - over - t / 2, // the front posts, under the roof
+    tall = h - roofM - glassFootM - glassTopGapM,
+    y = glassFootM + tall / 2,
+    end = (side: number) => ({
+      x: (side * (w - t)) / 2,
+      y,
+      z: (back + front) / 2,
+      widthM: glassM,
+      heightM: tall,
+      depthM: front - back - t,
+    });
+  return [{ x: 0, y, z: back, widthM: w - 2 * t, heightM: tall, depthM: glassM }, end(-1), end(1)];
+})();
 /** a stop's sign, JLT's white plate with its red band (`bandH`) on the pole's top, as tall as the plate's top (m) */
 export const BUS_STOP_SIGN = {
   heightM: 2.8,
@@ -429,6 +473,7 @@ export const FURNITURE: Readonly<Record<FurnitureKind, FurnitureDefinition>> = {
         depthM: BUS_SHELTER.frameM,
       },
     ],
+    panes: BUS_SHELTER_PANES,
   },
   // its disc faces along the road, +z, for a bus coming either way
   'bus-stop-sign': {

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { placementFeet } from '#world/furniture/bales';
 import {
   BUS_SHELTER,
+  BUS_SHELTER_PANES,
   BUS_STOP_SIGN,
   FURNITURE,
   type FurnitureModelId,
@@ -15,6 +16,7 @@ import {
   POLE_WIRES,
   SHELTER,
   SMALL_GOAL,
+  type SolidBox,
 } from '#world/furniture/definitions';
 import type { FurniturePlacement } from '#world/furniture/placement';
 import { wireSpans } from '#world/furniture/poles';
@@ -24,10 +26,15 @@ import { SOURCE_TINTS } from './sidewalk-mesh';
 // and never updated. Models are built here from boxes and cylinders with a colour per part; placement never
 // sees them. Origin on the ground; +z is a bench's front and the way a lamp's arm reaches.
 
-/** A model: one vertex-coloured body, and the lamp glass apart so the night (#99) can light one shared material. */
+/**
+ * A model: one vertex-coloured body, and the lamp glass apart so the night (#99) can light one shared material. `panes`
+ * are glass that breaks on its own (a bus shelter's), drawn apart from the body so each can be hidden: the boxes are
+ * the furniture definition's own, which the game's hit tests read too, in `colour` (sRGB).
+ */
 export interface FurnitureModel {
   body: THREE.BufferGeometry;
   glass?: THREE.BufferGeometry;
+  panes?: { boxes: readonly SolidBox[]; colour: number };
 }
 
 // sRGB colours: painted steel (benches, bins), warm wood, park-bin green; the street lamps are galvanised, below
@@ -486,17 +493,14 @@ const BUS_GLASS = 0xb9cdd3,
 
 /** A busskur: a glass back and ends in a dark frame, a pale flat roof reaching out past them over the open front (+z), a bench along the back. */
 function busShelter(): FurnitureModel {
-  const { widthM: w, depthM: d, heightM: h, roofOverM: over, frameM: t } = BUS_SHELTER,
+  const { widthM: w, depthM: d, heightM: h, roofOverM: over, frameM: t, roofM: roof } = BUS_SHELTER,
     back = -d / 2 + t / 2,
     front = d / 2 - over - t / 2, // the front posts, under the roof
-    walls = d - over - t, // from the back post's middle to the front one's
-    roof = 0.09,
     parts: Part[] = [
       [box(w, roof, d - 0.04, 0, h - roof / 2, -0.02), BUS_ROOF], // stops where the fascia starts, so no faces share a plane
       // the fascia along the roof's front edge: white for the stop's name, and its last 40 % the red Länstrafiken band
       [box(w * 0.6, 0.14, 0.04, -w * 0.2, h - 0.07, d / 2 - 0.02), SIGN_WHITE],
       [box(w * 0.4, 0.14, 0.04, w * 0.3, h - 0.07, d / 2 - 0.02), JLT_RED],
-      [box(w - 2 * t, h - 0.25 - roof, 0.02, 0, 0.1 + (h - 0.25 - roof) / 2, back), BUS_GLASS],
       [box(w - 0.5, 0.05, 0.38, 0, 0.45, back + 0.24), WOOD],
       [box(w - 0.5, 0.2, 0.03, 0, 0.75, back + 0.06), WOOD],
       [box(0.5, 0.7, 0.03, w / 2 - 0.45, 1.5, back + 0.03), TIMETABLE], // the timetable's frame on the back wall
@@ -508,9 +512,9 @@ function busShelter(): FurnitureModel {
   for (const side of [-1, 1]) {
     const x = (side * (w - t)) / 2;
     parts.push([box(t, h - roof, t, x, (h - roof) / 2, front), BUS_FRAME]);
-    parts.push([box(0.02, h - 0.25 - roof, walls - t, x, 0.1 + (h - 0.25 - roof) / 2, (back + front) / 2), BUS_GLASS]);
   }
-  return { body: merge(parts) };
+  // the glass back and ends are panes of their own, each broken and mended apart (StreetFurniture.setPaneBroken)
+  return { body: merge(parts), panes: { boxes: BUS_SHELTER_PANES, colour: BUS_GLASS } };
 }
 
 /**
@@ -625,6 +629,22 @@ export interface StreetFurnitureOptions {
 const SOURCE_INDEX: Record<FurnitureSource, number> = { osm: 0, override: 1, procedural: 2 };
 /** each model's instances are split into cells this big (m), so the main and shadow passes cull whole cells, as the trees do */
 const CELL_M = 400;
+const _pane = new THREE.Matrix4();
+const NO_SIZE = new THREE.Matrix4().makeScale(0, 0, 0);
+
+/**
+ * Where one placement's panes are drawn: panes.length instances from `first` in `mesh`, each at `base` (the placement's
+ * own matrix) times its `local` box, and which of them are broken. A pane of a detached placement is a child of its
+ * object, in `children`, until it goes back.
+ */
+interface PaneSlots {
+  mesh: THREE.InstancedMesh;
+  first: number;
+  base: THREE.Matrix4;
+  local: readonly THREE.Matrix4[];
+  broken: boolean[];
+  children: (THREE.Mesh | null)[];
+}
 
 /**
  * The meshes for a set of placements: one InstancedMesh per model body and per lamp glass in each CELL_M cell. Adds nothing to a scene;
@@ -639,6 +659,10 @@ export class StreetFurniture {
   readonly triangles: number;
   /** false when the lamp glass came from the caller, which frees it */
   private readonly ownsLuminaire: boolean;
+  /** the panes' glass, one material for each colour: opaque, as sorting see-through instances goes wrong */
+  private readonly paneMaterials = new Map<number, THREE.MeshLambertMaterial>();
+  /** each placement with panes, where they are drawn */
+  private readonly paneSlots = new Map<FurniturePlacement, PaneSlots>();
   /** each cell's placements and the InstancedMeshes that draw them, in the same order */
   private readonly batches: { list: readonly FurniturePlacement[]; meshes: THREE.InstancedMesh[] }[] = [];
   /** where each placement is drawn, built by the first `detach`: only Rapier's world asks, once a prop is knocked */
@@ -711,9 +735,91 @@ export class StreetFurniture {
         this.meshes.push(mesh);
         batch.meshes.push(mesh);
       }
+      if (model.panes?.boxes.length)
+        triangles += this.drawPanes(id, list, model.panes, footByPlacement, groundAt, debugSources);
     }
     this.triangles = triangles;
     this.wires = wires(placements, groundAt);
+  }
+
+  /**
+   * A cell's panes, all in one InstancedMesh of a unit box, each instance scaled to its pane: kept out of the batch's
+   * meshes, whose instance i is placement i, as `detach` pairs them. Returns the triangles drawn.
+   */
+  private drawPanes(
+    id: FurnitureModelId,
+    list: readonly FurniturePlacement[],
+    panes: NonNullable<FurnitureModel['panes']>,
+    footByPlacement: Map<FurniturePlacement, { x: number; y: number; z: number }>,
+    groundAt: (x: number, z: number) => number,
+    debugSources: boolean,
+  ) {
+    let material = this.paneMaterials.get(panes.colour);
+    if (!material) {
+      material = new THREE.MeshLambertMaterial({ color: new THREE.Color(panes.colour).convertSRGBToLinear() });
+      this.paneMaterials.set(panes.colour, material);
+    }
+    const n = panes.boxes.length,
+      geometry = new THREE.BoxGeometry(1, 1, 1),
+      mesh = new THREE.InstancedMesh(geometry, material, list.length * n),
+      local = panes.boxes.map(b =>
+        new THREE.Matrix4().compose(
+          new THREE.Vector3(b.x, b.y, b.z),
+          new THREE.Quaternion(),
+          new THREE.Vector3(b.widthM, b.heightM, b.depthM),
+        ),
+      ),
+      q = new THREE.Quaternion(),
+      up = new THREE.Vector3(0, 1, 0),
+      tint = new THREE.Color();
+    mesh.name = `furniture:${id}:panes`;
+    list.forEach((p, i) => {
+      const foot = footByPlacement.get(p) ?? { x: p.x, y: groundAt(p.x, p.z), z: p.z },
+        base = new THREE.Matrix4().compose(
+          new THREE.Vector3(foot.x, foot.y, foot.z),
+          q.setFromAxisAngle(up, p.rotationY),
+          new THREE.Vector3().setScalar(p.scale),
+        );
+      for (let k = 0; k < n; k++) {
+        mesh.setMatrixAt(i * n + k, _pane.multiplyMatrices(base, local[k]));
+        if (debugSources)
+          mesh.setColorAt(i * n + k, tint.set(SOURCE_TINTS[SOURCE_INDEX[p.source]]).convertSRGBToLinear());
+      }
+      this.paneSlots.set(p, {
+        mesh,
+        first: i * n,
+        base,
+        local,
+        broken: local.map(() => false),
+        children: local.map(() => null),
+      });
+    });
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false;
+    mesh.computeBoundingSphere();
+    this.meshes.push(mesh);
+    return (geometry.getAttribute('position').count / 3) * list.length * n;
+  }
+
+  /**
+   * Hides pane k of placement p while it is broken, and shows it again once it is mended; a knocked placement's object
+   * (detach) loses a broken pane at once and gets a mended one back when it goes back on its stand. False when p has no
+   * pane k drawn here.
+   */
+  setPaneBroken(p: FurniturePlacement, k: number, broken: boolean) {
+    const slots = this.paneSlots.get(p);
+    if (!slots || k < 0 || k >= slots.local.length) return false;
+    slots.broken[k] = broken;
+    if (this.detached.has(p)) {
+      if (broken) {
+        slots.children[k]?.removeFromParent();
+        slots.children[k] = null;
+      }
+      return true;
+    }
+    slots.mesh.setMatrixAt(slots.first + k, broken ? NO_SIZE : _pane.multiplyMatrices(slots.base, slots.local[k]));
+    slots.mesh.instanceMatrix.needsUpdate = true;
+    return true;
   }
 
   /**
@@ -767,6 +873,19 @@ export class StreetFurniture {
       mesh.setMatrixAt(i, m.makeScale(0, 0, 0)); // gone from the batch: a zero-size instance draws nothing
       mesh.instanceMatrix.needsUpdate = true;
     }
+    // its unbroken panes go with it, where they stand on it
+    const panes = this.paneSlots.get(p);
+    if (panes)
+      panes.local.forEach((local, k) => {
+        panes.mesh.setMatrixAt(panes.first + k, NO_SIZE);
+        if (panes.broken[k]) return;
+        const pane = new THREE.Mesh(panes.mesh.geometry, panes.mesh.material);
+        local.decompose(pane.position, pane.quaternion, pane.scale);
+        pane.castShadow = pane.receiveShadow = true;
+        group.add(pane);
+        panes.children[k] = pane;
+      });
+    if (panes) panes.mesh.instanceMatrix.needsUpdate = true;
     this.detached.set(p, { object: group, slots, matrices, tints });
     return group;
   }
@@ -781,6 +900,15 @@ export class StreetFurniture {
       mesh.instanceMatrix.needsUpdate = true;
     });
     this.slots?.set(p, d.slots);
+    const panes = this.paneSlots.get(p);
+    if (panes) {
+      // the unbroken ones, a pane mended while it lay on its side included
+      panes.local.forEach((local, k) => {
+        panes.children[k] = null;
+        panes.mesh.setMatrixAt(panes.first + k, panes.broken[k] ? NO_SIZE : _pane.multiplyMatrices(panes.base, local));
+      });
+      panes.mesh.instanceMatrix.needsUpdate = true;
+    }
     d.object.removeFromParent();
     for (const tint of d.tints) tint.dispose();
     return true;
@@ -800,6 +928,7 @@ export class StreetFurniture {
     this.wires?.geometry.dispose();
     this.wires?.material.dispose();
     this.materials.body.dispose();
+    for (const material of this.paneMaterials.values()) material.dispose();
     if (this.ownsLuminaire) this.materials.luminaire.dispose();
   }
 }
