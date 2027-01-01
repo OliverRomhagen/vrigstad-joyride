@@ -21,9 +21,10 @@ export interface ShopDoorDeps {
   leaf: DoorLeaf;
   /** the shop keeps its hours now: shut, the door opens only from inside */
   readonly isOpen: boolean;
-  /** where you are, on foot or in a car */
+  /** where you are, on foot or riding */
   you: Readonly<Point>;
-  readonly inCar: boolean;
+  /** on a ride (a car, later a horse): the door opens only for you on foot */
+  readonly riding: boolean;
 }
 
 /** A shop's door; `update` swings it every fixed step, `collide` is its barrier while it is shut. */
@@ -61,7 +62,7 @@ export class ShopDoor {
   // from inside, on the shop's side of the leaf
   private wanted() {
     const { g } = this;
-    if (g.inCar || !near(g.room, g.you)) return false;
+    if (g.riding || !near(g.room, g.you)) return false;
     const { u, v } = inFrame(g.room, g.you.x, g.you.z, _uv);
     if (Math.hypot(u - this.midU, v - g.leaf.v) >= HUT_DOOR.openM) return false;
     return g.isOpen || v > g.leaf.v;

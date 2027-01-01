@@ -223,7 +223,7 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     name: 'hopptornet',
     title: 'The diving tower',
     lines: 'time noon; time hold; go hopptornet',
-    help: "at the foot of the diving tower's ladder on Slättsjön's diving jetty at midday: climb it and jump in",
+    help: "at the foot of the diving tower's ladder on Slättsjön's diving jetty at midday: climb it and dive, for a score",
     showcase: true,
   },
   // midday, so the lesson isn't the dark's: at night fewer see you anywhere

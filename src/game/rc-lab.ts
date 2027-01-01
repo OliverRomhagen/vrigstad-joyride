@@ -213,7 +213,7 @@ export interface RcLabDeps extends Pick<ToyWorkshopDeps, 'ownBuilds' | 'keepOwn'
   readonly invertClimb: boolean;
   readonly descending: boolean; // Shift or the touch Down button: the helicopter's collective down (Space, the brake, is up)
   readonly turn: number; // Q and E (TOY_KEYS) while you fly: -1 left, 1 right, 0 neither or both
-  game: Pick<GameState, 'started' | 'inCar' | 'pcar' | 'onRoof' | 'titleCardT'>;
+  game: Pick<GameState, 'started' | 'ride' | 'onRoof' | 'titleCardT'>;
   view: Pick<ViewState, 'camYaw' | 'camPitch' | 'lookOff'>; // the camera looks down at a toy as you take its remote, and back at you after; a plane is thrown where it looks
   player: PlayerState;
   readonly inside: boolean; // in a safehouse
@@ -792,7 +792,7 @@ export class RcLab {
       !this.now &&
       !this.workshop.isOpen &&
       game.started &&
-      !game.inCar &&
+      !game.ride &&
       !game.onRoof &&
       !this.g.inside &&
       game.titleCardT <= 0
@@ -1093,7 +1093,7 @@ export class RcLab {
     this.settleWorkshop();
     if (
       this.now &&
-      (game.inCar ||
+      (game.ride ||
         this.g.inside ||
         game.titleCardT > 0 ||
         Math.hypot(player.x - this.stood.x, player.z - this.stood.z) > STAND_SLACK_M)
@@ -1518,7 +1518,7 @@ export class RcLab {
     const { game, player, view } = this.g;
     if (
       this.workshop.isOpen &&
-      (game.inCar ||
+      (game.ride ||
         this.g.inside ||
         game.titleCardT > 0 ||
         (kind === ToyKind.CAR
@@ -1588,7 +1588,7 @@ export class RcLab {
   private stepLap(dt: number) {
     const c = this.car,
       { game, player } = this.g,
-      you = game.inCar && game.pcar ? game.pcar : player; // in a car, you are where it is: player stays where you got in
+      you = game.ride ?? player; // riding, you are where your ride is: player stays where you got on
     if (Math.hypot(c.x - you.x, c.z - you.z) > LAP_AWAY_M) {
       if (c.mode !== CarMode.PARKED) this.parkCar();
       this.isLapHeld = false; // out of your sight: he tries again by the time you are back

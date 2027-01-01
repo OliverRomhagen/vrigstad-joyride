@@ -15,7 +15,7 @@ items.register(TOMBURK);
 const reads = () => SPIT_ODDS + 0.5;
 
 function setUp(hour = 12, weekday: Weekday = Weekday.MONDAY, rnd: () => number = reads) {
-  const game = { inCar: false, inventory: newInventory() },
+  const game = { ride: null, inventory: newInventory() },
     player = { x: PANT_STAND_AT.x, z: PANT_STAND_AT.z },
     wallet = newWallet(),
     toasts: string[] = [],

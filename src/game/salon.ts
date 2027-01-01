@@ -44,9 +44,9 @@ export function payForHaircut(wallet: Wallet, from: Pick<Appearance, 'hair'>, to
 
 /** Where `go frisor` (and the `frisor` mode) takes you: inside, behind the barber chair, facing it and the mirror. Only on
  * foot: `go` takes the car you drive with you, and one put in the room couldn't get out through its door. */
-export function salonGoTarget(game: { readonly inCar: boolean }): GoTarget {
+export function salonGoTarget(game: { readonly ride: object | null }): GoTarget {
   return () =>
-    game.inCar
+    game.ride
       ? refuse(GO_REFUSAL.IN_CAR, 'Get out of the car first.')
       : {
           ...salonPoint(CHAIR_BEHIND.u, CHAIR_BEHIND.v),
@@ -86,7 +86,7 @@ const CHAIR_REACH_M = 1.3;
 /** What the chair reads from the rest of the game. */
 export interface SalonDeps {
   room: Room;
-  game: { readonly inCar: boolean; readonly started: boolean };
+  game: { readonly ride: object | null; readonly started: boolean }; // on foot is !ride: nobody sits down from a car or a saddle
   /** the salon keeps its hours now (SALON_HOURS) */
   readonly isOpen: boolean;
   /** knocked flat on foot (sim/knockdown.ts): you get up before you sit */
@@ -137,7 +137,7 @@ export class Salon {
   }
 
   private near(): number | null {
-    if (this.g.game.inCar || this.seated) return null;
+    if (this.g.game.ride || this.seated) return null;
     const d = Math.hypot(this.chair.x - this.g.player.x, this.chair.z - this.g.player.z);
     return d < CHAIR_REACH_M ? d : null;
   }

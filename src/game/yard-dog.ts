@@ -158,9 +158,9 @@ export interface Dog extends Point {
 /** What Bulten reads from the rest of the game. The getters are read when used, so main.ts can declare those later. */
 export interface YardDogDeps extends YardGround {
   rnd: Rnd; // his own stream (AGENTS.md, rule 5)
-  readonly you: Point; // where you are: on foot, or the car you drive
+  readonly you: Point; // where you are: on foot, or what you ride
   readonly owner: Point; // Plåt-Pelle, whom he likes to hang about
-  readonly inCar: boolean;
+  readonly riding: boolean;
   readonly stars: number;
   readonly sentAfterYou: boolean; // Plåt-Pelle has run out of patience after closing (closing-time.ts)
   readonly cars: readonly DogCar[]; // every car: one coming at him makes him leap aside
@@ -226,7 +226,7 @@ export class YardDog {
     const { g, dog } = this,
       d = Math.hypot(g.you.x - dog.x, g.you.z - dog.z);
     return (
-      !g.inCar &&
+      !g.riding &&
       !this.hostile &&
       dog.mode !== DogMode.PETTED &&
       d < PET_M &&
@@ -263,7 +263,7 @@ export class YardDog {
       d = Math.hypot(you.x - dog.x, you.z - dog.z),
       youInYard = g.inYard(you.x, you.z),
       near = d < NOTICE_M || youInYard,
-      heard = d < (g.inCar ? HEAR_CAR_M : HEAR_M) || youInYard;
+      heard = d < (g.riding ? HEAR_CAR_M : HEAR_M) || youInYard;
     dog.modeS += dt;
     dog.waitS = Math.max(0, dog.waitS - dt);
     this.barkS = Math.max(0, this.barkS - dt);
@@ -321,7 +321,7 @@ export class YardDog {
         // over to you, or to the inside of the gate, level with you, while you're still outside
         let tx = you.x,
           tz = you.z,
-          stop = g.inCar ? CAR_KEEP_M : GREET_M;
+          stop = g.riding ? CAR_KEEP_M : GREET_M;
         if (!youInYard) {
           worldToYard(you.x, you.z, _uv);
           const at = yardToWorld(Math.max(-YARD.gateHalf + 1, Math.min(YARD.gateHalf - 1, _uv.u)), GATE_IN_M, _p);
@@ -404,12 +404,12 @@ export class YardDog {
           this.face(you, dt);
           break;
         }
-        const keep = g.inCar ? CAR_KEEP_M : CHASE_KEEP_M;
+        const keep = g.riding ? CAR_KEEP_M : CHASE_KEEP_M;
         if (d > keep)
           this.moveTo(you.x, you.z, RUN_MS, dt, d - keep, you); // eyes on you, sliding along the fence too
         else this.face(you, dt);
         this.bark(GROWLS);
-        if (!g.inCar && d < NIP_M && this.nipS <= 0) this.nip();
+        if (!g.riding && d < NIP_M && this.nipS <= 0) this.nip();
         break;
       }
       case DogMode.GUARD: {
@@ -578,7 +578,7 @@ export class YardDog {
   private companyAt(who: Company): Point | null {
     const { g } = this;
     if (who === Company.OWNER) return g.owner;
-    if (who === Company.YOU && !g.inCar && g.inYard(g.you.x, g.you.z)) return g.you;
+    if (who === Company.YOU && !g.riding && g.inYard(g.you.x, g.you.z)) return g.you;
     return null;
   }
 

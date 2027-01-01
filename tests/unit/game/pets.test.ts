@@ -4,7 +4,7 @@ import { Commands } from '#game/commands';
 import { type MenuItem, type Pet, Pets, type PetsDeps } from '#game/pets';
 
 // A colony stub that records what the menu asks of it, and a menu that records what it shows.
-function pets(owned: boolean, inCar = false) {
+function pets(owned: boolean, riding = false) {
   const calls: string[] = [],
     menus: { title: string; items: MenuItem[]; pick: (k: string) => void }[] = [],
     renames: Pet[] = [];
@@ -40,7 +40,7 @@ function pets(owned: boolean, inCar = false) {
     },
     esc: t => t.replace(/</g, '&lt;').replace(/>/g, '&gt;'),
     caller: { x: 7, z: 0 },
-    inCar,
+    riding,
     showHeart: k => {
       calls.push('heart ' + k.name);
     },

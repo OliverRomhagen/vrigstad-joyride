@@ -60,7 +60,7 @@ describe('the barber chair', () => {
       seen = { sat: [] as boolean[], sessions: [] as LookSession[], closed: 0 },
       salon = new Salon({
         room,
-        game: { inCar: false, started: true },
+        game: { ride: null, started: true },
         isOpen,
         knockedDown,
         player,
@@ -199,18 +199,18 @@ describe('the barber chair', () => {
 describe('go frisor', () => {
   const spot = (t: GoTarget) => (typeof t === 'function' ? t() : t);
   it('takes you on foot behind the barber chair, facing the mirror', () => {
-    const target = salonGoTarget({ inCar: false });
+    const target = salonGoTarget({ ride: null });
     expect(spot(target)).toMatchObject({
       ...salonPoint(CHAIR_BEHIND.u, CHAIR_BEHIND.v),
       h: SALON_FACING_BACK,
     });
   });
 
-  it('refuses in a car, which could not get back out of the room', () => {
-    const game = { inCar: true },
+  it('refuses on a ride, which could not get back out of the room', () => {
+    const game: { ride: object | null } = { ride: {} },
       target = salonGoTarget(game);
     expect(spot(target)).toMatchObject({ ok: false, code: GO_REFUSAL.IN_CAR });
-    game.inCar = false; // read as it runs, not when the commands were made
+    game.ride = null; // read as it runs, not when the commands were made
     expect(spot(target)).toMatchObject({ name: 'the barber chair in the salon on Torget' });
   });
 });
