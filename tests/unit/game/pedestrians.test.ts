@@ -1476,7 +1476,112 @@ describe('bathers at Slättsjöbadet, on the real lake and jetties (#2602)', () 
           nearest.set(n, Math.min(nearest.get(n) ?? Infinity, Math.hypot(n.x - WAY_IN.x, n.z - WAY_IN.z)));
     }
     expect(nearest.size).toBeGreaterThan(3); // those you can see go on foot; the rest are gone when you look
-    for (const d of nearest.values()) expect(d).toBeLessThan(1);
+    for (const d of nearest.values()) expect(d).toBeLessThan(1.5); // through once this near it
+  });
+
+  // points in the water all round both jetties, off their planks: either side, past their ends and between their arms
+  const roundJetties = [BATHING_JETTY, DIVING_JETTY].flatMap(J => {
+    const at: { x: number; z: number }[] = [];
+    for (let u = -23; u <= 8; u += J === DIVING_JETTY ? 4 : 2.5)
+      for (let v = -3; v <= (J === DIVING_JETTY ? 45 : 16); v += J === DIVING_JETTY ? 6 : 2) {
+        const p = landmarkPoint(J, u, v);
+        if (depthAt(p.x, p.z) > 0 && !decks.onDeck(p.x, p.z)) at.push(p);
+      }
+    return at;
+  });
+  // runs w until `done`, for `secs` at most, and returns how long that took (s): Infinity if it never was
+  // runs w until `done`, for `secs` at most, and returns how long that took (s): Infinity if it never was. Nobody within
+  // sight of you (90 m, BATHE_UNSEEN_M) may be put anywhere on the way
+  const until = (w: ReturnType<typeof crowd>, secs: number, done: () => boolean) => {
+    const was = new Map<Npc, { x: number; z: number }>();
+    for (let t = 0; t < secs; t += STEP_S) {
+      if (done()) return t;
+      for (const n of w.c.npcs) was.set(n, { x: n.x, z: n.z });
+      w.c.update(w.player, STEP_S);
+      for (const n of w.c.npcs) {
+        const p = was.get(n);
+        if (p && Math.hypot(p.x - w.player.x, p.z - w.player.z) < 90)
+          expect(Math.hypot(n.x - p.x, n.z - p.z), `a step at ${t.toFixed(2)} s`).toBeLessThan(RUN_STEP_M);
+      }
+    }
+    return done() ? secs : Infinity;
+  };
+  const spotOf = (n: Npc) => BATHER_SPOTS[n.bathe!.spot],
+    atSpot = (n: Npc) => !n.lost && Math.hypot(n.x - spotOf(n).x, n.z - spotOf(n).z) < 0.1;
+  // the longest way back, from the diving jetty's far end round to the bathing jetty's arm, at the slowest run, with time to spare
+  const BACK_S = 80;
+
+  it('get back to their spot on foot from anywhere in the water round either jetty, in a bounded time', () => {
+    expect(roundJetties.length).toBeGreaterThan(80);
+    for (let i = 0; i < roundJetties.length; i++) {
+      const w = atBeach(13),
+        all = w.c.npcs.filter(n => n.bathe),
+        j = jettyBather(w);
+      // the jetty bather from each point in turn, and the others from points round the rest of the grid
+      all.forEach((n, k) => {
+        const p = roundJetties[n === j ? i : (i + 7 * (k + 1)) % roundJetties.length];
+        n.x = p.x;
+        n.z = p.z;
+      });
+      const t = until(w, BACK_S, () => all.every(atSpot));
+      expect(t, `from point ${i}`).toBeLessThan(BACK_S);
+    }
+  });
+
+  it('get out through the gap going home from anywhere in the water round either jetty, in a bounded time', () => {
+    for (let i = 0; i < roundJetties.length; i += 12) {
+      const w = atBeach(13);
+      w.clock.hour = 23;
+      until(w, 30, () => w.c.npcs.every(n => !n.bathe));
+      const going = w.c.npcs.filter(n => n.swimwear && !n.bathe);
+      expect(going).toHaveLength(BATHERS_MAX); // you're near: all of them go on foot
+      going.forEach((n, k) => {
+        const p = roundJetties[(i + k) % roundJetties.length];
+        n.x = p.x;
+        n.z = p.z;
+      });
+      const t = until(w, BACK_S, () => going.every(n => !w.c.npcs.includes(n) || !n.leaving));
+      expect(t, `from point ${i}`).toBeLessThan(BACK_S);
+    }
+  });
+
+  it('get past you out through the gap in the fence while you stand in it', () => {
+    const w = atBeach(13);
+    w.player.x = WAY_IN.x;
+    w.player.z = WAY_IN.z;
+    w.clock.hour = 22;
+    const seen = new Set<Npc>();
+    const t = until(w, 90, () => {
+      for (const n of w.c.npcs) if (n.swimwear && !n.bathe) seen.add(n);
+      return seen.size > 0 && w.c.npcs.every(n => !n.bathe) && [...seen].every(n => !n.leaving);
+    });
+    expect(seen.size).toBeGreaterThan(0);
+    expect(t).toBeLessThan(90);
+  });
+
+  it("don't run on the spot for ever when something they can't pass is in the way: they stand, and are put right unseen", () => {
+    const w = atBeach(13),
+      n = jettyBather(w),
+      s = spotOf(n);
+    w.jetty.keepOff = (o, x0, z0) => {
+      o.x = x0; // a wall all round them
+      o.z = z0;
+      return true;
+    };
+    const off = landmarkPoint(BATHING_JETTY, -10, 13);
+    n.x = off.x;
+    n.z = off.z;
+    w.run(30);
+    const phase = n.phase;
+    w.run(5);
+    expect(n.phase - phase).toBeLessThan(0.1); // standing, not running on the spot
+    expect(Math.hypot(n.x - off.x, n.z - off.z)).toBeLessThan(0.5); // and not put on their spot while you watch
+    // you walk off along the shore, out of sight, still near the beach
+    w.player.x = BEACH_LABEL.x - 95;
+    w.player.z = BEACH_LABEL.z;
+    w.run(1);
+    expect(n.bathe).toBeDefined();
+    expect(Math.hypot(n.x - s.x, n.z - s.z)).toBeLessThan(0.1);
   });
 
   it('walk home off the jetty by its planks, not through the water', () => {

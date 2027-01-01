@@ -33,7 +33,8 @@ import { dropWitness, SCARED_RUN_MS, type Witness, WitnessMode, witnessing } fro
 // NPC_ZONES hand-tunes spots on top of that (m multiplies the density within r metres), with hours of their own (#1779).
 const _onCar = { x: 0, z: 0 }; // nearestOnSpine writes here: no allocation per walker per car
 const _spot = { x: 0, z: 0, dx: 0, dz: 0 }; // pathSpot writes here
-const _to = { x: 0, z: 0 }, // where someone running back to their place is going, and where they head next (wayOver)
+const _dir = { x: 0, z: 0 }, // the way someone in swimwear runs back (Crowd.headBack)
+  _to = { x: 0, z: 0 }, // where someone running back to their place is going, and where they head next (wayOver)
   _via = { x: 0, z: 0 };
 const NPC_ZONES: readonly (CrowdZone & { m: number })[] = [{ x: -8.9, z: 30.1, r: 80, m: 1.8, hours: TORGET_CROWD }]; // Torget
 const THIN_MIN_M = 150; // when the area or the hour wants fewer people, one at a time leaves from at least this far away, where few would notice
@@ -139,7 +140,15 @@ const BATHER_LINES: Readonly<Record<BatherKind, readonly Line[]>> = {
   [BatherKind.TOWEL]: BATHER_TOWEL_LINES,
   [BatherKind.COURT]: BATHER_COURT_LINES,
 };
-const BATHE_ASTRAY_M = 0.6; // a bather shoved this far off their spot walks back to it
+const BATHE_ASTRAY_M = 0.6;
+// on their way back, someone in swimwear who gets less than PROGRESS_M in STUCK_S (s) is held up: they step aside for
+// ASIDE_S (s), and after more than STUCK_TRIES of those they give up until you look away (Crowd.headBack)
+const STUCK_S = 2,
+  PROGRESS_M = 0.5,
+  ASIDE_S = 1.2,
+  STUCK_TRIES = 3;
+// going home, through the gap in the fence once this near its middle (m): someone standing in it doesn't stop them
+const THROUGH_M = 1.5; // a bather shoved this far off their spot walks back to it
 const BATHER_SEED = 2602; // their looks have a stream of their own
 
 type Point = { x: number; z: number };
@@ -183,6 +192,9 @@ export interface Npc extends Point {
   swimwear?: boolean; // dressed for the beach: drawn in trunks or a swimsuit (render/person-body.ts's SWIMMER), still on their way home
   towel?: string; // the colour of the towel they lie on at their spot, which they carry when they're off it
   leaving?: boolean; // a bather done for the day, on their way out through the gap in the fence to the road
+  // in swimwear, running back to their place (Crowd.headBack): where they were STUCK_S ago and how long since, how many
+  // times they've been held up on the way, and how long they still step aside for
+  way?: { x: number; z: number; s: number; tries: number; asideS: number };
   hasRolledDrop?: boolean; // they have rolled for a drop (sim/drops.ts) the first time you knocked them out, whether or not it gave one: once each
   // where they stood after their last wall check, which the next one checks the move from (BuildingIndex.collide): made the
   // first time and reused after; the ragdolls set it where they get up (ragdolls.ts standUp)
@@ -751,7 +763,8 @@ export class Crowd {
     const { x: px, z: pz, dx, dz } = this.placeOf(n); // their place on the path or their spot, and the way along it
     const k = n.first ? 1 : Math.min(1, dt * 4);
     let rx = 0,
-      rz = 0;
+      rz = 0,
+      placed = false;
     if (mad) {
       const ex = player.x - n.x,
         ez = player.z - n.z,
@@ -812,28 +825,17 @@ export class Crowd {
       n.lost = Math.max(LOST_MAX_S, Math.hypot(px - n.x, pz - n.z) / (n.speed * LOST_RUN) + 2);
     } else if (watch) {
       // standing where they saw it: frozen, or on the phone
+    } else if (n.lost && n.swimwear) {
+      placed = this.headBack(n, px, pz, dt);
+      rx = _dir.x;
+      rz = _dir.z;
     } else if (n.lost) {
-      // over a jetty's planks by its shore end, where one is between them and their place
-      // a bather going home goes out through the gap in the fence first, not into it
-      _to.x = n.leaving ? WAY_IN.x : px;
-      _to.z = n.leaving ? WAY_IN.z : pz;
-      const via = this.g.wayOver ? this.g.wayOver(n, _to, _via) : _to,
-        there = !n.leaving && via.x === px && via.z === pz,
-        ex = via.x - n.x,
-        ez = via.z - n.z,
+      const ex = px - n.x,
+        ez = pz - n.z,
         d = Math.hypot(ex, ez),
         s = n.speed * LOST_RUN * dt;
       n.lost -= dt;
-      // on the way round, time enough for the rest of it: they aren't put on their place from halfway along a jetty
-      if (!there) n.lost = Math.max(n.lost, (d + Math.hypot(px - via.x, pz - via.z)) / (n.speed * LOST_RUN) + 1);
-      if (d <= s && !there) {
-        n.x = via.x;
-        n.z = via.z;
-        if (n.leaving && via.x === WAY_IN.x && via.z === WAY_IN.z) {
-          n.leaving = undefined; // out: on to the road, with time enough to get there
-          n.lost = Math.max(n.lost, Math.hypot(px - n.x, pz - n.z) / (n.speed * LOST_RUN) + 2);
-        }
-      } else if (d <= s || n.lost <= 0) {
+      if (d <= s || n.lost <= 0) {
         n.lost = 0;
         n.x = px;
         n.z = pz;
@@ -854,7 +856,7 @@ export class Crowd {
     // from (px, pz), not n.x/n.z: they still trail their place on the path and ease the rest of the way after stopping
     if (stopped) this.pairUp(n, px, pz);
     if (this.standClear(n, true)) return;
-    this.g.offDeck?.(n, x0, z0);
+    if (!placed) this.g.offDeck?.(n, x0, z0); // put on their place, up on a jetty from the water: not pushed back off it
     // walking: face the way along the path; standing around: glance at the player when they come close, or stare while gawking,
     // else face whoever they stand with; angry: glare at the player
     const ph = Math.hypot(player.x - n.x, player.z - n.z),
@@ -874,6 +876,77 @@ export class Crowd {
                   : Math.atan2(dx, -dz);
     n.h = n.first ? want : wrap(n.h + wrap(want - n.h) * Math.min(1, dt * 5));
     n.first = false; // drawn by render/pedestrian-meshes.ts, between this step and the last
+  }
+
+  /**
+   * A bather, or one in swimwear going home, runs back to their place (px, pz) one step (dt), the way they run into
+   * `_dir`: round a jetty's planks or over them by its shore end, and out through the gap in the fence first when going
+   * home. However long it takes: not put there while you watch. Whatever holds them up (you, a car, a fence), after
+   * STUCK_S without getting anywhere they step aside and try again; after STUCK_TRIES of those they stand still, and
+   * are put on their place once you're out of sight. True when put there so.
+   */
+  private headBack(n: Npc, px: number, pz: number, dt: number): boolean {
+    n.way ??= { x: n.x, z: n.z, s: 0, tries: 0, asideS: 0 }; // made once a way back
+    const way = n.way,
+      { player } = this.g,
+      unseen = Math.hypot(n.x - player.x, n.z - player.z) > BATHE_UNSEEN_M;
+    _dir.x = 0;
+    _dir.z = 0;
+    n.lost = Math.max((n.lost ?? 0) - dt, dt); // on their way until there, as long as it takes
+    // through the gap once near it, round anyone standing in it
+    if (n.leaving && Math.hypot(n.x - WAY_IN.x, n.z - WAY_IN.z) < THROUGH_M) n.leaving = undefined;
+    if (way.tries > STUCK_TRIES) {
+      n.phase *= 0.8; // given up: standing, waiting for you to look away
+      if (!unseen) return false;
+      this.backAt(n, px, pz);
+      return true;
+    }
+    way.s += dt;
+    if (way.s >= STUCK_S) {
+      if (Math.hypot(n.x - way.x, n.z - way.z) < PROGRESS_M) {
+        way.tries++;
+        way.asideS = ASIDE_S;
+      }
+      way.s = 0;
+      way.x = n.x;
+      way.z = n.z;
+    }
+    _to.x = n.leaving ? WAY_IN.x : px;
+    _to.z = n.leaving ? WAY_IN.z : pz;
+    const via = this.g.wayOver ? this.g.wayOver(n, _to, _via) : _to,
+      ex = via.x - n.x,
+      ez = via.z - n.z,
+      d = Math.hypot(ex, ez),
+      s = n.speed * LOST_RUN * dt;
+    if (d <= s) {
+      n.x = via.x;
+      n.z = via.z;
+      if (!n.leaving && via.x === px && via.z === pz) this.backAt(n, px, pz);
+      return false;
+    }
+    _dir.x = ex / d;
+    _dir.z = ez / d;
+    if (way.asideS > 0) {
+      // aside, to the left one try and the right the next, then on again
+      way.asideS -= dt;
+      const k = way.tries % 2 ? 1 : -1,
+        ax = -_dir.z * k;
+      _dir.z = _dir.x * k;
+      _dir.x = ax;
+    }
+    n.x += _dir.x * s;
+    n.z += _dir.z * s;
+    n.phase += s * 2.1;
+    return false;
+  }
+
+  // n is back at their place (px, pz): no longer lost, nor held up
+  private backAt(n: Npc, px: number, pz: number) {
+    n.x = px;
+    n.z = pz;
+    n.lost = 0;
+    n.leaving = undefined;
+    n.way = undefined;
   }
 
   /**
