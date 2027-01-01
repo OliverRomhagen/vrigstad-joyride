@@ -353,6 +353,13 @@ describe('Actions.action', () => {
     expect(t.game.stolen).toBe(0);
   });
 
+  it("offers to steal only what the village keeps: yours, or nobody's, you just get in", () => {
+    const label = (keeper: Keeper) => actions({ cars: [parked({ keeper })] }).a.interactions.top?.label;
+    expect(label(Keeper.VILLAGE)).toBe('Steal the Volvo');
+    expect(label(Keeper.PLAYER)).toBe('Get in the Volvo');
+    expect(label(Keeper.NOBODY)).toBe('Get in the Volvo');
+  });
+
   it("on Skroten's ring, E in the car asks Skroten instead of getting you out", () => {
     const c = parked(),
       t = actions({ cars: [c], skroten: true });

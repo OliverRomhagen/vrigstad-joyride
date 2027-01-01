@@ -22,9 +22,10 @@ export interface SalonDoorDeps {
   room: Room;
   /** the salon keeps its hours now (SALON_HOURS) */
   readonly isOpen: boolean;
-  /** where you are, on foot or in a car */
+  /** where you are, on foot or riding */
   you: Readonly<Point>;
-  readonly inCar: boolean;
+  /** on a ride (a car, later a horse): the door opens only for you on foot */
+  readonly riding: boolean;
 }
 
 /** The salon's door; `update` swings it every fixed step, `collide` is its barrier while it is shut. */
@@ -56,7 +57,7 @@ export class SalonDoor {
   // from inside, on the shop's side of the leaf
   private wanted() {
     const { g } = this;
-    if (g.inCar || !near(g.room, g.you)) return false;
+    if (g.riding || !near(g.room, g.you)) return false;
     const { u, v } = inFrame(g.room, g.you.x, g.you.z, _uv);
     if (Math.hypot(u - DOOR_MID_U, v - SALON_DOOR_LEAF.v) >= HUT_DOOR.openM) return false;
     return g.isOpen || v > SALON_DOOR_LEAF.v;
