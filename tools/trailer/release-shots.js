@@ -302,8 +302,8 @@ const NEW = [
       cam.position.set(x, G.hAt(p.x, p.z) + 1.3, z); cam.lookAt(p.x, G.hAt(p.x, p.z) + 1.05, p.z); });
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); ${tag('New', 'Pet your cat. Hug it', 4, 'n - 2')} };`) },
 
-  // Lillebror's RC car lapping Torget by itself (PR 2876), from down at its height
-  { name: 'm4_rc', pr: 2876, n: 120, setup: async () => { const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
+  // Lillebror's RC car lapping Torget by itself (#2876, merged after this cut was rendered), from down at its height
+  { name: 'm4_rc', n: 120, setup: async () => { const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
     for (const line of ['time 15', 'time hold', 'go torget']) G.commands.run(line, 'script');
     const find = () => G.cars.find(c => c.type === 'rc' && c.mode !== 'remote');
     for (let t = 0; t < 150 && !find(); t++) { __step(2); await new Promise(r => setTimeout(r, 100)); }
@@ -419,8 +419,9 @@ const NEW = [
 ];
 
 // The cut, in the order the shots play: the day goes down through it. The fixes card plays only when there are ten or more.
-// Only what is on main: the horses (a lab), the hug (PR 2713) and Lillebror's laps (PR 2876) are spares until theirs merge, and
-// the shotgun's kick (m9_kick) is a spare too, as its stagger is too slight to hold four seconds
+// Only what is on main: the horses (a lab) and the hug (PR 2713) are spares until theirs merge, Lillebror's laps (m4_rc, #2876)
+// merged after this cut was rendered and go back in at the next render (#2937), and the shotgun's kick (m9_kick) is a spare
+// too, as its stagger is too slight to hold four seconds
 const CUT = [
   'v01_cold', 'v02_version',                                                          // noon on Torget
   'v03_beach', 'v04_dive', 'v05_drown', 'v06_jetski',                                 // act one: noon at the lake
