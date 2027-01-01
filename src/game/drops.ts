@@ -129,20 +129,20 @@ export class Drops {
    * keeps fighting with it (what drops is a copy), and rolls on the arena's table for an ostkaka beside it. Someone in
    * the village rolls on theirs only the first time, whatever it gave. An arrow, so it can be passed on.
    */
-  readonly downedByYou = (n: Npc): void => {
+  readonly downedByYou = (n: Npc, at: { readonly x: number; readonly z: number } = n): void => {
     const f = n.fighter;
     if (f) {
       if (!justFloored(f) || this.droppedAtS.get(f) === this.clockS) return;
       this.droppedAtS.set(f, this.clockS);
       const held = this.g.gunOf(n),
         gun = held && this.g.weaponIds.includes(held) ? held : null; // one you can't have, or with no model, stays his
-      if (gun) this.lay(weaponDrop(gun), n.x, n.z);
-      this.lay(rollDrop(HALMGUBBE_DROPS, this.rnd), n.x + (gun ? BESIDE_GUN_M : 0), n.z);
+      if (gun) this.lay(weaponDrop(gun), at.x, at.z);
+      this.lay(rollDrop(HALMGUBBE_DROPS, this.rnd), at.x + (gun ? BESIDE_GUN_M : 0), at.z);
       return;
     }
     if (n.hasRolledDrop) return;
     n.hasRolledDrop = true;
-    this.lay(rollDrop(VILLAGER_DROPS, this.rnd), n.x, n.z);
+    this.lay(rollDrop(VILLAGER_DROPS, this.rnd), at.x, at.z);
   };
 
   /** Each step: the drops age and go, and on foot you take what you walk over. */

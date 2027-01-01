@@ -216,7 +216,7 @@ import { Connector, JOIN_NOTICE_ID, joinLine, NetParam } from './net/connector-n
 import { relayNotice } from './net/relay-transport';
 import { ModeNow, PlayCounts } from './menu-tabs.svelte';
 import { Gateways } from './gateways';
-import { ARENA_GATEWAYS, arenaSite, trainingSite, donutSite, GATEWAY_PARAM, GatewayId, type GatewaySite, GILLET_TREE, gilletNoticeSite, NOTE_BOARD_Y_M, hagabananSite, bossmakarnSite, JETSKI_MOORING, JETSKI_SHORE_M, RC_STAND_SPOT, rcStandSite, skjutbananSite, tallasenSite, vattenskoterSite } from './sim/gateways';
+import { ARENA_GATEWAYS, arenaSite, trainingSite, donutSite, GATEWAY_PARAM, GatewayId, type GatewaySite, WITNESS_YARD, witnessSite, GILLET_TREE, gilletNoticeSite, NOTE_BOARD_Y_M, hagabananSite, bossmakarnSite, JETSKI_MOORING, JETSKI_SHORE_M, RC_STAND_SPOT, rcStandSite, skjutbananSite, tallasenSite, vattenskoterSite } from './sim/gateways';
 import { placeGatewayHosts } from './render/gateway-hosts';
 import { GILLET_DOORWAY, GILLET_HOST_R_M, GilletHost } from './gillet-host';
 import { GunnarMeshes } from './render/gunnar';
@@ -281,13 +281,14 @@ import { physicsClearLine } from './sim/police-sight';
 import { raiseYourNoises, type YouHeard } from './sim/player-noises';
 import { type ClearLine, NOISE_RADIUS_M, NoiseKind, NoiseSource, Noises, SightPose, type SightTarget } from './sim/senses';
 import { DeedKind, NOBODY_NOTICED } from './sim/witness-modes';
-import type { WitnessHud } from './witness-hud';
-import type { WitnessLab } from './witness-lab';
+import { WitnessHud } from './witness-hud';
+import { WitnessLab } from './witness-lab';
 import { registerSenseCommands, SenseDebug } from './sense-debug';
 import { SenseDebugView } from './render/sense-debug-view';
 import { raggarOf } from './sim/raggar';
 import type { DonutLab } from './donut-lab';
 import { DONUT_LOT_ID, DONUT_START, loanOver } from './sim/donuts';
+import { quoted } from './dialogue/lines';
 import { Ragdolls } from './ragdolls';
 import { Melee } from './melee';
 import { throwDriver } from './thrown-driver';
@@ -907,14 +908,16 @@ const npcMeshes = new PedestrianMeshes({ scene, groundAt, personParts, crowd, in
 // ---------- ragdolls: people your car knocks over fly and tumble, get up again, and cost you a star (src/game/ragdolls.ts) ----------
 // the getter and the star are read when someone is hit, so they can name things declared further down
 const ragdolls = new Ragdolls({ world: { groundAt, collide }, crowd, coarse, get pcar() { return game.inCar ? game.pcar : null; },
-  // with witnesses (lab), only someone who saw or heard it calls, and every knock-down is a deed: Deeds makes a run of them one crime, so an unseen one doesn't hide the next
-  knockedDown: () => {
+  // with witnesses, only someone who saw or heard it calls, and every knock-down is a deed: Deeds makes a run of them one crime, so an unseen one doesn't hide the next
+  knockedDown: n => {
     if (donuts?.onLot) return false;   // lab donuts: nobody calls the police over a donut that went wide
+    if (witnessLab?.knockedByShot(n)) return false;   // your shot floored them: its victim reports the shot, or it was on the range's firing line or in the arena, where shooting is free
     const seers = witnessesSee();
     if (seers) { if (!seers.deed(DeedKind.KNOCK_DOWN) && !hud.toasting) toast(NOBODY_NOTICED); return false; }   // said once, not again for each person a car goes through
     wanted.addStar('”Aj! Va gör du?!” Someone calls the police.');
     return true;
-  }, downedByYou: n => drops.downedByYou(n) });   // what someone you knock out drops (src/game/drops.ts), declared further down
+  }, downedByYou: (n, at) => drops.downedByYou(n, at),   // what someone you knock out drops (src/game/drops.ts), declared further down
+  jolted: (_n, x, z, v, line) => { impactSound.knockDown(x, z, v); if (line) toast(quoted(line)); }, get hearer() { return game.inCar && game.pcar ? game.pcar : player; }, get toasting() { return hud.toasting; } });   // someone down kicked, hit or shot again (#2909): a thump where the body lies, and now and then a grumble
 // the crowd's hit: someone knocked over is heard, with a thump as hard as the car hit them (src/game/audio/impact-sound.ts)
 const knockOver: Ragdolls['hit'] = (n, car) => { const down = ragdolls.hit(n, car); if (down) impactSound.knockDown(n.x, n.z, game.pcar?.v ?? 0); return down; };
 const ragdollMeshes = new RagdollMeshes({ scene, groundAt, geoCache, boxGeo, paintMat, blob, ragdolls, meshOf: n => npcMeshes.meshOf(n) });
@@ -978,10 +981,10 @@ const youHeard: YouHeard = { x: 0, z: 0, onFoot: false, speed: 0, honking: false
 const seeThrough = (prop: number) => !!rapierLab?.seeThrough(prop);   // a picket or chain-link fence panel, which sight passes through
 const sightLine = physicsClearLine(() => rapierLab?.world ?? null, () => (game.inCar ? game.pcar : null), () => senseDebug.rayLog, seeThrough);   // the line of sight to you: the car you drive is what is seen, not cover, and a picket or chain-link fence is seen through; ?debug=senses logs each ray
 const youAsSeen = (out: SightTarget) => { const o = game.inCar && game.pcar ? game.pcar : player; out.x = o.x; out.z = o.z; out.baseY = groundAt(o.x, o.z) + youLift(); out.pose = game.inCar ? SightPose.IN_CAR : SightPose.STANDING; return out; };   // you, as those who look at you see you
-let witnessRings: WitnessHud | null = null;   // its caller rings and lines, loaded with it
-let witnessLab: WitnessLab | null = null;   // ?lab=witnesses once its code has loaded (further down): who sees and hears a crime, and calls
+let witnessRings: WitnessHud | null = null;   // its caller rings and lines, made with it
+let witnessLab: WitnessLab | null = null;   // who sees and hears a crime, and calls (made further down)
 const witnessesSee = () => (rapierLab?.world ? witnessLab : null);   // the witnesses, once the physics world they see through has loaded: before it, or if it failed, a crime costs what it did without them
-const policeClearLine = lab.on('heist') || lab.on('witnesses') ? sightLine : undefined;   // the police see you, for the chase and the heist's patrols; with witnesses, so a call can send them where the deed was rather than to you
+const policeClearLine = lab.on('heist') ? sightLine : undefined;   // the police see you, for the chase and the heist's patrols (lab heist): not yet in every chase, where a car that loses you parks at your last known spot for good (#1727)
 const youLift = () => (game.inCar ? (game.pcar?.air ?? 0) : player.y);   // how high above the ground you are, for those who look at you: a roof, a jump
 // the police radio (src/game/sim/police-radio.ts): a line in local Swedish with the chase's messages, naming the street
 // you're on as the street sign does (the road under you, RoadNetwork.ON_ROAD_M), or none off the roads
@@ -1338,6 +1341,7 @@ places.registerCommands(commands, (x, z, name, h, car) => { leaveHouse(); if (cr
     ...(hagaStart ? { hagabanan: { ...hagaStart, name: "Hagabanan's start gate" } } : {}),   // go hagabanan: just past the gate, facing down the start straight
     ...(lab.on('donuts') ? { donuts: () => { if (game.inCar) return { ...DONUT_START, name: 'the car park by the raggare' }; bringDonutCar(); return { x: DONUT_START.x - Math.cos(DONUT_START.h) * DOOR_STAND_M, z: DONUT_START.z - Math.sin(DONUT_START.h) * DOOR_STAND_M, h: DONUT_START.h, name: 'your car on the car park' }; } } : {}),   // go donuts (lab donuts): your last car brought out, you at its door
     vattenskoter: () => game.inCar ? refuse(GO_REFUSAL.IN_CAR, 'Get out of the car first.') : (mooredJetski(), { x: JETSKI_MOORING.x, z: JETSKI_MOORING.z + JETSKI_SHORE_M, h: JETSKI_MOORING.h, name: "the camping's jetski" }),   // go vattenskoter (#2786): the hire jetski back at its mooring, and you on the bank behind it, in reach
+    bakgarden: { ...WITNESS_YARD, name: 'the yard behind Torget' },   // go bakgarden: the witness mode's spot, out of every street's sight
     hemkop: { ...PANT_STAND_AT, name: "the pantmaskin at Hemköp" },   // go hemkop: in front of the pantmaskin by its door
     tallasen: { x: A_PLAN.x, z: A_PLAN.z, h: A_PLAN.angle, name: 'the centre spot at Tallåsen' },   // go tallasen: on the A-plan, facing the north goal (#2530)
     slattsjon: { x: -164.1, z: -675.6, h: 0.48, name: "Slättsjön's south shore" },   // go slattsjon: on the grass facing the lake, where its bed slopes gently down to deep enough to swim 6 m out (#92)
@@ -1384,7 +1388,7 @@ function runLinkLinesNow() {
     replaceSearch(withParam(location.search, 'cmd', null));
     for (const run of commands.executeLines(lines, 'url')) if (!run.outcome.ok) console.warn(`?cmd= stopped at ${run.line}: ${run.outcome.text}`);
   } finally { runningLinkLines = false; } }
-fleet.registerCommands(commands, CIVILIAN_CAR_TYPES, paintsByName([...CIVILIAN_CAR_TYPES.values()].flatMap(t => specFor(t).cols)), () => view.camYaw, c => carName(c), makeRnd(crypto.getRandomValues(new Uint32Array(1))[0]!));   // car [model] [paint]; own stream, seeded per visit
+fleet.registerCommands(commands, CIVILIAN_CAR_TYPES, paintsByName([...CIVILIAN_CAR_TYPES.values()].flatMap(t => specFor(t).cols)), () => view.camYaw, c => carName(c), makeRnd(crypto.getRandomValues(new Uint32Array(1))[0]!), c => { if (game.lastCar === c) game.lastCar = null; colony.hopOffCar(meshed(c)); removeCar(c); });   // car [model] [paint]; own stream, seeded per visit; the last one on the same spot goes
 debugOverlay?.registerCommands(commands);
 if (DEV) registerPerfCommands(commands, perf);   // perf top
 registerDayCommands(commands, dayClock, dayPace, () => { daylight.apply(skyAt(dayClock, sky)); landLamps(); }, () => { linkTime = runningLinkLines; keepTimeSettings(); });   // time <hour>: the lamps land lit or dark at once; the Time settings show and keep what changed, but for a link's
@@ -1396,7 +1400,7 @@ registerDayCommands(commands, dayClock, dayPace, () => { daylight.apply(skyAt(da
 const gilletTree = vegetation.draw.kept.find(p => p.priority === VegetationPriority.LANDMARK && Math.hypot(p.x - GILLET_TREE.x, p.z - GILLET_TREE.z) < GILLET_TREE.findM);   // the big tree Gunnar's notice is nailed to, where it is drawn; on its own post without it
 const gillet = new GilletHost({ collide, get you() { return game.inCar && game.pcar ? game.pcar : player; }, get inCar() { return game.inCar; }, get isOpen() { return isOpenAt(GILLET_HOURS, hourOf(dayClock)); }, walkers: [{ list: crowd.npcs, r: PEDESTRIAN_WALL_R_M }, { list: colony.cats, r: CAT_R_M }], cars });   // Galne Gunnar keeps the pavilion through the guild's hours, and walks home to the club's cottage behind it at night (src/game/gillet-host.ts)
 buildings.addBarrier(gillet);   // and his body, which you and the cars stop at, as Plåt-Pelle's
-const gatewaySites: GatewaySite[] = [rcStandSite(), ...(hagaStart ? [hagabananSite(hagaStart)] : []), skjutbananSite(), arenaSite(), trainingSite(), gilletNoticeSite(gilletTree?.archetype ? trunkAt({ ...gilletTree, archetype: gilletTree.archetype }, NOTE_BOARD_Y_M, HOME) : null), bossmakarnSite(), donutSite(), tallasenSite(), vattenskoterSite()];
+const gatewaySites: GatewaySite[] = [rcStandSite(), witnessSite(), ...(hagaStart ? [hagabananSite(hagaStart)] : []), skjutbananSite(), arenaSite(), trainingSite(), gilletNoticeSite(gilletTree?.archetype ? trunkAt({ ...gilletTree, archetype: gilletTree.archetype }, NOTE_BOARD_Y_M, HOME) : null), bossmakarnSite(), donutSite(), tallasenSite(), vattenskoterSite()];
 const noteScreen = new NoteScreen({ root: $('note-screen'), behind: [$('ui'), $('kmenu'), canvas], canvas, game, get input() { return input; }, panels, handwriting: () => settings.get(SETTINGS.HANDWRITING) });   // a note open to read: Gunnar's notice, its button the arena's way in
 mount(NoteScreenView, { target: $('note-screen'), props: { screen: noteScreen } });
 function gatewayStandAt(x: number, z: number, h: number) { leaveHouse(); if (crews?.onBox) crews.climbDown(); rider.cancel(); if (game.inCar && !commands.execute('exit', 'input').ok) actions.getOut(); standAt(player, x, z); player.speed = 0; player.h = view.camYaw = h; }   // out of the car or off the bike first, through `exit` so its hooks run, as the fleet's fallback does; on the ground beside it. Thrown off the bike, you stand up there, or the ragdoll's next step would take you back to the crash, as `go` does
@@ -1585,7 +1589,7 @@ registerCoordsCommands(commands, coordsLine);
 const driverOut = (c: Car) => { throwDriver(c, { crowd, ragdolls, collide, inWater }); };
 // what E does, and putting you back on your feet after Gripen! or a knock-out (src/game/actions.ts)
 const bassBoxSeat = { get on() { return !!crews?.onBox; }, get mode() { return crews?.yourMode ?? BassBoxMode.MUSIC; }, near: () => !!crews?.boxNear(), climb: () => { crews?.climbOn(); }, leave: () => crews?.climbDown(), switchMode: () => { const said = crews?.switchMode(); if (said) toast(said, 2); } };   // lab crews: a parked car's bass box you climb onto and fire yourself (#2140)
-const tookParkedSeen = () => witnessesSee()?.deed(DeedKind.CAR_TAKEN) ?? false;   // with witnesses (lab): whether anyone saw you take a parked car
+const tookParkedSeen = () => witnessesSee()?.deed(DeedKind.CAR_TAKEN) ?? false;   // whether anyone saw you take a parked car
 const actions: Actions = new Actions({ get tookParked() { return witnessesSee() ? tookParkedSeen : null; }, bassBoxSeat, game, view, player, cars, places, wanted, health, stamina, wallet, kioskBack, commands, menuOpen: () => panels.screenOpen, plateOpen: () => panels.isOpen(PanelId.MENU_PLATE), closeMenu, showPlayer: v => { player.mesh.visible = v; }, nearPlace, openSkroten: skroten.open, nearOwner: () => skroten.nearOwner(nearestCar()), talkToOwner: () => { yardOwner.listen(); skroten.talk(); }, nearDog: () => yardDog.canPet(pelleOut(), nearestCar()), petDog: yardDog.pet, nearRange: () => gallery.offers(), offerCar: skroten.offerCar, enterHouse, leaveHouse, nearCat, catFirst, openOwnCat, petCat, openKiosk, collide, inWater, placeCar, rnd, pick, toast, carName,
   spokenName: c => vehicleVisuals.definition(meshed(c))?.spokenName, driverOut, decks: { onDeck: (x, z) => jetties.onDeck(x, z), offDeck }, replaceTaken: (c, p) => fleet.replaceTaken(c, p), drawStolen: () => { playCounts.stolen = game.stolen; }, stowForCar: stowTool, drawHealth, titleCard, radio: radioSays, sayLater: line => loop.sayLater(line), pickLine,
   get remote() { return rc; }, settleMoves: () => { standUp(knockdown); rider.cancel(); conny?.settle(); lillebror?.settle(); }, get knockedDown() { return isDown(knockdown) || rider.down; }, gateway: { get offer() { return gateways.offer; }, press: () => gateways.press() }, gunBench: { get offer() { return gunBench.offer; } }, rangeTable: { get offer() { const p = nearTableGun(); return p ? borrowOffers.get(p.item) ?? null : null; } }, pickup: { get offer() { const p = nearPickup(); return p ? (takeOffers.get(p.item) ?? null) : null; }, press: takePickup }, person: { near: () => crowd.nearestToTalk(player.x, player.z), talk: () => { const n = crowd.nearestToTalk(player.x, player.z); return (n && crowd.talkTo(n)?.sv) ?? null; } }, get kioskSide() { return kioskFront(); }, get wandOut() { return !!colony.wand; }, endWand: why => colony.endWand(why), skrotenHere: () => skroten.here(), skrotenBuys: () => skroten.buys(), skrotenLiftRepairKr: () => skroten.liftRepairKr(), skrotenDeals: () => skroten.deals(), coarse, get inDriverSeat() { return cockpit.inside; }, get hasDriverSeat() { return cockpit.offered; }, respawned: () => { crews?.calm(); if (rc?.lent) commands.execute('rc back', 'input'); gateways.end(); witnessLab?.forget(); witnessRings?.forget(); walkBounds = BOUNDS; }, caught: () => { heist?.caught(); if (rc?.lent) commands.execute('rc back', 'input'); gateways.end(true); }, abandonHeist: () => heist?.abandoned() });   // Gripen!, R or a knock-out hands the RC toys back to Lillebror, in his mode or not (?mode=rc-stand lends them outside it); a respawn or a car puts you down: ?character=conny's slam or ?character=lillebror's burst under way ends there, not at Torget (#1527, #1538); Gripen!, R or a knock-out ends a night heist (lab heist): Ängeln goes back (Actions.respawn puts the cat wand away)
@@ -1791,7 +1795,7 @@ const startRapier = () => loader.track(LoadPartId.COLLISION, COLLISION_PART, sim
   cars, people: crowd.npcs, player, inCar: () => game.inCar, playerCar: () => game.pcar, solidPeople: [{ at: () => yardOwner.body, r: OWNER_R_M }, { at: () => gillet.body, r: GILLET_HOST_R_M }], addStepUpdate: (update, section) => loop.addStepUpdate(update, section), addFrameUpdate: (update, section) => loop.addFrameUpdate(update, section), knockDown: (id, down) => streetLamps.knockDown(id, down), knockedOver: (what, x, z) => impactSound.propDown(what, x, z), cottageDoor: () => gillet.host.door,
   fenceDown: (k, down) => { if (down) boundaryIndex?.knockOff(k, fences.panels[k]); else boundaryIndex?.putBack(k); } })), COLLISION_FAILED).then(s => {
   rapierLab = s;
-  if (policeClearLine) whenIdle(() => { try { s.world?.prepareSight(); } catch (err) { console.warn('Sight world failed', err); } });   // the police see you (heist, witnesses): what only sight meets is built now, not in the step of the first crime or chase
+  whenIdle(() => { try { s.world?.prepareSight(); } catch (err) { console.warn('Sight world failed', err); } });   // the witnesses and the police (heist) see you: what only sight meets is built now, not in the step of the first crime or chase
   for (const p of rangeSolids()) buildings.addSolid(p);   // the shooting range's pavilion walls, bench, cottage and the rest, once they are drawn (src/game/sim/shooting-range.ts)
   // the player's car drives in this same world: chained off its readiness; if it failed, the car stays on drive()
   loadRapier()   // the Rapier the shared world loaded, not a second copy
@@ -1834,8 +1838,9 @@ const melee = new Melee({ player, groundAt, collide: (o, r) => collide(o, r, roo
 const weaponSound = new WeaponSound(sounds, () => sounds.ears.position);
 loop.addFrameUpdate(() => weaponSound.hold(game.paused), PerfSection.AUDIO);   // only the RC helicopter's missiles burn
 const bodySizeK = () => (lillebrorBody ? (lillebror?.sizeK ?? 1) : 1);   // your body's size beside a grown-up's, for your shots and the arena's bots
+const shootingIsCrime = () => { const o = game.inCar && game.pcar ? game.pcar : player; return offRange(o.x, o.z) && !arena.on; };   // a shot from the range's firing line, or in the arena, isn't a crime: shooting is what they are for
 const pickadoll: Pickadoll = new Pickadoll({ get steeringToy() { return !!rc?.steering; }, get handsBusy() { return !!player.swimming || !!loop.climbing; }, get onHandlebar() { return !!crews?.onBox; }, switchOnHandlebar: () => bassBoxSeat.switchMode(), get knockedDown() { return isDown(knockdown) || rider.down; }, recoilBody, get toyGunsInHand() { return !!rc?.gunsInHand; }, toyShotHits: (a, b, ammo) => { const id = net && rcOthers?.planeHit(a, b); if (!id || !net?.toyHit(id, ammo)) return false; rcHitTick?.(ammo, b); return true; }, tow: (ax, az) => { towPull.ax = ax; towPull.az = az; rapierDrive?.pullBy(ax, az); }, ownWeapons: ownRifle ? [ownRifle, { weapon: WeaponId.ENTRAHAKEN, replaces: WeaponId.MINIGUN }] : undefined, gunLook, pictures: weaponIcons, get bodySizeK() { return bodySizeK(); }, input, commands, items, inventory: game.inventory, itemsChanged: id => inventoryChanged(id), canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, holdPicture: s => loop.holdPicture(s), firstPerson, firstPersonMuzzle: (aheadM, out) => gunView.muzzleAt(aheadM, out), eye: camera.position, get god() { return health.god; }, now: () => loop.drawnS, player, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, get feet() { return loop.drawnFeet; }, world: { groundAt, collide }, waterLevelAt, crowd, meshOf: n => npcMeshes.meshOf(n), lyingPartNear: (n, x, y, z, out) => ragdollMeshes.partNear(n, x, y, z, out), cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
-  fx: new ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion, jolt: cameraRig.jolt, viewScale: () => gunView.scale, viewHeightPx: () => canvas.height }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null, blockMesh: h => arenaObstacleMeshes.meshOf(arena.obstacleOfBlock(h)), sounds: weaponSound, noises, shotFired: heard => { const o = game.inCar && game.pcar ? game.pcar : player; if (offRange(o.x, o.z) && !arena.on) witnessesSee()?.deed(DeedKind.SHOT, heard); },   // a shot from the range's firing line isn't a crime: shooting is what it is for
+  fx: new ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion, jolt: cameraRig.jolt, viewScale: () => gunView.scale, viewHeightPx: () => canvas.height }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null, blockMesh: h => arenaObstacleMeshes.meshOf(arena.obstacleOfBlock(h)), sounds: weaponSound, noises, shootingIsCrime, shotFired: heard => { if (shootingIsCrime()) witnessesSee()?.deed(DeedKind.SHOT, heard); }, blastWentOff: (x, z, thrownAgoS) => witnessesSee()?.blast(x, z, thrownAgoS), shotPerson: (n, isCrime, isBlast) => { if (isCrime) witnessesSee()?.victim(n, isBlast); else witnessLab?.shotHit(n); },   // the blast and the hit come with whether the shot was a crime where it was fired or thrown (shootingIsCrime)
   landed: (x, y, z, kind) => heist?.shotLanded(x, y, z, kind),   // with ?lab=heist too, a shot at a street lamp's head breaks it
   shotCar: c => crews?.provoke(c), get melee() { return melee; },   // with ?lab=crews, a shot at EPA-gänget's car turns them on you
   hitTarget: (i, x, y, z, isForBest): boolean => gallery.hit(i, x, y, z, isForBest) });
@@ -1850,7 +1855,7 @@ loop.addFrameUpdate(() => gallery.draw());
 // ---------- the arena: north-west of the range, the village switched off around it, and Halmgubben, the first fighter, to shoot until he's utslagen (src/game/arena.ts, sim/fighter.ts, render/fighter-marks.ts) ----------
 function arenaCanLend(item: string): boolean { return item === SHOVEL.id || pickadoll.canBorrow(item); }   // what the arena's rack lends: the shovel, and not another character's own gun in its place
 const arena = new Arena({ commands, clearDrops: () => drops.clear(), crowd, player, game, cars, removeCar: c => { colony.hopOffCar(meshed(c)); removeCar(c); }, spawnTraffic: () => spawnTraffic(player), wanted, toast, get bodySizeK() { return bodySizeK(); }, inRoom: lab.on('multiplayer'), groundAt, get physics() { return rapierLab?.world ?? null; }, health, drawHealth, knockdown, fireAtYou: (shot, seed, hurtHp) => pickadoll.fireAtYou(shot, seed, hurtHp), aimed: at => sounds.play(SOUND.BOT_AIM, {}, at),
-  standAt: (x, z, h) => gatewayStandAt(x, z, h), setWalkBounds: b => { walkBounds = b ?? BOUNDS; }, anyPanelOpen: () => panels.anyOpen, weapons: { lendKit: (kit, out, isFresh) => { if (gallery.practising) commands.execute('practice off', 'input'); gallery.stopRound(); pickadoll.lendKit(kit, out, isFresh); }, returnKit: () => pickadoll.returnKit(), canLend: arenaCanLend, rowOf: item => pickadoll.rowOf(item), has: ownsItem, lent: (item): boolean => pickadoll.hasOnLoan(item) }, ended: wasAsked => { if (gateways.on && ARENA_GATEWAYS.includes(gateways.on)) { if (wasAsked) gateways.seeOut(); else gateways.end(); } }, openSetup: (setup, values) => modeSetup.open(setup, values) });
+  standAt: (x, z, h) => gatewayStandAt(x, z, h), layDown: (n, dx, dz) => ragdolls.layDown(n, dx, dz), setWalkBounds: b => { walkBounds = b ?? BOUNDS; }, anyPanelOpen: () => panels.anyOpen, weapons: { lendKit: (kit, out, isFresh) => { if (gallery.practising) commands.execute('practice off', 'input'); gallery.stopRound(); pickadoll.lendKit(kit, out, isFresh); }, returnKit: () => pickadoll.returnKit(), canLend: arenaCanLend, rowOf: item => pickadoll.rowOf(item), has: ownsItem, lent: (item): boolean => pickadoll.hasOnLoan(item) }, ended: wasAsked => { if (gateways.on && ARENA_GATEWAYS.includes(gateways.on)) { if (wasAsked) gateways.seeOut(); else gateways.end(); } }, openSetup: (setup, values) => modeSetup.open(setup, values) });
 loop.addStepUpdate(dt => arena.step(dt), PerfSection.PEOPLE);
 const fighterMarks = new FighterMarks({ scene, crowd, groundAt, headOf: (n, out) => ragdolls.headOf(n, out) });
 loop.addFrameUpdate(() => fighterMarks.update(loop.drawnS), PerfSection.EFFECTS);
@@ -1904,22 +1909,22 @@ if (lab.on('heist')) labLoad(Promise.all([import('./heist-lab'), import('./heist
   loop.addFrameUpdate(() => { heistHud.update(); props.update(run.state); });
 }).catch(err => console.warn('Lab: heist failed', err));
 
-// ?lab=witnesses (#34; docs/plans/senses.md, "Witnesses"): a stolen car, a knock-down or a shot costs a star only when
-// someone sees or hears it: they shout, then call, and the police are told where it happened (src/game/witness-lab.ts,
+// witnesses (#34; docs/plans/senses.md, "Witnesses"): a stolen car, a knock-down or a shot costs a star only when
+// someone sees or hears it: they shout, then call, and the police are told where it happened, with lab heist (#1727; src/game/witness-lab.ts,
 // the rules in sim/witnesses.ts, the ring over a caller in witness-hud.ts)
-if (lab.on('witnesses')) labLoad(Promise.all([import('./witness-lab'), import('./witness-hud')])).then(([m, h]) => {
+{
   let viewer: Npc | null = null;   // whose eyes the next line looks from: it passes through their own body
   const line = physicsClearLine(() => rapierLab?.world ?? null, () => (game.inCar ? game.pcar : null), () => senseDebug.rayLog, seeThrough, () => viewer);
   const fromViewer: ClearLine = (ax, ay, az, bx, by, bz) => (rapierLab?.world ? line(ax, ay, az, bx, by, bz) : false);   // nobody sees through walls before the physics world has loaded
-  const run: WitnessLab = new m.WitnessLab({ crowd, police: wanted.police, groundAt, lightAt: (x, z) => lightAt(x, z, streetLamps), get dark() { return streetLamps.dark; }, clearLineFrom: n => { viewer = n; return fromViewer; },
+  const run = new WitnessLab({ crowd, police: wanted.police, groundAt, lightAt: (x, z) => lightAt(x, z, streetLamps), get dark() { return streetLamps.dark; }, clearLineFrom: n => { viewer = n; return fromViewer; },
     houses: (ax, az, bx, bz, max) => buildings.crossings(ax, az, bx, bz, max), you: youAsSeen, star: (msg, at) => wanted.addStar(msg, undefined, at), shout: line => toast(line), calling: n => callerRings.calling(n) });
-  const callerRings: WitnessHud = new h.WitnessHud({ witnesses: run, camera, stage: $('stage'), groundAt, you: () => (game.inCar && game.pcar ? game.pcar : player), touch: coarse, say: line => hud.say(line) });
+  const callerRings = new WitnessHud({ witnesses: run, camera, stage: $('stage'), groundAt, you: () => (game.inCar && game.pcar ? game.pcar : player), touch: coarse, say: line => hud.say(line) });
   run.registerCommands(commands);   // deed shot
   witnessLab = run;
   witnessRings = callerRings;
   loop.addStepUpdate(dt => run.step(dt), PerfSection.POLICE);
   loop.addFrameUpdate(() => callerRings.update());
-}).catch(err => console.warn('Lab: witnesses failed', err));
+}
 
 // ?lab=crews: EPA-gänget hang behind their gang EPA in the car park behind Hemköp, and now and then all get in and cruise
 // a lap or two of the village (#704: src/game/crews-lab.ts, the rules in sim/crews.ts, the members in render/crew-members.ts).

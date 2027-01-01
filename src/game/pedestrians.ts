@@ -146,7 +146,7 @@ export interface Npc extends Point {
   chatId?: number;
   chatH?: number;
   dodge?: Dodge; // jumping out of a car's way, while s > 0: made on the first jump and reused after
-  // witnessing a crime (lab witnesses, sim/witnesses.ts; witness-lab.ts steps it): made the first time and reused after
+  // witnessing a crime (sim/witnesses.ts; witness-lab.ts steps it): made the first time and reused after
   witness?: Witness;
   // takes hits as health (sim/fighter.ts): the arena's dummy. The crowd steps their fighter, but where they stand and go is
   // left to whoever added them (addFighter): they don't walk the paths, and are never despawned or thinned out
@@ -177,7 +177,7 @@ export interface Dodge {
 
 /** A car as the crowd sees it: its body, and how it's moving, to tell one coming at someone. */
 export type CrowdCar = CarBody & Pick<Car, 'v' | 'vh' | 'mode'> & { readonly T: { readonly toy?: boolean } }; // T.toy: an RC toy, stepped round
-/** Whether n is on the phone to the police about something they saw (lab witnesses). */
+/** Whether n is on the phone to the police about something they saw. */
 const calling = (n: Npc) => n.witness?.mode === WitnessMode.CALLING;
 const pickFrom = <T>(roll: () => number, a: readonly T[]): T => a[Math.floor(roll() * a.length)];
 

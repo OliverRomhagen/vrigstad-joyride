@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { Arena } from '#game/arena';
 import { registerBuilderCommands } from '#game/builder';
 import { BUILT_IN_MACROS, linesNeedToys, MODES } from '#game/built-in-macros';
+import { SOMEONES_CAR } from '#game/cars';
 import type { Cat } from '#game/cats';
-import { choice, command } from '#game/command-args';
+import { choice, command, optional } from '#game/command-args';
 import { type Call, Commands, REFUSAL, refuse, reloading, splitLines } from '#game/commands';
 import { makeClock, makePace, registerDayCommands } from '#game/day-cycle';
 import { Drops } from '#game/drops';
@@ -382,6 +383,7 @@ describe('built-in macros', () => {
         macken: { x: 0, z: 0, h: 0, name: 'Olja & Luft' }, // and the petrol station, from planPetrolStations
         slattsjobadet: { x: 0, z: 0, h: 0, name: 'Slättsjöbadet' }, // and the bathing place's sand, from BEACH_SPOT
         hopptornet: { x: 0, z: 0, h: 0, name: "the diving tower's ladder" }, // and the diving tower's ladder, from DivingTower
+        bakgarden: { x: 0, z: 0, h: 0, name: 'the yard behind Torget' }, // and the witness mode's yard, from WITNESS_YARD
       },
     );
     // the day's cans on an empty village, for the pant mode's `cans here`
@@ -392,7 +394,7 @@ describe('built-in macros', () => {
       'car',
       command({
         help: 'park a car',
-        args: [choice('model', [...CIVILIAN_CAR_TYPES.keys()])],
+        args: [choice('model', [...CIVILIAN_CAR_TYPES.keys()]), optional(choice('owner', [SOMEONES_CAR]))],
         run: () => 'Parked.',
       }),
     );
