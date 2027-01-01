@@ -306,6 +306,20 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test("?mode=prickskytt stands you on the church tower's scaffold in first person, the exercise calm (#2911)", async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    await page.goto('/play/?mode=prickskytt&clouds=off&sunrays=off&veg=low');
+    await expectWebGL(page);
+    await pressStart(page);
+    // the mode's `prickskytt again` stands you on the planks (src/game/sniper.ts) and looks from your own eyes
+    await expect.poll(async () => (await state(page)).sniper?.state, { timeout: 60000 }).toBe('calm');
+    await expect.poll(async () => (await state(page)).firstPerson).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
   test('?mode=pastorn puts you by Pastorn at the church, and E talks with him: 1–3 answer, Esc says goodbye (#719)', async ({
     page,
   }) => {
