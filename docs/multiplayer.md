@@ -155,10 +155,12 @@ accepted among friends. A later fix is the hitter sending "I hit you this hard".
   over too, stamped with its first sender. The first to reach anyone's screen is a friend's Gripen!, as a line with the radio naming the street.
   A friend's shots come next (`shot-fired`, `src/game/net/room-shots.ts`), drawn with their puff, sound and splat
   and harming nothing yet, since a hit on another player waits for the host to settle it. A minigun fires about 33
-  shots a second, far past what a peer may raise, so a shot goes at once only when none went in the last third of a
-  second, and those after it go as one event at the end of that stretch: the first, the last and how many, which the
-  others fire evenly between the two. A player raises at most three a second however fast they fire, and a lost one
-  is a stretch of shots missing, never a gun left firing.
+  shots a second, far past what a peer may raise, so shots go in stretches of a third of a second, one event each and
+  at least that far apart: the first, the last and how many, which the others fire evenly between the two. A single
+  shot waits its stretch too, so every shot shows about as late, and a burst plays as evenly as it was fired. Each
+  shot says where it left from the player, and the others fire it from where they draw them, with the speed of the
+  car they drive. A player raises at most three a second however fast they fire or switch weapons, and a lost one is
+  a stretch of shots missing, never a gun left firing.
 - **Hello**, once, from a guest to the host: the protocol version, the build, and a hash of the world as it was
   built (each parked car's type and place, and the match settings). On any mismatch the host refuses and says which
   side is older: an older guest is told to reload, and a newer guest is told the host must reload, which ends the

@@ -71,7 +71,9 @@ export interface Caught {
  * A player fired one or more shots of a weapon: seen and heard by the others in a room, who draw them (net/room-shots.ts)
  * and take no harm from them yet. An automatic weapon fires far more shots a second than a room sends events, so one
  * event holds every pull of the trigger in a short stretch (net/room-shots.ts SHOT_EVENT_GAP_MS): the first, the last,
- * and how many fired evenly between them. A single shot is one event with `shots` 1, sent at once.
+ * and how many fired evenly between them. A single shot is one event with `shots` 1. Where each left is measured from
+ * where the player's snapshot puts them (their car's middle, when they drive), so the others fire it from where they
+ * draw them, which is a little in the past.
  */
 export interface ShotFired {
   /** the weapon, as its default build: a player's own build from the gun bench is drawn as its gun as it comes */
@@ -82,16 +84,20 @@ export interface ShotFired {
   readonly shots: number;
   /** ms from the first to the last, 0 for one, at most SHOT_SPAN_MAX_MS */
   readonly spanMs: number;
-  /** where the first left (m, to 0.1 m) and which way it was aimed: yaw from north, as a car's heading, and pitch above the horizon (rad, to 0.001) */
-  readonly x: number;
-  readonly y: number;
-  readonly z: number;
+  /**
+   * where the first left (m, to 0.1 m, within SHOT_FROM_MAX_M): east and south of the player as their snapshot has
+   * them, and up from the ground under them; and which way it was aimed: yaw from north, as a car's heading, and pitch
+   * above the horizon (rad, to 0.001)
+   */
+  readonly dx: number;
+  readonly dy: number;
+  readonly dz: number;
   readonly yaw: number;
   readonly pitch: number;
   /** the same for the last; the ones between are drawn between the two */
-  readonly endX: number;
-  readonly endY: number;
-  readonly endZ: number;
+  readonly endDx: number;
+  readonly endDy: number;
+  readonly endDz: number;
   readonly endYaw: number;
   readonly endPitch: number;
 }
@@ -135,8 +141,12 @@ const WEAPON_IDS: ReadonlySet<unknown> = new Set(WEAPONS.map(w => w.id)),
 // π and π/2, rounded up to the milliradian the sender rounds an aim to: it sends yaw within -π..π
 const YAW_MAX_RAD = Math.ceil(Math.PI * 1000) / 1000,
   PITCH_MAX_RAD = Math.ceil((Math.PI / 2) * 1000) / 1000;
-const isPlace = (x: unknown, y: unknown, z: unknown) =>
-  isWithin(x, -AT_MAX_M, AT_MAX_M) && isWithin(y, -AT_MAX_M, AT_MAX_M) && isWithin(z, -AT_MAX_M, AT_MAX_M);
+/** The farthest a shot leaves from its player (m), each way: a muzzle is within a few metres of them, or of their car's middle. */
+export const SHOT_FROM_MAX_M = 50;
+const isFrom = (x: unknown, y: unknown, z: unknown) =>
+  isWithin(x, -SHOT_FROM_MAX_M, SHOT_FROM_MAX_M) &&
+  isWithin(y, -SHOT_FROM_MAX_M, SHOT_FROM_MAX_M) &&
+  isWithin(z, -SHOT_FROM_MAX_M, SHOT_FROM_MAX_M);
 const isAim = (yaw: unknown, pitch: unknown) =>
   isWithin(yaw, -YAW_MAX_RAD, YAW_MAX_RAD) && isWithin(pitch, -PITCH_MAX_RAD, PITCH_MAX_RAD);
 
@@ -167,23 +177,23 @@ export const GAME_EVENTS = {
       AMMO_IDS.has(p.ammo) &&
       isWhole(p.shots, 1, SHOTS_PER_EVENT_MAX) &&
       isWhole(p.spanMs, 0, SHOT_SPAN_MAX_MS) &&
-      isPlace(p.x, p.y, p.z) &&
+      isFrom(p.dx, p.dy, p.dz) &&
       isAim(p.yaw, p.pitch) &&
-      isPlace(p.endX, p.endY, p.endZ) &&
+      isFrom(p.endDx, p.endDy, p.endDz) &&
       isAim(p.endYaw, p.endPitch)
         ? {
             weapon: p.weapon as WeaponId,
             ammo: p.ammo as AmmoId,
             shots: p.shots,
             spanMs: p.spanMs,
-            x: p.x as number,
-            y: p.y as number,
-            z: p.z as number,
+            dx: p.dx as number,
+            dy: p.dy as number,
+            dz: p.dz as number,
             yaw: p.yaw as number,
             pitch: p.pitch as number,
-            endX: p.endX as number,
-            endY: p.endY as number,
-            endZ: p.endZ as number,
+            endDx: p.endDx as number,
+            endDy: p.endDy as number,
+            endDz: p.endDz as number,
             endYaw: p.endYaw as number,
             endPitch: p.endPitch as number,
           }

@@ -9,6 +9,7 @@ import {
   GameEvents,
   MAX_FLUSH_EVENTS,
   Reach,
+  SHOT_FROM_MAX_M,
   SHOT_SPAN_MAX_MS,
   SHOTS_PER_EVENT_MAX,
   type ShotFired,
@@ -36,14 +37,14 @@ const SAMPLES: { [K in GameEventName]: GameEventPayloads[K][] } = {
       ammo: AmmoId.GEGGA,
       shots: 1,
       spanMs: 0,
-      x: 12.3,
-      y: 1.4,
-      z: -40.5,
+      dx: 0.3,
+      dy: 1.4,
+      dz: -0.5,
       yaw: 1.571,
       pitch: 0.05,
-      endX: 12.3,
-      endY: 1.4,
-      endZ: -40.5,
+      endDx: 0.3,
+      endDy: 1.4,
+      endDz: -0.5,
       endYaw: 1.571,
       endPitch: 0.05,
     },
@@ -53,14 +54,14 @@ const SAMPLES: { [K in GameEventName]: GameEventPayloads[K][] } = {
       ammo: AmmoId.FOTANGLAR,
       shots: SHOTS_PER_EVENT_MAX,
       spanMs: SHOT_SPAN_MAX_MS,
-      x: -1099.9,
-      y: -123.4,
-      z: -1099.9,
+      dx: -49.9,
+      dy: -12.3,
+      dz: -SHOT_FROM_MAX_M,
       yaw: -3.1,
       pitch: -1.571,
-      endX: -1499.9,
-      endY: -123.4,
-      endZ: -1249.9,
+      endDx: -49.8,
+      endDy: -12.3,
+      endDz: -49.7,
       endYaw: -Math.round(Math.PI * 1000) / 1000, // -π to a milliradian, past -π itself
       endPitch: -1.571,
     },
@@ -232,11 +233,11 @@ describe('shot-fired', () => {
     expect(with_('shots', 1.5)).toBeNull();
     expect(with_('spanMs', -1)).toBeNull();
     expect(with_('spanMs', SHOT_SPAN_MAX_MS + 1)).toBeNull();
-    expect(with_('x', 5001)).toBeNull();
-    expect(with_('endZ', -5001)).toBeNull();
-    expect(with_('y', Number.NaN)).toBeNull();
-    expect(with_('y', null)).toBeNull(); // what JSON makes of an Infinity
-    expect(with_('x', '12')).toBeNull();
+    expect(with_('dx', SHOT_FROM_MAX_M + 0.1)).toBeNull();
+    expect(with_('endDz', -SHOT_FROM_MAX_M - 0.1)).toBeNull();
+    expect(with_('dy', Number.NaN)).toBeNull();
+    expect(with_('dy', null)).toBeNull(); // what JSON makes of an Infinity
+    expect(with_('dx', '12')).toBeNull();
     expect(with_('yaw', 3.2)).toBeNull();
     expect(with_('endPitch', 1.6)).toBeNull();
   });

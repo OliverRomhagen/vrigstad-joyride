@@ -265,11 +265,21 @@ type Shown = {
   heliBuild: ToyBuild | undefined;
 };
 
+/** Where a player is drawn this frame (m), their speed (m/s) along vh (rad, 0 north), and the car they drive. */
+export interface DrawnPlayer {
+  x: number;
+  z: number;
+  v: number;
+  vh: number;
+  car: Car | null;
+}
+
 /** This player in a room. `update` runs every frame. */
 export class Session {
   private readonly g: SessionDeps;
   private readonly cars: SharedCars;
   private readonly drawn = { x: 0, z: 0, h: 0 }; // where this frame draws a rider's car
+  private readonly drawnOne: DrawnPlayer = { x: 0, z: 0, v: 0, vh: 0, car: null }; // drawnPlayer's answer
   private readonly shown = new Map<string, Shown>();
   private readonly heard = new Map<string, number>(); // when each other player last sent anything (ms, this clock)
   private readonly welcomed = new Set<string>(); // as the host: the guests told the whole table and every car
@@ -332,6 +342,24 @@ export class Session {
   /** Whether `c` is one of the village's own cars, shared in the room: the far-car clearing leaves those (#1404). */
   isVillageCar(c: Car) {
     return this.cars.isVillageCar(c);
+  }
+
+  /**
+   * Where this frame draws the player `id` (their car, when they drive one), their speed and its line as their
+   * snapshots say, and the car; null while they aren't drawn: not heard yet, or inside. Written over by the next call.
+   */
+  drawnPlayer(id: string): Readonly<DrawnPlayer> | null {
+    const peer = this.shown.get(id);
+    if (!peer?.drawn || peer.out.hidden) return null;
+    const { out } = peer,
+      car = out.car ? this.cars.carWithId(out.car.id) : null,
+      at = this.drawnOne;
+    at.x = car ? car.x : out.x;
+    at.z = car ? car.z : out.z;
+    at.v = out.v;
+    at.vh = out.vh;
+    at.car = car;
+    return at;
   }
 
   /** whether this player is the room's host */

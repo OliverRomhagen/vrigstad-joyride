@@ -191,8 +191,7 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
   const remotes = new RemotePlayers(g.remotes);
   const roomEvents = new RoomEvents(g.events, line => console.warn(line));
   const clock = () => performance.now(); // never set back or forward, as the computer's own clock can be
-  const volleys = new ShotVolleys(g.events),
-    friendShots = new FriendShots(g.events, g.friendShot, clock);
+  const volleys = new ShotVolleys(g.events);
   const session = new Session({
     clock: () => performance.now(), // never set back or forward, as the computer's own clock can be
     transport,
@@ -248,6 +247,16 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
         g.getOut();
         g.toast('Someone else got in first.', 2);
       },
+    },
+  });
+  const friendShots = new FriendShots({
+    bus: g.events,
+    draw: g.friendShot,
+    clock,
+    drawnPlayer: id => session.drawnPlayer(id),
+    groundAt: g.remotes.groundAt,
+    get paused() {
+      return g.game.paused;
     },
   });
   if (g.toys) registerRoomCommands(g.commands, session); // the room's only rule so far is the rc toys'
@@ -332,7 +341,10 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     isVillageCar: c => running && session.isVillageCar(c),
     toyHit: (to, ammo) => running && session.toyHit(to, ammo),
     shotFired: (weapon, ammo, x, y, z, yaw, pitch) => {
-      if (running) volleys.fired(weapon, ammo, x, y, z, yaw, pitch, clock());
+      if (!running) return;
+      // from where this player's snapshot puts them, as the others draw them: their car, or them on foot
+      const o = driven() ?? g.player;
+      volleys.fired(weapon, ammo, x - o.x, y - g.remotes.groundAt(o.x, o.z), z - o.z, yaw, pitch, clock());
     },
   };
 }
