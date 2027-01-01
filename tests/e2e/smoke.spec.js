@@ -346,7 +346,7 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test("?mode=hopptornet climbs the diving tower's ladder, walks off its top and falls into the lake (#2603)", async ({
+  test("?mode=hopptornet climbs the diving tower's ladder, dives off its top for a score, and walks off it into the lake (#2603)", async ({
     page,
   }) => {
     const errors = watchErrors(page);
@@ -363,7 +363,30 @@ test.describe('game (index.html)', () => {
       .toBeLessThan(0.5);
     expect((await state(page)).climb).toBeNull();
     expect((await state(page)).water.wet).toBe(false);
-    // forward climbs it, puts you on the top, out of reach, and on along the top and off its open end into the water
+    // forward climbs it and puts you on the top, out of reach; past the head's planks, within a metre of its open end,
+    // Space with W still held dives (src/game/sim/dive.ts): scored in the water, heard, and back at the ladder's foot
+    const onTop = () =>
+      expect
+        .poll(
+          async () => {
+            const s = await state(page);
+            return s.climb === null && s.y === s.floor && s.floor > 4; // the bed 1.2 m under the level, so 4.2 m up from it
+          },
+          { timeout: 60000, intervals: [16] },
+        )
+        .toBe(true);
+    await page.keyboard.down('KeyW');
+    await expect.poll(async () => (await state(page)).climb, { timeout: 60000 }).toMatchObject({ ladder: 0 });
+    await onTop();
+    const heard = (await state(page)).sound.started;
+    await page.keyboard.press('Space');
+    await expect.poll(async () => (await state(page)).dive.last, { timeout: 30000 }).not.toBeNull();
+    await page.keyboard.up('KeyW'); // let go, so the stick doesn't swim you off
+    expect((await state(page)).dive.last.kind).toMatch(/^(clean|magplask)$/);
+    await expect.poll(async () => (await state(page)).sound.started).toBeGreaterThan(heard); // its splash
+    await expect.poll(async () => (await state(page)).climb, { timeout: 30000 }).toMatchObject({ ladder: 0, t: 0 });
+    // forward climbs it again, and on along the top and off its open end into the water: a plain fall, no dive
+    const dove = (await state(page)).dive.last;
     await page.keyboard.down('KeyW');
     await expect.poll(async () => (await state(page)).climb, { timeout: 60000 }).toMatchObject({ ladder: 0 });
     await expect
@@ -375,16 +398,7 @@ test.describe('game (index.html)', () => {
         { timeout: 60000, intervals: [50] },
       )
       .toBe(true);
-    // standing on the top past the head's planks, over the water: the bed 1.2 m under the level, so 4.2 m up from it
-    await expect
-      .poll(
-        async () => {
-          const s = await state(page);
-          return s.climb === null && s.y === s.floor && s.floor > 4;
-        },
-        { timeout: 60000, intervals: [50] },
-      )
-      .toBe(true);
+    await onTop();
     await expect
       .poll(
         async () => {
@@ -395,6 +409,7 @@ test.describe('game (index.html)', () => {
       )
       .toBe(true);
     await page.keyboard.up('KeyW');
+    expect((await state(page)).dive.last).toEqual(dove);
     expect(errors).toEqual([]);
   });
 
