@@ -165,6 +165,37 @@ function stepAside(
   p.z = z;
 }
 
+/** how far from a hull's middle you look for dry ground to step off onto (m): a long stride off its side or nose (#2786) */
+export const ASHORE_REACH_M = 3.5;
+const ASHORE_RINGS_M = [1.6, 2.5, ASHORE_REACH_M],
+  ASHORE_TRIES = 16; // directions round the hull at each distance, starting off its left as stepOut does
+const _ashore = { x: 0, z: 0 };
+
+/**
+ * The nearest dry ground beside a vehicle that floats (#2786), within ASHORE_REACH_M of its middle and clear of what
+ * `collide` pushes out of, written to `out`: false, with `out` untouched, when there is none and you'd step into the lake.
+ */
+export function ashoreSpot(
+  c: Pick<CarNearby, 'x' | 'z' | 'h'>,
+  collide: (o: Point, r: number) => unknown,
+  inWater: (x: number, z: number) => boolean,
+  out: Point,
+) {
+  for (const r of ASHORE_RINGS_M)
+    for (let i = 0; i < ASHORE_TRIES; i++) {
+      const a = c.h - Math.PI / 2 + (i * 2 * Math.PI) / ASHORE_TRIES;
+      _ashore.x = c.x + Math.sin(a) * r;
+      _ashore.z = c.z - Math.cos(a) * r;
+      if (inWater(_ashore.x, _ashore.z)) continue;
+      collide(_ashore, GET_OUT_R_M);
+      if (inWater(_ashore.x, _ashore.z)) continue; // pushed off a wall back into the lake
+      out.x = _ashore.x;
+      out.z = _ashore.z;
+      return true;
+    }
+  return false;
+}
+
 // from the car's middle `far` m the way (dx, dz); returns how far from it you came
 function walkOut(
   p: PlayerState,

@@ -20,6 +20,6 @@ export const NEON: PartShelf = {
     { id: NEON_IDS.PINK, name: 'Rosa neon', help: 'Hot pink, seen from the church', kr: 700, raggar: 3 },
     { id: NEON_IDS.GREEN, name: 'Grönt neon', help: 'Toxic green, nice at night', kr: 650, raggar: 2 },
   ],
-  fits: type => type !== 'polis' && !specFor(type).toy && !specFor(type).saddle, // a toy (lab rc) never comes to his workshop
+  fits: type => type !== 'polis' && !specFor(type).toy && !specFor(type).saddle, // a toy never comes to his workshop
   done: '”Nu lyser ho som en julgran! Kör försiktigt, så du inte bländar grannen.”',
 };

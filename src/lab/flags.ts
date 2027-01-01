@@ -40,11 +40,6 @@ export const LAB_EXPERIMENTS = [
     cost: "A small extra download; the character's own body in place of the box person, their effects and a small meter in the HUD, and with ?wear= the items' effects on the box person. Picking one loads the page again",
   },
   {
-    id: 'rc',
-    name: 'RC toys by Torget: a car, a plane with guns and a helicopter, a build mode (B), a ring course and dogfights',
-    cost: "A small extra download. Always drawn: the three toys, about 800 triangles in about 10 draw calls. Only while its challenge is picked: the plane's ten rings, one draw call of about 5,800 triangles; the car's 20 cones and ten lines, two draw calls; the helicopter's parcel and its drop's mark, a few small draw calls. The aiming cross while you fly. In a room (with multiplayer), the toys again for each other player",
-  },
-  {
     id: 'knallen',
     name: 'Knallen and Dragen on a round of the village by day, and Draugr in the woods by night',
     cost: 'A small extra download; three more people drawn, about 1,500 triangles each in three draw calls and three shadow draws, and their walks planned once a day',
@@ -53,11 +48,6 @@ export const LAB_EXPERIMENTS = [
     id: 'crews',
     name: 'Crews: EPA-gänget hang behind Hemköp and cruise the village in their gang EPA',
     cost: 'A small extra download; one more car, and three people drawn in three draw calls each with their shadows',
-  },
-  {
-    id: 'witnesses',
-    name: 'Witnesses: a stolen car, a knock-down or a shot costs a star only when someone sees or hears it, and calls',
-    cost: 'A small extra download; at each crime, at most 16 rays through the physics world, and as many a step while those who heard it look round; the police see you as in the night heist',
   },
   { id: 'donuts', name: 'Donut challenge', cost: 'Nothing: score your donuts on the car park, by the raggare' },
   {

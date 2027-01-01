@@ -35,7 +35,7 @@ export interface FirstPersonDeps {
   readonly inside: boolean; // in a safehouse
   readonly showroom: boolean; // the garage is open
   readonly posing: boolean; // the character builder is open, its camera on your front, or you play with your cat: your body has to show
-  readonly steeringToy?: boolean; // you steer a toy by remote, or its build mode is open (lab rc): the camera follows or circles the toy, not your eyes
+  readonly steeringToy?: boolean; // you steer a toy by remote, or its build mode is open: the camera follows or circles the toy, not your eyes
   waterLevelAt(x: number, z: number): number; // the water's surface (m) where it is wet, -Infinity where it is dry
 }
 
@@ -54,6 +54,11 @@ export class FirstPerson {
     this.g = g;
     this.near = g.camera.near;
     this.zoomSwitch = new ZoomSwitch(g.view);
+  }
+
+  /** Whether first person is chosen, though you may be in a car now: you step out into it. */
+  get chosen() {
+    return this.isChosen;
   }
 
   /** Whether the camera is at your eyes this frame. */

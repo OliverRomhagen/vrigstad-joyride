@@ -8,7 +8,7 @@ import { type Building, LandUse, ParkingKind, Surface, type WorldData } from './
 import { HALO_DROP_M } from './furniture/definitions';
 import { lampPoolAcrossM } from './furniture/placement';
 import type { Heightfield } from './heightfield';
-import { inFrame, pointInPolygon } from './polygon';
+import { fromFrame, inFrame, pointInPolygon } from './polygon';
 import { SignFace, SignLayout, type SignLook } from './signage';
 import { BIN, PICNIC_TABLES } from './slattsjon';
 import { withTorgetGround } from './torget-ground';
@@ -338,7 +338,7 @@ export const TORGET_8 = landmark({
   ],
 });
 
-/** Torget 9, south of the square: the long white panelled house and the lower beige one. */
+/** Torget 9 and 11, south of the square: Torget 9's long white panelled house and the lower beige one, Torget 11, where the salon is. */
 export const TORGET_9 = landmark({
   at: [{ x: -7.4, z: 75.8 }],
   x: -41.8,
@@ -1327,10 +1327,8 @@ export const LANDMARKS: readonly Landmark[] = [
 ];
 
 /** The world point at (u, v) in a landmark's frame, or any other frame with an origin and an angle. */
-export function landmarkPoint({ x, z, angle }: Pick<Landmark, 'x' | 'z' | 'angle'>, u: number, v: number) {
-  const c = Math.cos(angle),
-    s = Math.sin(angle);
-  return { x: x + u * c - v * s, z: z + u * s + v * c };
+export function landmarkPoint(frame: Pick<Landmark, 'x' | 'z' | 'angle'>, u: number, v: number) {
+  return fromFrame(frame, u, v); // a new point each time: callers spread it
 }
 
 /** The highest ground at a mass's corners, which its heights count from (m), as BuildingShape's `hi`; or the ground at the landmark's `floor`. */

@@ -46,7 +46,7 @@ export class PlayCounts {
   trisslott = $state<TrisslottRecord | null>(null);
 }
 
-/** The mode a gateway put you in (#2211), as the Play tab offers to leave it: its name, or null when you're in none. */
+/** The mode you're in (#2211, #2220), as the Play tab offers to leave it: its name, or null when you're in none. */
 export class ModeNow {
   name = $state<string | null>(null);
 }

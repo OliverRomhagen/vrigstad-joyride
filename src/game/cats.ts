@@ -221,7 +221,7 @@ export interface CatCar extends Point {
   h: number;
   cat?: Cat | null;
   trimmad?: boolean;
-  /** the car's spec, of which only this is read: a two-wheeler takes no cat, nor hides one, and nor does a toy (lab rc); a saddled moped takes one only on its flak */
+  /** the car's spec, of which only this is read: a two-wheeler takes no cat, nor hides one, and nor does a toy; a saddled moped takes one only on its flak */
   T?: { twoWheel?: true; saddle?: unknown; toy?: true };
   /** who drives it: a scared cat hides only in a car nobody drives */
   mode?: CarMode;

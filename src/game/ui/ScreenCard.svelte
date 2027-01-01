@@ -1,7 +1,9 @@
 <script lang="ts">
 // The frame a screen over the paused game shares (the bag, a mode's setup): the backdrop, the card with its gold edge,
 // the title with a close button, a middle that scrolls and an optional foot that stays, so the title and the foot's
-// buttons are in reach on a short screen. What goes in the middle and the foot is the screen's own.
+// buttons are in reach on a short screen. What goes in the middle and the foot is the screen's own. With a stage, the
+// card docks to the right (to the bottom on a phone) and leaves the rest of the window clear, undimmed, for the game's
+// own view of what is picked, with the stage's own controls over it.
 import X from '@lucide/svelte/icons/x';
 import type { Snippet } from 'svelte';
 
@@ -16,6 +18,7 @@ const {
   focusFirst,
   children,
   foot,
+  stage,
 }: {
   title: string;
   /** the title's id, which the dialog is labelled by */
@@ -31,11 +34,23 @@ const {
   focusFirst: (el: HTMLElement) => void;
   children: Snippet;
   foot?: Snippet;
+  /** drawn in the part of the window the docked card leaves clear, before the card in the page, so Tab meets it first */
+  stage?: Snippet;
 } = $props();
 </script>
 
-<div class="backdrop" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-  <div class="plate card" style:--card-w="{width}px" style:--card-wide-w="{wideWidth}px" {@attach focusFirst}>
+<div
+  class={['backdrop', { docked: !!stage }]}
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby={titleId}
+  style:--card-w="{width}px"
+  style:--card-wide-w="{wideWidth}px"
+>
+  {#if stage}
+    <div class="stage">{@render stage()}</div>
+  {/if}
+  <div class="plate card" {@attach focusFirst}>
     <div class="head">
       <h2 id={titleId}>{title}</h2>
       <button type="button" class="close" aria-label={closeLabel} title={closeTitle} onclick={onclose}>
@@ -75,6 +90,44 @@ const {
 @media (min-width: 760px) {
   .card {
     width: min(100%, var(--card-wide-w));
+  }
+}
+/* docked: the stage takes what the card leaves, undimmed, with a shadow only along the card's edge. On a phone the
+   card is the bottom of the window, as tall as it needs up to a little over half of it, and the stage what is over it */
+.docked {
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  place-items: stretch;
+  padding: 0;
+  background: none;
+}
+.docked .stage {
+  position: relative;
+  grid-area: 1 / 1;
+  min-width: 0;
+  min-height: 0;
+}
+.docked .card {
+  grid-area: 2 / 1;
+  width: 100%;
+  max-height: 58dvh;
+  border-radius: 0;
+  box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.35);
+}
+@media (min-width: 760px) {
+  .docked {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) min(var(--card-wide-w), 46%);
+  }
+  .docked .stage {
+    grid-area: 1 / 1;
+  }
+  .docked .card {
+    grid-area: 1 / 2;
+    align-self: stretch;
+    width: auto;
+    max-height: none;
+    border-top: 0;
+    border-left: 6px solid var(--gold);
+    box-shadow: -12px 0 32px rgba(0, 0, 0, 0.35);
   }
 }
 .head {
@@ -147,6 +200,15 @@ h2 {
 @media (prefers-reduced-motion: no-preference) {
   .card {
     animation: rise 160ms ease-out;
+  }
+  .docked .card {
+    animation: dock 200ms ease-out;
+  }
+}
+@keyframes dock {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
   }
 }
 @keyframes rise {

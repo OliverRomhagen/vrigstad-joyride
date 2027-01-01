@@ -66,6 +66,7 @@ function makeLoop(extra: Partial<GameLoopDeps> = {}) {
     cameraRig: { update: noop },
     renderer: { render: noop },
     perf: new Perf(() => 0, false),
+    sizeCanvas: () => {},
     drawWithoutOwn: (draw: () => void) => draw(),
     ...extra,
   } as unknown as Partial<GameLoopDeps>;

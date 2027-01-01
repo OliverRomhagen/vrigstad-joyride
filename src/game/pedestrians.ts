@@ -41,6 +41,8 @@ const CHAT_M = 2.5; // how close another standing person must be to pair with (m
 const CHAT_MIN_S = 1; // and how much longer both must still stand, or the pair is over before it shows (s)
 const LOST_RUN = 2; // back on their feet off their path, they run back to it at this many times their walking speed
 export const LOST_MAX_S = 8; // and if they're not there after this long (s), a house is in the way: they're put on it
+const PUSHED_LOST_M = 0.05; // a car pushing someone further than this in a step (m) puts them off their path: they run back as after a fall
+const PUSH_CAR_MIN_MS = 0.1; // only a car moving this fast (m/s) does: one standing on their spot would have them run into it over and over
 
 // A car coming at someone (the yard dog's test, sim/dodge.ts) makes them jump out of its way: they freeze a moment, then dash
 // sideways out of its path, and run back to their own afterwards (lost). Nobody rolls for it: everyone tries, and a car fast
@@ -144,7 +146,7 @@ export interface Npc extends Point {
   chatId?: number;
   chatH?: number;
   dodge?: Dodge; // jumping out of a car's way, while s > 0: made on the first jump and reused after
-  // witnessing a crime (lab witnesses, sim/witnesses.ts; witness-lab.ts steps it): made the first time and reused after
+  // witnessing a crime (sim/witnesses.ts; witness-lab.ts steps it): made the first time and reused after
   witness?: Witness;
   // takes hits as health (sim/fighter.ts): the arena's dummy. The crowd steps their fighter, but where they stand and go is
   // left to whoever added them (addFighter): they don't walk the paths, and are never despawned or thinned out
@@ -153,6 +155,9 @@ export interface Npc extends Point {
   talk?: Talk;
   remarked?: boolean; // they have rolled for a remark as you passed, whether or not they made one: once each
   hasRolledDrop?: boolean; // they have rolled for a drop (sim/drops.ts) the first time you knocked them out, whether or not it gave one: once each
+  // where they stood after their last wall check, which the next one checks the move from (BuildingIndex.collide): made the
+  // first time and reused after; the ragdolls set it where they get up (ragdolls.ts standUp)
+  stood?: Point;
 }
 
 /** How much someone has been asked to talk, lately. */
@@ -171,8 +176,8 @@ export interface Dodge {
 }
 
 /** A car as the crowd sees it: its body, and how it's moving, to tell one coming at someone. */
-export type CrowdCar = CarBody & Pick<Car, 'v' | 'vh' | 'mode'>;
-/** Whether n is on the phone to the police about something they saw (lab witnesses). */
+export type CrowdCar = CarBody & Pick<Car, 'v' | 'vh' | 'mode'> & { readonly T: { readonly toy?: boolean } }; // T.toy: an RC toy, stepped round
+/** Whether n is on the phone to the police about something they saw. */
 const calling = (n: Npc) => n.witness?.mode === WitnessMode.CALLING;
 const pickFrom = <T>(roll: () => number, a: readonly T[]): T => a[Math.floor(roll() * a.length)];
 
@@ -743,8 +748,12 @@ export class Crowd {
           n.down = true;
           return true;
         }
+        // pushed aside: their legs go as they're shoved, and they run back to their path after, rather than glide there
         n.x += (ex / d) * (apart - d);
         n.z += (ez / d) * (apart - d);
+        if (Math.abs(c.v) < PUSH_CAR_MIN_MS) continue;
+        n.phase += (apart - d) * 2.1;
+        if (knocks && n.mad <= 0 && !n.lost && apart - d > PUSHED_LOST_M) n.lost = LOST_MAX_S; // a fighter has no path to go back to
       }
     }
     if (!riding) {
@@ -756,7 +765,16 @@ export class Crowd {
         n.z += (ez / d) * (0.75 - d);
       }
     }
-    this.collide(n, PEDESTRIAN_WALL_R_M);
+    // from where they stood after their last collide, so whatever moved them since (their own steps, a shove, a step
+    // back from a shot, a stumble) goes into a room only through its door
+    let stood = n.stood;
+    if (!stood) {
+      stood = { x: n.x, z: n.z };
+      n.stood = stood;
+    }
+    this.collide(n, PEDESTRIAN_WALL_R_M, undefined, stood);
+    stood.x = n.x;
+    stood.z = n.z;
     return false;
   }
 
@@ -837,6 +855,7 @@ export class Crowd {
   private spotCar(n: Npc) {
     for (const c of this.g.cars) {
       if (c.mode === CarMode.AI || c.mode === CarMode.CREW) continue; // a crew's car keeps to its lap as traffic does
+      if (c.T.toy) continue; // an RC toy weighs two kilos: stepped round, not jumped from (Lillebror's waits for them)
       const pathHalfM = bodyRadius(c) + PERSON_RADIUS_M + DODGE_MARGIN_M;
       _dodgeRule.pathHalfM = pathHalfM;
       if (!carComing(n, c.x, c.z, c.vh, c.v, _dodgeRule, _incoming)) continue;
