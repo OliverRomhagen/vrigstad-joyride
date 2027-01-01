@@ -14,7 +14,7 @@ import { SpeakerKind } from '#game/sim/speech';
 import { CHURCH, CHURCH_LANTERNS, landmarkPoint, WallSide } from '#world/landmarks';
 import { wrap } from '#world/math';
 import { makeRnd } from '#world/random';
-import { NamedCharacter } from './characters';
+import { CHARACTERS, NamedCharacter } from './characters';
 import { command } from './command-args';
 import type { Commands, Outcome } from './commands';
 import { refuse } from './commands';
@@ -132,7 +132,7 @@ const away = (reason: string) => refuse(INTERACTION_REFUSAL.NOT_IN_REACH, reason
 export class Pastorn implements Talker {
   readonly conversation = PASTORN_TALK;
   readonly speaker = { kind: SpeakerKind.PASTORN, id: 0 } as const;
-  readonly name = 'Pastorn';
+  readonly name = CHARACTERS[NamedCharacter.PASTORN].name;
   /** where he is now: read, never written, by what draws him */
   readonly pose: PastornAt = { x: PASTORN_HOME.x, z: PASTORN_HOME.z, h: PASTORN_HOME_H };
   /** what he remembers of you */

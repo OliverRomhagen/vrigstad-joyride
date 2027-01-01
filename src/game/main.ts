@@ -150,7 +150,7 @@ import { SpeakerKind, Speech } from './sim/speech';
 import { SpeechBubbles } from './speech-bubbles';
 import { BASS_BOX_KEYS, CLOAK_KEY, CROUCH_KEY, NEON_KEY } from './car-keys';
 import { ActionPrompt, SECOND_KEY } from './prompt';
-import { type NamedCharacter, wikiHref } from './characters';
+import { CHARACTERS, NamedCharacter, wikiHref } from './characters';
 import { Crashes } from './crashes';
 import { Onlookers } from './onlookers';
 import { GameLoop } from './loop';
@@ -160,7 +160,7 @@ import { esc, MenuPlate, menuOwnsKey, menuSharesKey } from './menu';
 import { MenuKey } from './menu-key';
 import { PASTORN_BODY_R_M, Pastorn } from './pastorn';
 import { Fact, type TalkStep } from './dialogue/conversation';
-import { TALK_MENU_KIND, type Talker, Talks } from './dialogue/talks';
+import { TALK_MENU_KIND, TalkCommand, type Talker, Talks } from './dialogue/talks';
 import { PanelId, PanelKind, Panels } from './panels.svelte';
 import { PauseMenu, pauseWhenHidden } from './pause-menu';
 import { isMenuTab, LAB_TAB_TITLE, MenuTab } from './menu-tab';
@@ -893,7 +893,7 @@ const updateDriftFx = (dt: number, c: Car | null, at: Readonly<Pose>) => { drift
 
 // ---------- pedestrians: walk the streets and footpaths, now and then stop for a while (src/game/pedestrians.ts) ----------
 const youRaggar = () => (game.inCar && game.pcar ? raggarOf(game.pcar) : 0);   // the Raggarpoäng of the car you drive, 0 on foot: people and police notice a loud car (sim/raggar.ts)
-const speech = new Speech({ said: s => hud.say(s.line.sv, { who: s.speaker.kind === SpeakerKind.PASTORN ? 'Pastorn says: ' : s.asked ? 'They say: ' : 'Someone says: ', lang: 'sv' }) });   // who says what just now (sim/speech.ts, #213): a screen reader hears each line once, as it is said, who says it and in a Swedish voice
+const speech = new Speech({ said: s => hud.say(s.line.sv, { who: s.speaker.kind === SpeakerKind.PASTORN ? CHARACTERS[NamedCharacter.PASTORN].name + ' says: ' : s.asked ? 'They say: ' : 'Someone says: ', lang: 'sv' }) });   // who says what just now (sim/speech.ts, #213): a screen reader hears each line once, as it is said, who says it and in a Swedish voice
 // the getters are read when the pedestrians use them, so they can name things declared further down
 const crowd = new Crowd({ speech, roads, buildings, labels: D.labels, walkOffset, coarse, get hour() { return hourOf(dayClock); }, rnd, pick, advance, cars,
   get dark() { return streetLamps.dark; }, lightAt: (x, z) => lightAt(x, z, streetLamps), inWater, offDeck, waterDepthAt: (x, z) => Math.max(0, waterLevelAt(x, z) - groundAt(x, z)),   // people hurry home after dark, and don't stand about in it
@@ -1414,7 +1414,7 @@ const GO_PASTORN_M = 2.2, GO_PASTORN_SIDE_RAD = 0.6, TALK_NIGHT_DARK = 0.5, PAST
 const pastornSolids = new BuildingIndex({ b: [] }), pastornAt = { x: 0, z: 0 };   // the churchyard's wall and stones and the landmarks' own solids, as the map draws them: the same for every player all day, unlike the live buildings, where houses are built
 for (const { p } of standingSolids) pastornSolids.addSolid(p);
 const pastornStands = (x: number, z: number) => { const near = roads.nearestRoad(x, z); if (inWater(x, z) || (near.ri >= 0 && R[near.ri].c <= RoadClass.SERVICE && near.d < PASTORN_KERB_CLEAR_M)) return false; pastornAt.x = x; pastornAt.z = z; return !pastornSolids.collide(pastornAt, PASTORN_BODY_R_M + PASTORN_GRAVE_ROOM_M); };   // off the carriageway, out of the water and clear of the graves, from the map as drawn, as Dragen's roam is (knallen-lab.ts); collide moves the point it is given, hence the scratch
-const showTalk = (talk: TalkStep | null, who: Talker) => { if (!talk) { if (menuPlate.menuKind === TALK_MENU_KIND) closeMenu(); return; } menuPlate.openMenu(TALK_MENU_KIND, who.name, [...talk.answers.map((a, i): [string, string] => [String(i + 1), '<span lang="sv">' + esc(a.line.sv) + '</span>']), [MenuKey.NO, '<span lang="sv">Hej då</span>']], k => { if (k === MenuKey.NO) talks.end(); else { const o = commands.execute('answer ' + k, 'panel'); if (!o.ok) toast(o.text, 3); } }, () => who.stillHere()); };   // their name as the plate's title (their line is in their bubble, and a screen reader hears it once from there), your answers on 1–3, marked Swedish for a screen reader's voice, Esc to leave; walking away closes it
+const showTalk = (talk: TalkStep | null, who: Talker) => { if (!talk) { if (menuPlate.menuKind === TALK_MENU_KIND) closeMenu(); return; } menuPlate.openMenu(TALK_MENU_KIND, esc(who.name), [...talk.answers.map((a, i): [string, string] => [String(i + 1), '<span lang="sv">' + esc(a.line.sv) + '</span>']), [MenuKey.NO, '<span lang="sv">Hej då</span>']], k => { if (k === MenuKey.NO) talks.end(); else { const o = commands.execute(TalkCommand.ANSWER + ' ' + k, 'panel'); if (!o.ok) toast(o.text, 3); } }, () => who.stillHere()); };   // their name as the plate's title (their line is in their bubble, and a screen reader hears it once from there), your answers on 1–3, marked Swedish for a screen reader's voice, Esc to leave; walking away closes it
 const talks = new Talks({ facts: { [Fact.NIGHT]: () => streetLamps.dark >= TALK_NIGHT_DARK, [Fact.STARS]: () => wanted.stars }, roll: makeRnd(719), speech, show: showTalk, showing: () => menuPlate.menuKind === TALK_MENU_KIND, run: line => commands.execute(line, 'panel') });   // the conversation going on now, whoever it is with (dialogue/talks.ts), and its `answer`
 talks.registerCommands(commands);
 const pastornTalk: Pastorn = new Pastorn({ you: () => (game.inCar && game.pcar ? game.pcar : player), onFoot: () => !game.inCar && !places.inside && !isDown(knockdown), talks, canStand: pastornStands });
