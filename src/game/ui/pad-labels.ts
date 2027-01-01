@@ -11,6 +11,6 @@ export type PadLabel = (typeof PadLabel)[keyof typeof PadLabel];
 
 /**
  * What the pad's first button, Space on a phone, says: Jump on foot, as the page starts, and Drift in a car, where it is Space, which only
- * slides one (S, or the stick pulled back, brakes; #2866). A toy you steer says its own (rc-lab.ts).
+ * slides one (S, or the stick pulled back, brakes; #2866). On the water it is still the brake. A toy you steer says its own (rc-lab.ts).
  */
-export const SpaceButtonLabel = { JUMP: 'Jump', DRIFT: 'Drift' } as const;
+export const SpaceButtonLabel = { JUMP: 'Jump', DRIFT: 'Drift', BRAKE: 'Brake' } as const;

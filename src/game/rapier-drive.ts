@@ -683,7 +683,11 @@ export class RapierDrive {
     // a slide counts none of it: a donut's nose can turn slower than ROLLING_MS with the stick a little back, and the
     // reverse it counted would be lost, holding the car on the brake once the slide ends
     const pulled = back > 0 && !this.drift;
-    this.stoppedS = pulled && !rolling ? this.stoppedS + STEP_S : 0;
+    // stopped is its speed along the ground, not along the nose: a car still skating sideways after S ended its slide
+    // reads near nothing along the nose, and S counted down to reverse under it, letting go of the brake mid-slide
+    const groundNow = body.linvel(_lv),
+      stopped = !rolling && Math.hypot(groundNow.x, groundNow.z) < ROLLING_MS;
+    this.stoppedS = pulled && stopped ? this.stoppedS + STEP_S : 0;
     if (!pulled) this.reverseLost = this.hasReversed = false;
     // a wrecked car's dead engine has no reverse: S holds it on the brake, or the brake would let go and it would roll
     let reversing =
@@ -708,8 +712,14 @@ export class RapierDrive {
         bite,
       // Space with the wheel straight, or too slow to slide: a soft brake on the rear wheels. With S, or the stick pulled
       // back, the harder of the two brakes, so a light pull never brakes less than Space alone; S on a key is the foot
-      // brake. Not while sliding or reversing, nor after a slide ran out of speed with Space still held
-      handbraking = brake && !this.drift && !this.brakeSpent && !reversing && pressed <= spaceShare,
+      // brake, even where the tunables set Space's share at or over it. Not while sliding or reversing, nor after a slide
+      // ran out of speed with Space still held
+      handbraking =
+        brake &&
+        !this.drift &&
+        !this.brakeSpent &&
+        !reversing &&
+        (pressed === 0 || (pressed < 1 && pressed <= spaceShare)),
       foot = handbraking ? 0 : pressed;
     // the brake lights, and the tyre and engine sounds' braking: S's, whichever brake is harder, and a burnout's, the
     // throttle against Space's brake at a stop (W and Space, or W and S, which carPedalsOf hands on as Space; #1182)

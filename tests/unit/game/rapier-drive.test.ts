@@ -602,6 +602,22 @@ describe('rapier drive', () => {
       expect(v1 - c.v).toBeGreaterThan(1.5); // half a second at about 4.9 m/s²
     });
 
+    it('S on a car skating sideways brakes it, and counts none of it as stopped toward reversing', () => {
+      const rig = makeRig(wide),
+        c = car();
+      c.vh = Math.PI / 2; // nose north, going east at 8 m/s: nothing along the nose
+      c.v = 8;
+      let reversedWhileMoving = false;
+      for (let i = 0; i < 60; i++) {
+        tick(rig, c, -1, 0, false);
+        rig.drive.readBack();
+        // c.v is the speed along the ground: the brake let go, for the reverse, with the car still sliding
+        if (Math.abs(c.v) > 1 && !c.brk) reversedWhileMoving = true;
+      }
+      expect(reversedWhileMoving).toBe(false);
+      expect(Math.abs(c.v)).toBeLessThan(1); // braked nearly to a stop within the second
+    });
+
     it('Space and S together with a steer at speed: S brakes, and no slide starts', () => {
       const { rig, c } = upTo(15),
         v0 = c.v;

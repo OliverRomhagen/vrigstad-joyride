@@ -11,6 +11,7 @@ import type { RcLab } from './rc-lab';
 import { PART_SLOTS } from './sim/car-part-types';
 import { hasHydraulics } from './sim/parts/suspension';
 import { hasLimiterSwitch } from './sim/upgrades';
+import { Locomotion } from './sim/vehicle-spec';
 import type { GameState } from './state';
 import { SpaceButtonLabel } from './ui/pad-labels';
 
@@ -163,7 +164,15 @@ export class ActionPrompt {
     pr.hidden = !o || !!o.quiet;
     if (o && !o.quiet) this.show(pr, this.html(o));
     const toy = game.inCar ? null : (this.g.remote?.plate ?? null);
-    const bl = game.inCar ? SpaceButtonLabel.DRIFT : toy ? toy.brake : SpaceButtonLabel.JUMP; // in a car S, or the stick pulled back, brakes (#2866)
+    // in a car S, or the stick pulled back, brakes (#2866); a hull's Space still brakes it (cars.ts, moveOnWater)
+    const afloat = game.inCar && game.pcar?.T.locomotion === Locomotion.WATER,
+      bl = afloat
+        ? SpaceButtonLabel.BRAKE
+        : game.inCar
+          ? SpaceButtonLabel.DRIFT
+          : toy
+            ? toy.brake
+            : SpaceButtonLabel.JUMP;
     if ($('p-brake').textContent !== bl) $('p-brake').textContent = bl;
     $('speed').hidden = !game.inCar && !toy;
     if ($('dmg').hidden !== !!toy) $('dmg').hidden = !!toy; // a toy has no damage to show: the meter would still hold the last car's

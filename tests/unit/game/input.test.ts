@@ -799,7 +799,7 @@ describe('pedalOf', () => {
 
 describe('carPedalsOf', () => {
   const pedals = (up: boolean, down: boolean, speedMs: number | null, twoWheel = false, joyY = 0, sliding = false) => ({
-    ...carPedalsOf({ throttle: 0, burning: false }, up, down, joyY, speedMs, sliding, twoWheel),
+    ...carPedalsOf({ throttle: 0, burning: false }, up, down, joyY, speedMs, sliding, !twoWheel),
   });
   it('W and S held together slower than ROLLING_MS, either way, are a burnout: W, with Space held (#1182)', () => {
     for (const v of [0, 0.4, -0.4]) expect(pedals(true, true, v)).toEqual({ throttle: 1, burning: true });

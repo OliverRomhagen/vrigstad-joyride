@@ -78,8 +78,8 @@ export interface CarPedals {
  * faster than ROLLING_MS, or `sliding`, S wins over W and brakes (#2866): a slide whose nose has swung past sideways
  * reads as backing up, and S still ends it. Slower than that either way, and not sliding, W and S held together are a
  * burnout (#1182): the throttle is W's and Space counts as held, the brake rapier-drive.ts spins the wheels against, at
- * the same edge where it lights the brake lights for one. Not on a two-wheeler, where Space held pops a hop; a moped
- * burns out.
+ * the same edge where it lights the brake lights for one, where the vehicle `canBurnOut`: not a two-wheeler, where
+ * Space held pops a hop, nor a hull on the water, where Space is the brake; a moped burns out.
  */
 export function carPedalsOf(
   out: CarPedals,
@@ -88,9 +88,9 @@ export function carPedalsOf(
   joyY: number,
   speedMs: number | null,
   sliding: boolean,
-  twoWheel: boolean,
+  canBurnOut: boolean,
 ): CarPedals {
-  out.burning = speedMs !== null && !sliding && !twoWheel && up && down && Math.abs(speedMs) < ROLLING_MS;
+  out.burning = speedMs !== null && !sliding && canBurnOut && up && down && Math.abs(speedMs) < ROLLING_MS;
   out.throttle = pedalOf(up, down && !out.burning, joyY, speedMs !== null && (sliding || speedMs > ROLLING_MS));
   return out;
 }

@@ -54,6 +54,7 @@ import { downShare, isDown, type Knockdown, standUp, stepKnockdown } from './sim
 import { type ClimbAt, ClimbEnd, type ClimbState, climb, grab } from './sim/ladder';
 import { MELEE_MOVES } from './sim/melee';
 import { type Perf, PerfSection } from './sim/perf';
+import { Locomotion } from './sim/vehicle-spec';
 import { type Stamina, StaminaEvent, StaminaUse, stepStamina } from './stamina';
 import type { GameState, ViewState } from './state';
 import type { ThrownRider } from './thrown-rider';
@@ -494,7 +495,7 @@ export class GameLoop {
         game.started ? joy.y : 0,
         pcar ? pcar.v : null,
         !!pcar?.drift, // a slide past sideways reads as backing up: S still wins there, and ends it
-        !!pcar?.T.twoWheel,
+        !!pcar && !pcar.T.twoWheel && pcar.T.locomotion !== Locomotion.WATER, // a bike hops on Space, a hull brakes on it
       ),
       burning = pedals.burning,
       mx = game.started ? clamp((keys.right ? 1 : 0) - (keys.left ? 1 : 0) + joy.x, -1, 1) : 0,
