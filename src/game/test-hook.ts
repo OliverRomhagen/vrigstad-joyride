@@ -58,6 +58,12 @@ export interface TestHookDeps {
   readonly cockpit: boolean; // the camera is in the driver's seat (#473)
   readonly rider: BikeRider['state']; // you on the motocross bike: getting on, riding, off, and how high it flies (#299)
   readonly carEntry: CarEntry['state']; // climbing into a car or out of it, and how far its door is open; null while nothing climbs (#548)
+  readonly dive: {
+    readonly active: boolean;
+    readonly fromM: number;
+    readonly last: { readonly kind: string; readonly score: number } | null;
+    readonly backS: number;
+  }; // a dive off the tower under way (#2603) and from how high (m), the last one's kind and score, and the s until it puts you back on the ladder
   readonly climb: { readonly ladder: number; readonly t: number } | null; // the ladder you're on (0 the diving tower's, then the jetty's bathing ladders) and how high up it your feet are (m); null off every ladder (#2603)
   readonly firstPerson: boolean; // the camera is at your eyes on foot
   readonly swing: MeleeMove | null; // the melee move under way (a shove, a kick, the shovel's swing), or null (#2185)
@@ -402,6 +408,7 @@ export function installTestHook(g: TestHookDeps) {
         rider: g.rider,
         carEntry: g.carEntry,
         climb: g.climb && { ladder: g.climb.ladder, t: g.climb.t },
+        dive: g.dive,
         firstPerson: g.firstPerson,
         styled: g.styled,
         remotePlayers: g.remotePlayers,

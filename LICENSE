@@ -122,6 +122,16 @@ Attribution: "Vehicle models by Axel Tidehorn, CC BY 4.0". Changed for the game:
 turned to face -Z, nodes renamed, tangents dropped, meshopt-compressed
 (tools/vehicles/mcb_1189.py). No endorsement by the MCB or Sachs marks is implied.
 
+Regional bus model (media/vehicles/jlt-coach.glb)
+------------------------------------------------
+Regional coach in Jönköpings Länstrafik's colours: Copyright (c) 2026 Axel Tidehorn,
+made for the game "Somewhere" (github.com/AxelTidehorn/open-walking-sim, commit d4fdc31)
+and licensed under CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+Attribution: "Vehicle models by Axel Tidehorn, CC BY 4.0". Changed for the game:
+turned to face -Z, nodes renamed, lamps split out, destination boards written,
+meshopt-compressed (tools/vehicles/jlt_coach.py). The livery is stylized artwork; no
+endorsement by Jönköpings Länstrafik is implied.
+
 The original vehicle generator scripts by Axel Tidehorn in the source revisions
 listed in docs/vehicle-fleet.md
 (experiments/volvo240, experiments/saab900, experiments/xc70p2 and original

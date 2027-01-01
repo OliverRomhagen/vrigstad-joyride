@@ -5,7 +5,7 @@ import ChevronRight from '@lucide/svelte/icons/chevron-right';
 import FileText from '@lucide/svelte/icons/file-text';
 import X from '@lucide/svelte/icons/x';
 import { onMount } from 'svelte';
-import { VEHICLES } from '#game/render/vehicle-registry';
+import { GARAGE_VEHICLES } from '#game/render/vehicle-registry';
 import { type CarType, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 import type { Clock } from '#lib/clock';
 import { colourName } from '#lib/colour-name';
@@ -22,7 +22,7 @@ const SAY_FOR_MS = 6500; // how long one of Plåt-Pelle's lines stays up
 const LISTEN_MS = 500; // how often he gets the chance to speak
 const GREET_AFTER_MS = 2500; // how long after the yard shows he waits to greet you: once you have had a look round
 
-const cars = VEHICLES.map(v => ({ ...v, spec: VEHICLE_SPECS[v.archetype as CarType] }));
+const cars = GARAGE_VEHICLES.map(v => ({ ...v, spec: VEHICLE_SPECS[v.archetype as CarType] }));
 const most = {
   max: Math.max(...cars.map(c => c.spec.max)),
   acc: Math.max(...cars.map(c => c.spec.acc)),
