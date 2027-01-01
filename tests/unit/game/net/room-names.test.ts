@@ -91,6 +91,16 @@ describe('Names in a room', () => {
     run(100);
     expect([c.session.nameOf('a'), c.session.nameOf('b')]).toEqual([null, null]);
   });
+  it('takes back a name told in a room once the host leaves it', () => {
+    const { join, run } = room(),
+      a = join('a', 'Mikael'),
+      b = join('b', 'Mikael');
+    run(1000);
+    expect(b.p.told).toEqual(['Mikael 2']);
+    a.session.leave();
+    run(1000);
+    expect(b.p.told).toEqual(['Mikael 2', '(own) ']); // nobody shows them as Mikael 2 any more
+  });
 });
 
 describe('RoomNames', () => {
@@ -118,6 +128,29 @@ describe('RoomNames', () => {
     );
     expect(['h', 'x', 'y', 'g'].map(id => guest.nameOf(id))).toEqual(['Bo', unnamed(2), unnamed(3), 'Ada']);
     expect(unnamed(2)).toBe('Player 2');
+  });
+
+  it('shows only the names in the host’s last table: an older one can’t bring back one who left for good', () => {
+    const guest = new RoomNames({ me: 'g', own: () => 'Ada' }),
+      withX: [string, string][] = [
+        ['h', 'Bo'],
+        ['x', 'Cissi'],
+        ['g', 'Ada'],
+      ];
+    guest.fromHost(withX, 1000);
+    guest.left('x'); // dropped here first
+    guest.fromHost(withX, 1100); // a table the host sent before it dropped them too
+    expect(guest.nameOf('x')).toBe('Cissi');
+    const before = guest.changes;
+    guest.fromHost(
+      [
+        ['h', 'Bo'],
+        ['g', 'Ada'],
+      ],
+      1200,
+    );
+    expect(guest.nameOf('x')).toBeNull();
+    expect(guest.changes).toBeGreaterThan(before);
   });
 
   it('keeps a key like __proto__ out of the table’s workings: ids are map keys, never object fields', () => {

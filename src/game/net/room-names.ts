@@ -54,8 +54,7 @@ type Given = { asked: string; shown: string };
 /** The names of one room, as the host settles them and every player shows them. */
 export class RoomNames {
   private readonly g: RoomNamesDeps;
-  // what the room shows each player as, by id: the host's table as last heard, or the host's own, and the names of those
-  // who left, kept for their entries until the room ends
+  // what the room shows each player as, by id: the host's table as last heard, or the host's own; only the ids in it
   private readonly shownById = new Map<string, string>();
   private changeCount = 0; // goes up whenever shownById does: a top ten shown redraws with the new names
   private saidShown = ''; // the name this player was last told they have
@@ -178,7 +177,11 @@ export class RoomNames {
     this.tableLeft = 0;
     this.tableSentAt = this.tableAt = this.nameSentAt = Number.NEGATIVE_INFINITY;
     this.nameLeft = NAME_REPEATS;
-    this.saidShown = '';
+    // a name told in the room ended is taken back, as when the host is left alone (settle)
+    if (this.saidShown) {
+      this.saidShown = '';
+      this.g.named?.('', true);
+    }
   }
 
   // As the host: who is shown as what. The host's own name always stands; then each guest keeps the name they were
@@ -222,8 +225,15 @@ export class RoomNames {
     }
   }
 
-  // the names in `table` as the room shows them
+  // the names in `table` as the room shows them, and no others: an id the host's table no longer has is nobody's, though
+  // an older table brought it back after the player left
   private show(table: NameTable) {
+    const ids = new Set(table.map(([id]) => id));
+    for (const id of this.shownById.keys()) {
+      if (ids.has(id)) continue;
+      this.shownById.delete(id);
+      this.changeCount++;
+    }
     for (const [id, shown] of table) {
       if (this.shownById.get(id) === shown) continue;
       this.shownById.set(id, shown);

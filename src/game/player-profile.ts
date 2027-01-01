@@ -20,7 +20,7 @@ interface Profile {
 
 /**
  * The player's name and id. The name is kept as typed, tidied (normalName): the Friends tab warns of a name that
- * breaks the rules (sim/player-name.ts), and a room's host shows such a name as "Spelare n". While the storage refuses,
+ * breaks the rules (sim/player-name.ts), and a room's host shows such a name as "Player n". While the storage refuses,
  * the name lasts the visit.
  */
 export class PlayerProfile {
