@@ -79,6 +79,7 @@ const ORDER: readonly GunSlot[] = [
   GunSlot.POWER,
   GunSlot.SIGHT,
   GunSlot.UNDER,
+  GunSlot.MUZZLE,
   GunSlot.CHARM,
 ];
 
@@ -260,6 +261,7 @@ export class GunBenchView {
       sight: partIn(vise, GunSlot.SIGHT) ? vise.sight : fill.sight,
       under: partIn(vise, GunSlot.UNDER) ? vise.under : fill.under,
       charm: partIn(vise, GunSlot.CHARM) ? vise.charm : fill.charm,
+      muzzle: partIn(vise, GunSlot.MUZZLE) ? vise.muzzle : fill.muzzle,
     };
     const models = this.slotModels(weapon, full),
       bodyModel = models[GunSlot.BODY],

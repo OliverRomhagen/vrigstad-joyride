@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { vehicleDefinition } from '#game/render/vehicle-registry';
-import { type CarType, newCarPaints, specFor, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
+import { CIVILIAN_CAR_TYPES, GARAGE_VEHICLES, vehicleDefinition } from '#game/render/vehicle-registry';
+import { NEON } from '#game/sim/parts/neon';
+import { type CarType, canBeDriven, DRIVEN_TYPES, newCarPaints, specFor, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 
 describe('newCarPaints', () => {
   it('is only the green for a tractor, whichever model it is, and all of the other types’ paints', () => {
@@ -8,6 +9,19 @@ describe('newCarPaints', () => {
     for (const T of Object.values(VEHICLE_SPECS)) {
       if (T !== VEHICLE_SPECS.traktor) expect(newCarPaints(T)).toBe(T.cols);
       for (const paint of newCarPaints(T)) expect(T.cols).toContain(paint); // so the garage offers it back
+    }
+  });
+});
+
+describe('canBeDriven', () => {
+  it('keeps what only stands in the village, the bus, out of every list of cars to drive or work on (#194)', () => {
+    const standing = (Object.keys(VEHICLE_SPECS) as CarType[]).filter(type => !canBeDriven(VEHICLE_SPECS[type]));
+    expect(standing).toEqual(['buss']);
+    for (const type of standing) {
+      expect(DRIVEN_TYPES).not.toContain(type);
+      expect([...CIVILIAN_CAR_TYPES.values()]).not.toContain(type);
+      expect(GARAGE_VEHICLES.map(v => v.archetype)).not.toContain(type);
+      expect(NEON.fits(type)).toBe(false);
     }
   });
 });

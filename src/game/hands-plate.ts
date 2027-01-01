@@ -9,7 +9,7 @@ export interface HandsPlateDeps {
   inventory: Readonly<Inventory>;
   /** whether the item is shown by a HUD of its own (a weapon), not by the plate */
   shownElsewhere(id: string): boolean;
-  inCar(): boolean;
+  riding(): boolean;
   /** runs a command line as a key would, so its refusals and hooks apply */
   run(line: string): void;
   /** reads a line out to a screen reader, showing nothing */
@@ -42,14 +42,14 @@ export class HandsPlate {
   }
 
   // the item the plate is about: the one in your hands, else the last of its own you held or put away, so a weapon
-  // drawn in between (shown by its own HUD) doesn't take the plate away; none in a car or once you don't own it
+  // drawn in between (shown by its own HUD) doesn't take the plate away; none while you ride or once you don't own it
   private itemNow(): string | null {
-    const { inventory, shownElsewhere, inCar } = this.g;
+    const { inventory, shownElsewhere, riding } = this.g;
     const { held, lastHeld } = inventory;
     if (held !== null && !shownElsewhere(held)) this.lastOwn = held;
     else if (this.lastOwn === null && lastHeld !== null && !shownElsewhere(lastHeld)) this.lastOwn = lastHeld;
     const id = this.lastOwn;
-    return id === null || inCar() || !inventory.counts[id] ? null : id;
+    return id === null || riding() || !inventory.counts[id] ? null : id;
   }
 
   private nameOf(id: string) {

@@ -194,6 +194,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'on Torget at noon with empty cans lying about: pick them up and pant them in the machine at Hemköp',
     showcase: true,
   },
+  // inside Permanenten, the hair salon on Torget, behind the barber chair, facing it and the mirror (#2924): E sits you down for a haircut
+  {
+    name: 'frisor',
+    title: 'Permanenten', // the salon's sign (withSalonSign in src/world/salon.ts)
+    lines: 'time noon; go frisor', // within the salon's hours (SALON_HOURS), its lamps on
+    help: 'in the hair salon on Torget, at the barber chair: sit down and pick a new haircut in the mirror',
+    showcase: true,
+  },
   // midday held, on the sand at Slättsjön's bathing place, facing the lake and both jetties (#2602)
   {
     name: 'slattsjon',
@@ -278,6 +286,15 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     name: 'arena-challenge',
     lines: 'arena stage challenge',
     help: 'a challenge round in the arena: pick your weapons at the rack, then down four Halmgubbar who shoot back and stay down, before they down you',
+    showcase: true,
+  },
+  // the gun club's marksman exercise (src/game/sniper.ts): up the scaffold on the church tower with a scoped rifle, the
+  // Halmgubbar a party at Vrigstad Värdshus 90 to 175 m below, and Målgubben, all in red, to paint before anyone
+  // sees you. Its gateway is at the scaffold's foot in the churchyard
+  {
+    name: 'prickskytt',
+    lines: 'prickskytt again', // it looks from your own eyes: behind you, the camera would stand inside the tower
+    help: 'up the scaffold on the church tower with the Älgstudsare lent: paint Målgubben, all in red, at the inn below before the funktionärer see you',
     showcase: true,
   },
   // the mixed track in the training room, out past the village (sim/arena-stages.ts): five sections start to finish,

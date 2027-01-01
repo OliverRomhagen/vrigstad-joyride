@@ -306,6 +306,20 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test("?mode=prickskytt stands you on the church tower's scaffold in first person, the exercise calm (#2911)", async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    await page.goto('/play/?mode=prickskytt&clouds=off&sunrays=off&veg=low');
+    await expectWebGL(page);
+    await pressStart(page);
+    // the mode's `prickskytt again` stands you on the planks (src/game/sniper.ts) and looks from your own eyes
+    await expect.poll(async () => (await state(page)).sniper?.state, { timeout: 60000 }).toBe('calm');
+    await expect.poll(async () => (await state(page)).firstPerson).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
   test('?mode=pastorn puts you by Pastorn at the church, and E talks with him: 1–3 answer, Esc says goodbye (#719)', async ({
     page,
   }) => {
@@ -1942,6 +1956,29 @@ test.describe('game (index.html)', () => {
     await page.keyboard.down('KeyW');
     await expect.poll(async () => (await state(page)).speed, { timeout: 60000 }).toBeGreaterThan(2);
     await page.keyboard.up('KeyW');
+  });
+
+  test('?mode=frisor starts you behind the barber chair, where E opens the builder and a new haircut costs 100 kr (#2924)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    await page.goto('/play/?mode=frisor&clouds=off&sunrays=off&veg=low'); // no ?dev: a mode is for every player
+    await expectWebGL(page);
+    await pressStart(page);
+    await expect.poll(async () => (await state(page)).kr, { timeout: 60000 }).toBe(200);
+    await expect(page.locator('#mode-on')).toHaveText('Permanenten'); // a mode with no gateway has its plate too (#2220)
+    // the mode stands you within reach of the chair: E sits you down, with the builder on your hair only
+    await expect
+      .poll(async () => page.locator('#prompt').textContent(), { timeout: 60_000 })
+      .toMatch(/^ESit in the barber chair/);
+    await page.keyboard.press('KeyE');
+    await expect(page.locator('#look')).toBeVisible({ timeout: 60000 });
+    await page.keyboard.press('Digit2'); // Long
+    await page.keyboard.press('Enter'); // Cut
+    await expect.poll(async () => (await state(page)).kr, { timeout: 60000 }).toBe(100);
+    await expect(page.locator('#look')).toBeHidden();
+    expect(errors).toEqual([]);
   });
 
   test('?mode=vattenskoter puts you on the hire jetski on Slättsjön, and it rides off over the lake (#2786)', async ({

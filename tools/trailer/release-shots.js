@@ -106,7 +106,7 @@ const NEW = [
   shot('v07_door', 90, `const G = __G, X = __X, p = G.player; X.start(); X.mode('cine'); X.fov(42);
     for (const line of ['time noon', 'time hold', 'go torget', 'car volvo240']) G.commands.run(line, 'script');
     const c = G.cars[G.cars.length - 1]; if (!c) throw new Error('v07_door: no car parked');
-    clear(c, 25); c.owned = true;
+    clear(c, 25); c.keeper = 'player';
     const lx = -Math.cos(c.h), lz = -Math.sin(c.h), fx = Math.sin(c.h), fz = -Math.cos(c.h);   // the car's left (its driver's door) and its front
     p.x = c.x + lx * 2.2 - fx * 0.3; p.z = c.z + lz * 2.2 - fz * 0.3; __step(10); X.hideToast();
     const cx = c.x + lx * 3.6 + fx * 2.2, cz = c.z + lz * 3.6 + fz * 2.2;   // close to the door, a little ahead of it, so it swings towards the lens

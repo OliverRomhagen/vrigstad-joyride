@@ -107,7 +107,7 @@ export interface GalleryRange {
 /** What a round reads from the rest of the game. */
 export interface ShootingGalleryDeps {
   $(id: string): HTMLElement;
-  game: Pick<GameState, 'inCar' | 'titleCardT'>;
+  game: Pick<GameState, 'ride' | 'titleCardT'>;
   player: { readonly x: number; readonly z: number };
   readonly stars: number;
   toast(msg: string, secs?: number, cls?: string): void;
@@ -179,7 +179,7 @@ export class ShootingGallery {
   offers(): boolean {
     const { game, player } = this.g;
     return (
-      !game.inCar &&
+      !game.ride &&
       !this.round &&
       !this.isWaiting &&
       Math.hypot(player.x - GALLERY_SPOT.x, player.z - GALLERY_SPOT.z) < GALLERY_REACH_M
@@ -223,7 +223,7 @@ export class ShootingGallery {
           return 'The weapon is back with the range.';
         }
         const { game, player } = this.g;
-        if (game.inCar) return refuse(PRACTICE_REFUSAL.IN_CAR, 'Get out of the car to shoot.');
+        if (game.ride) return refuse(PRACTICE_REFUSAL.IN_CAR, 'Get out of the car to shoot.');
         if (this.g.stars > 0) return refuse(PRACTICE_REFUSAL.WANTED, 'Not with the police after you.');
         if (offRange(player.x, player.z))
           return refuse(PRACTICE_REFUSAL.NOT_AT_RANGE, 'Go to the range first: go range.');
@@ -268,7 +268,7 @@ export class ShootingGallery {
   private refusal() {
     const { game, player } = this.g;
     if (this.round || this.isWaiting) return refuse(GALLERY_REFUSAL.RUNNING, 'A round is already running.');
-    if (game.inCar) return refuse(GALLERY_REFUSAL.IN_CAR, 'Get out of the car to shoot.');
+    if (game.ride) return refuse(GALLERY_REFUSAL.IN_CAR, 'Get out of the car to shoot.');
     if (this.g.stars > 0) return refuse(GALLERY_REFUSAL.WANTED, 'Not with the police after you.');
     if (offRange(player.x, player.z)) return refuse(GALLERY_REFUSAL.NOT_AT_RANGE, 'Go to the range first: go range.');
     return undefined;
@@ -306,7 +306,7 @@ export class ShootingGallery {
     const isRoundJustOver = hadRound && !this.round;
     // Gripen! says it; walking off and the police coming each have their line, and getting into a car is walking off:
     // practice is on foot, as the command is, or the range's guns would drive all over its wide grounds
-    const isLeaving = game.inCar || offGrounds(player.x, player.z);
+    const isLeaving = game.ride || offGrounds(player.x, player.z);
     if (this.isPractising && (game.titleCardT > 0 || this.g.stars > 0 || isLeaving)) {
       this.endPractice();
       if (!game.titleCardT && !isRoundJustOver)
@@ -324,7 +324,7 @@ export class ShootingGallery {
       this.g.music.stop();
       return;
     }
-    if (game.inCar || offRange(player.x, player.z)) {
+    if (game.ride || offRange(player.x, player.z)) {
       this.end();
       this.g.music.stop();
       this.g.toast(VOID_LINE, VOID_TOAST_S);
