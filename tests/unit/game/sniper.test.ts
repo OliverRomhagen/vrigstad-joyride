@@ -33,6 +33,7 @@ function setup({
     screens: ModeSetup[] = [],
     perch = VARDSHUSET.perch,
     arena = { on: false },
+    you = { x: perch.x, z: perch.z }, // where you are: moved alone, as a car you drive moves while `player` stays
     firstPerson = {
       chosen: wasFirstPerson,
       choose(on: boolean) {
@@ -50,6 +51,7 @@ function setup({
       removeFighter: () => {},
     },
     player: { x: perch.x, z: perch.z, y: 0 },
+    you,
     groundAt: () => 0,
     onPerch: true,
     standOnPerch: () => {},
@@ -106,7 +108,7 @@ function setup({
     expect(people).toHaveLength(order.length);
   };
   if (hasArrived) arrive();
-  return { sniper, byRole, npcOf, run, screens, commands, cars, placed, people, arrive, firstPerson, arena };
+  return { sniper, byRole, npcOf, run, screens, commands, cars, placed, people, arrive, firstPerson, arena, you };
 }
 
 describe('Sniper', () => {
@@ -131,6 +133,13 @@ describe('Sniper', () => {
     damageFighter(byRole(PartyRole.TARGET)[0]!, 75);
     sniper.step(1 / 60);
     expect(sniper.report?.rating).toBe(MissionRating.SLARVIG);
+  });
+
+  it('ends once you drive off, though you on foot stay where you got into the car', () => {
+    const { sniper, you } = setup();
+    you.x += 300;
+    sniper.step(1 / 60);
+    expect(sniper.on).toBe(false);
   });
 
   it('isn’t seen standing in plain view while nobody has heard anything: nobody watches the tower', () => {

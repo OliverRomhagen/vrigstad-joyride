@@ -146,6 +146,8 @@ export interface SniperDeps {
   crowd: Pick<Crowd, 'addFighter' | 'removeFighter'>;
   /** where you stand, and your feet's height over the ground there (m) */
   player: { readonly x: number; readonly z: number; readonly y: number };
+  /** where you are: the car you drive, else you on foot, whose `player` stays where you got in */
+  readonly you: { readonly x: number; readonly z: number };
   groundAt(x: number, z: number): number;
   /** whether you stand on the scaffold's planks, up in the sky's light */
   readonly onPerch: boolean;
@@ -302,7 +304,7 @@ export class Sniper {
     const { g } = this;
     if (!this.isOn) return;
     const { perch } = this.mission;
-    if (Math.hypot(g.player.x - perch.x, g.player.z - perch.z) > LEAVE_M) {
+    if (Math.hypot(g.you.x - perch.x, g.you.z - perch.z) > LEAVE_M) {
       this.end();
       if (g.game.titleCardT <= 0) g.toast(END_LINE, LINE_S);
       return;
