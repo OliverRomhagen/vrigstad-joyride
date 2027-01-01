@@ -24,12 +24,12 @@ const READY_LINE = 'Ready to go'; // said, not shown: the button says Start
     aria-valuemin={0}
     aria-valuemax={100}
     aria-valuenow={percent}
-    aria-valuetext="{percent}%, {view.startLabel}"
+    aria-valuetext="{percent}%, {view.isStartReady || view.isStarting ? view.startLabel : view.stepLine}"
     style:--creep-ms="{view.aimMs}ms"
   >
-    <span class="label">{view.startLabel}</span>
+    <span class="label"><span class="words">{view.startLabel}</span></span>
     <span class="fill" style:transform="translateX({shift})">
-      <span class="label dark" style:transform="translateX({back})">{view.startLabel}</span>
+      <span class="label dark" style:transform="translateX({back})"><span class="words">{view.startLabel}</span></span>
     </span>
   </div>
 {/if}
@@ -64,13 +64,26 @@ const READY_LINE = 'Ready to go'; // said, not shown: the button says Start
   justify-content: center;
   padding: 0 14px;
   color: var(--ink);
-  white-space: nowrap;
+}
+.words {
+  /* the words themselves, not the flex box round them, so a line too long for a phone's button ends in an ellipsis */
+  min-width: 0;
   overflow: hidden;
+  white-space: nowrap;
   text-overflow: ellipsis;
 }
 .dark {
   color: #1a1a14;
   will-change: transform;
+}
+/* a touch smaller on a phone, so the longest jokes fit a 390 px screen whole; narrower ones end in the ellipsis */
+@media (max-width: 400px) {
+  .start-fill:not(.ready) {
+    font-size: 15px;
+  }
+  .start-fill:not(.ready) .label {
+    padding: 0 10px;
+  }
 }
 .ready > .label {
   visibility: hidden; /* the button under it is gold with its own Start already: only the closing fill shows */

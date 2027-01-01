@@ -28,7 +28,11 @@ const CREEP_SHARE = 0.85;
 const CREEP_SLACK = 3;
 /** How long the fill takes to reach where the load is when nothing creeps, such as a step done (ms). */
 const SETTLE_MS = 300;
-/** How long a step runs before Start shows jokes in place of its line (ms): a laptop never waits this long, a slow phone does. */
+/**
+ * How long a step runs before Start shows jokes in place of its line (ms): a laptop never waits this long, a slow phone
+ * does. A step that holds the page's thread gives no moment to switch, so one expected to run this long, by its weight
+ * and the pace of the load so far, shows them from its start.
+ */
 const JOKES_AFTER_MS = 1200;
 /** How long the fill takes to close up once Start is ready, before the plain button takes over from it (ms). */
 const HANDOFF_MS = 150;
@@ -74,8 +78,8 @@ export class LoadingView {
   isFillShown = $state(true);
   /** the step that runs has run past JOKES_AFTER_MS: Start shows the jokes until the next one */
   isLongWait = $state(false);
-  line = $state('');
-  private stepLine = $state<string>(START_TEXT.LOADING);
+  /** the line of the step Start waits on, for a screen reader: the fill shows the jokes in its place on a long wait */
+  stepLine = $state<string>(START_TEXT.LOADING);
   joke = $state('');
   isStartReady = $state(false);
   isStarting = $state(false); // Start was pressed while loading: it starts once ready
@@ -89,9 +93,12 @@ export class LoadingView {
   private jokeAt = 0;
   private jokeTimer: ReturnType<typeof setInterval> | null = null;
   private readonly toldFailures = new Set<string>();
+  /** failures told at once, such as two that waited for Start: each gets its FAILURE_SHOW_MS, one after the other */
+  private readonly failuresToShow: string[] = [];
   private failureTimer: ReturnType<typeof setTimeout> | null = null;
   private stepId: string | null = null;
   private longWaitTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly loadBeganAt = performance.now();
 
   constructor(
     private readonly loader: Loader,
@@ -142,13 +149,16 @@ export class LoadingView {
     if (to > this.aim) this.aimMs = step ? step.weight * CREEP_SLACK : SETTLE_MS;
     this.aim = Math.max(this.aim, to);
     if (current?.need === LoadNeed.START) this.stepLine = current.line;
-    if (step && step.id !== this.stepId) this.stepBegan(step.id);
+    if (step && step.id !== this.stepId) this.stepBegan(step, total);
   }
 
   /** A new step: Start names it, and shows the jokes if it runs long, until the next step or Start is ready. */
-  private stepBegan(id: string) {
+  private stepBegan(step: LoadPart, total: number) {
+    const id = step.id,
+      weightDone = this.progress * total,
+      expectedMs = weightDone > 0 ? (step.weight * (performance.now() - this.loadBeganAt)) / weightDone : 0;
     this.stepId = id;
-    this.isLongWait = false;
+    this.isLongWait = expectedMs > JOKES_AFTER_MS && this.jokeTimer !== null;
     if (this.longWaitTimer !== null) clearTimeout(this.longWaitTimer);
     this.longWaitTimer = setTimeout(() => {
       if (this.stepId === id && this.jokeTimer !== null) this.isLongWait = true;
@@ -165,10 +175,13 @@ export class LoadingView {
     }, HANDOFF_MS + 50);
   }
 
-  /** The sign checks again, as it shows only after Start. */
+  /**
+   * The sign checks again, as it shows only after Start: once the HUD has painted, so a failure that waited comes into a
+   * status region a screen reader already sees, and is read out, rather than one that arrives holding it.
+   */
   started() {
     this.isStarted = true;
-    this.read();
+    void untilPainted().then(() => this.read());
   }
 
   /** No new joke from now on: Start is ready, or the setup failed (#2196). */
@@ -183,7 +196,6 @@ export class LoadingView {
     const loader = this.loader,
       current = loader.current;
     this.progress = loader.startProgress;
-    this.line = current?.line ?? '';
     this.aimAt(current);
     if (loader.isStartReady && !this.isStartReady) {
       this.isStartReady = true;
@@ -202,12 +214,20 @@ export class LoadingView {
       // before Start there's nowhere to show it: it waits, and its time on the sign counts from Start
       if (!this.deps.isStarted()) continue;
       this.toldFailures.add(part.id);
-      this.failure = part.failure;
-      if (this.failureTimer !== null) clearTimeout(this.failureTimer);
-      this.failureTimer = setTimeout(() => {
-        this.failure = null;
-      }, FAILURE_SHOW_MS);
+      this.failuresToShow.push(part.failure);
     }
+    if (this.failureTimer === null) this.showNextFailure();
+  }
+
+  /** The sign shows the next failure waiting for FAILURE_SHOW_MS, then the one after it, until none is left. */
+  private showNextFailure() {
+    this.failure = this.failuresToShow.shift() ?? null;
+    this.failureTimer =
+      this.failure === null
+        ? null
+        : setTimeout(() => {
+            this.showNextFailure();
+          }, FAILURE_SHOW_MS);
   }
 
   // Held by its look and its text only: a press while loading works, as the game keeps it and starts once ready (#870),
