@@ -4,6 +4,8 @@
 // stands in its way; a door that swings open as they come up to it and shuts behind them; and stepping in through it and
 // out again, waiting in the doorway while someone stands where they would come out. When to go and where stays each NPC's
 // own. Plain data and rules, no three.js or DOM: render code draws the door and the body.
+
+import { pushOutOfBody } from '#game/sim/body-push';
 import { WALL_R_M } from './player';
 import { bodyRadius, bodyReach, type CarBody, nearestOnSpine } from './sim/car-body';
 import { type Gait, stepTowards, type Walker, type YardGround } from './yard-walk';
@@ -39,10 +41,16 @@ export interface DoorTiming {
 /** A plain door a person steps through, as Plåt-Pelle's hut door was first timed: the club's cottage's is the same. */
 export const HUT_DOOR: DoorTiming = { throughS: 1.2, swingS: 0.5, openM: 2.5, clearM: 1.2 };
 
+/** A door's share open (0 shut to 1) a step of dt s later, swinging towards open or shut at `timing`'s pace: every door
+ * a person goes through swings by it, a resident's and the salon's (salon-door.ts). */
+export function swingDoor(share: number, open: boolean, dt: number, timing: Pick<DoorTiming, 'swingS'>) {
+  return Math.min(1, Math.max(0, share + ((open ? 1 : -1) * dt) / timing.swingS));
+}
+
 /** Who a resident stops for: you, unless you're in a car, whatever walks, each list at the radius it collides with (m), and the cars. */
 export interface Bystanders {
   readonly you: Point;
-  readonly inCar: boolean;
+  readonly riding: boolean;
   readonly walkers: readonly { readonly list: readonly Point[]; readonly r: number }[];
   readonly cars: readonly CarBody[];
 }
@@ -129,19 +137,7 @@ export class HomeWalk<R extends Resident = Resident> {
    * True on contact. Never themselves, whom their own walk collides. */
   collide(o: Point, r: number): boolean {
     const b = this.body;
-    if (!b || o === b) return false;
-    const dx = o.x - b.x,
-      dz = o.z - b.z,
-      apart = r + this.gait.r;
-    if (Math.abs(dx) >= apart || Math.abs(dz) >= apart) return false;
-    const d = Math.hypot(dx, dz);
-    if (d >= apart) return false;
-    // dead on their middle: out the way they face
-    const nx = d > 1e-6 ? dx / d : Math.sin(b.h),
-      nz = d > 1e-6 ? dz / d : -Math.cos(b.h);
-    o.x = b.x + nx * apart;
-    o.z = b.z + nz * apart;
-    return true;
+    return !!b && o !== b && pushOutOfBody(o, r, b, this.gait.r);
   }
 
   /** Sets off along `route` from its waypoint `from`, its last the goal; `toDoor` when that is the door. The array is
@@ -195,7 +191,7 @@ export class HomeWalk<R extends Resident = Resident> {
     const o = this.who,
       { timing: t } = this,
       wanted = inside ? this.stepping || o.indoors < 1 : this.nearDoor(walking);
-    o.door = Math.min(1, Math.max(0, o.door + ((wanted ? 1 : -1) * dt) / t.swingS));
+    o.door = swingDoor(o.door, wanted, dt, t);
   }
 
   private nearDoor(walking: boolean) {
@@ -257,7 +253,7 @@ export class HomeWalk<R extends Resident = Resident> {
   private walksInto(ox: number, oz: number) {
     const { who: o, around: g } = this,
       { r } = this.gait;
-    if (!g.inCar && stepsInto(o, ox, oz, g.you, r + WALL_R_M)) return true;
+    if (!g.riding && stepsInto(o, ox, oz, g.you, r + WALL_R_M)) return true;
     for (const w of g.walkers) for (const p of w.list) if (stepsInto(o, ox, oz, p, r + w.r)) return true;
     for (const c of g.cars) {
       const reach = bodyReach(c) + bodyRadius(c) + r; // the box's corners too
@@ -273,7 +269,7 @@ export class HomeWalk<R extends Resident = Resident> {
   private doorTaken() {
     const { who: o, around: g } = this,
       { r } = this.gait;
-    if (!g.inCar && Math.hypot(o.x - g.you.x, o.z - g.you.z) < r + WALL_R_M) return true;
+    if (!g.riding && Math.hypot(o.x - g.you.x, o.z - g.you.z) < r + WALL_R_M) return true;
     for (const w of g.walkers) for (const p of w.list) if (Math.hypot(o.x - p.x, o.z - p.z) < r + w.r) return true;
     for (const c of g.cars) {
       const reach = bodyReach(c) + bodyRadius(c) + r;

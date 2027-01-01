@@ -37,6 +37,7 @@ import type { MeleeMove } from './sim/melee';
 import type { NoteId } from './sim/notes';
 import type { Perf } from './sim/perf';
 import type { Speech } from './sim/speech';
+import type { SniperReport } from './sniper';
 import type { GameState, ViewState } from './state';
 import type { StreetLamps } from './street-lamps';
 import type { Owner } from './yard-owner';
@@ -57,6 +58,12 @@ export interface TestHookDeps {
   readonly cockpit: boolean; // the camera is in the driver's seat (#473)
   readonly rider: BikeRider['state']; // you on the motocross bike: getting on, riding, off, and how high it flies (#299)
   readonly carEntry: CarEntry['state']; // climbing into a car or out of it, and how far its door is open; null while nothing climbs (#548)
+  readonly dive: {
+    readonly active: boolean;
+    readonly fromM: number;
+    readonly last: { readonly kind: string; readonly score: number } | null;
+    readonly backS: number;
+  }; // a dive off the tower under way (#2603) and from how high (m), the last one's kind and score, and the s until it puts you back on the ladder
   readonly climb: { readonly ladder: number; readonly t: number } | null; // the ladder you're on (0 the diving tower's, then the jetty's bathing ladders) and how high up it your feet are (m); null off every ladder (#2603)
   readonly firstPerson: boolean; // the camera is at your eyes on foot
   readonly swing: MeleeMove | null; // the melee move under way (a shove, a kick, the shovel's swing), or null (#2185)
@@ -75,6 +82,8 @@ export interface TestHookDeps {
   readonly pixelRatio: number; // what the canvas is drawn at (sim/pixel-ratio.ts)
   readonly pickadoll: object | null; // the weapons: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
   readonly gallery: object | null; // a round at the range, whether it runs, its score, the time left and the lit boards (#545)
+  // prickskytt (src/game/sniper.ts): how the exercise stands (calm, alarm, won, failed), the verdict once won, how many are painted and how many funktionärer are suspicious; null while it is off
+  readonly sniper: SniperReport | null;
   // the arena (src/game/arena.ts): whether it is on, how many cars drive in traffic and how many people walk, how many Halmgubbar and obstacles are spawned, the challenge round's state (running, won, lost), how many Halmgubbar are up and how many aim, and the first Halmgubbe's fighter
   readonly arena: {
     readonly on: boolean;
@@ -89,13 +98,14 @@ export interface TestHookDeps {
   };
   readonly gunBench: object | null; // the range's gun bench (#511): whether it's open, on which gun, how many needed parts are off, and builds tried
   readonly rc: object | null; // once the RC toys' code runs: the toy you steer, the remote's signal, how often a toy broke, where the RC car, plane and helicopter are, and how the plane and the helicopter last came down; with ?lab=multiplayer, its stand and the others' toys as drawn here
+  readonly pastorn: { x: number; z: number; node: string | null }; // where Pastorn strolls, and the node of his conversation you're at, null when you aren't talking (#719)
   readonly gateway: { near: GatewayId | null; on: GatewayId | null; reading: NoteId | null }; // the gateway in reach and the one whose mode you're in, by id (#2211), and the note open to read (#2677)
   readonly rings: object | null; // once the ring course's code runs (#2068): whether you fly it, the next ring (0-based), the run's clock and penalties (s), the best total kept, and the last finished run
   readonly trial: object | null; // once the challenges' code runs: the RC car's time trial, as `rings` is, with each lap's time
   readonly delivery: object | null; // once the challenges' code runs: the RC helicopter's delivery round: whether it is on, carrying, the next drop (0-based), the clock (s), parcels broken, the best kept and the last finished round
   readonly donuts: object | null; // ?lab=donuts once its code runs: whether a run is on, its score, multiplier and turns
   readonly heist: object | null; // ?lab=heist once its code runs: the heist's phase, whether you carry the loot, how lit you stand, and each patrol's mode
-  readonly witnesses: object | null; // ?lab=witnesses once its code runs: deeds done, people witnessing and calling now, calls through, and who saw and heard the last deed
+  readonly witnesses: object | null; // the witnesses: deeds done, people witnessing and calling now, calls through, and who saw and heard the last deed
   readonly bassBoxSeat: { near: boolean; on: boolean; fired: number; mode: string; shots: number } | null; // ?lab=crews once its code runs: a box you could climb onto, whether you man one, what it fires (music or fire) and its blasts and paint shots (#2140)
   readonly crews: CrewsReport | null; // ?lab=crews once its code runs: each crew's mode (HANG, BOARD, CRUISE, STRANDED), laps left and its car
   readonly knallen: KnallenReport | null; // ?lab=knallen once its code runs: what Knallen is doing and where, the day's stops, and what Draugr is doing
@@ -397,6 +407,7 @@ export function installTestHook(g: TestHookDeps) {
         rider: g.rider,
         carEntry: g.carEntry,
         climb: g.climb && { ladder: g.climb.ladder, t: g.climb.t },
+        dive: g.dive,
         firstPerson: g.firstPerson,
         styled: g.styled,
         remotePlayers: g.remotePlayers,
@@ -436,10 +447,12 @@ export function installTestHook(g: TestHookDeps) {
         },
         pickadoll: g.pickadoll,
         gallery: g.gallery,
+        sniper: g.sniper,
         arena: g.arena,
         gunBench: g.gunBench,
         rc: g.rc,
         gateway: g.gateway,
+        pastorn: g.pastorn,
         rings: g.rings,
         trial: g.trial,
         delivery: g.delivery,

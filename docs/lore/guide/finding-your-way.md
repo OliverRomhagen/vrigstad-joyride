@@ -12,4 +12,4 @@ On a touch screen the map can't be opened yet, so you can't set a waypoint there
 
 ## The minimap
 
-The minimap in the corner shows a couple of hundred metres around you, with your yellow arrow in the middle. Other cars are small white squares, and [police cars](police.md) flash red and blue. The safehouses are green houses and [Skroten](../places/skroten.md) an orange square, and both stay on the rim when they're far away, so you can always find them. [Kiosken](../places/kiosken.md) is the yellow circle.
+The minimap in the corner shows a couple of hundred metres around you, with your yellow arrow in the middle. Other cars are small white squares, and [police cars](police.md) flash red and blue. The safehouses are green houses and [Skroten](../places/skroten.md) an orange square, and both stay on the rim when they're far away, so you can always find them. [Kiosken](../places/kiosken.md) is the yellow circle. While you steer one of Lillebror's RC toys, the minimap zooms out to show how far its remote reaches, and darkens past it. The toy is a small yellow ring.

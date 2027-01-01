@@ -6,19 +6,20 @@ import { type Grime, refined } from '#game/cast/body';
 import { DOG_TAIL_AT, type Dog, type DogLeg, DogMode, dogLegs, dogParts, dogTailParts } from '#game/yard-dog';
 import { paintGrimeTogether } from './cast-mesh';
 import type { CatMeshMaker } from './cat-meshes';
-import { type Gait, type GaitMix, gaitAngle, gaitBob, gaitMix, ramp, TAU } from './four-legged-gait';
+import { type Gaits, legSwing, ramp, swingFourLegs } from './four-legged-gait';
 import { boxGeo, paintMat } from './models';
 import { type Pose, Smoothing } from './smoothing';
 
 // his gaits, a terrier's, as the cats' are built (cat-pose.ts): an amble about the yard, a brisk, springy trot with his
 // diagonal legs together when he comes to greet you or plays, and a gallop when he's after you. About two strides a second
 // at his amble (1.1 m/s), three and a half at his greeting trot (2.6) and four at a chase (6.5)
-const WALK: Gait = { strideM: 0.5, legs: [0.25, 0.75, 0, 0.5], swing: 0.35, bobM: 0.01, bobsPerStride: 2 },
-  TROT: Gait = { strideM: 0.75, legs: [0, 0.5, 0.5, 0], swing: 0.6, bobM: 0.03, bobsPerStride: 2 },
-  GALLOP: Gait = { strideM: 1.6, legs: [0.5, 0.6, 0, 0.1], swing: 0.9, bobM: 0.06, bobsPerStride: 1 };
-// a walk becomes a trot above 1.6 m/s, and a trot a gallop above 4.5, each crossfaded over 0.3 m/s either side
-const GAIT_SPEEDS = { trotFromMs: 1.6, gallopFromMs: 4.5, blendMs: 0.3 };
-const _mix: GaitMix = { walk: 1, trot: 0, gallop: 0 };
+const GAITS: Gaits = {
+  walk: { strideM: 0.5, legs: [0.25, 0.75, 0, 0.5], swing: 0.35, bobM: 0.01, bobsPerStride: 2 },
+  trot: { strideM: 0.75, legs: [0, 0.5, 0.5, 0], swing: 0.6, bobM: 0.03, bobsPerStride: 2 },
+  gallop: { strideM: 1.6, legs: [0.5, 0.6, 0, 0.1], swing: 0.9, bobM: 0.06, bobsPerStride: 1 },
+  // a walk becomes a trot above 1.6 m/s, and a trot a gallop above 4.5, each crossfaded over 0.3 m/s either side
+  speeds: { trotFromMs: 1.6, gallopFromMs: 4.5, blendMs: 0.3 },
+};
 const SPEED_EASE = 5, // his legs catch up with his speed at this rate (per s): only the drawing eases, not where he is
   MOVING_FROM_MS = 0.3; // below this speed his legs ease to standing (m/s)
 const GALLOP_ROCK_RAD = 0.07; // galloping, he rocks front up and down this far with each bound
@@ -105,12 +106,10 @@ export class YardDogMesh {
   private pitch = 0;
   private lastS = 0;
   private speed = 0; // how fast his legs think he goes (m/s), easing after his speed
-  private stride = 0; // where in his stride he is (rad)
-  // what his steps do to his body this frame, set by step(): how far they lift him (m), how far a gallop rocks him front up
-  // (rad), and how far to lower him so a foot stays on the ground (m)
-  private bob = 0;
+  // where in his stride he is, and what his steps do to his body this frame, set by step(): how far they lift him and
+  // lower him so a foot stays on the ground (m), and how far a gallop rocks him front up (rad)
+  private readonly swing = legSwing();
   private rock = 0;
-  private drop = 0;
 
   constructor(g: YardDogMeshDeps) {
     this.g = g;
@@ -155,7 +154,8 @@ export class YardDogMesh {
     this.lastS = t;
     this.smoothing.between(dog, alpha, _at);
     this.step(dog.mode === DogMode.LEAP ? null : dog.speed, dt);
-    const { bob, rock, drop } = this;
+    const { rock } = this,
+      { bob, drop } = this.swing;
     this.pitch += ((dog.mode === DogMode.PETTED ? SIT_PITCH : 0) - this.pitch) * Math.min(1, dt * SIT_EASE);
     const hop =
         dog.mode === DogMode.LEAP
@@ -186,28 +186,9 @@ export class YardDogMesh {
   // leap (null), as a cat's are in a hop, his speed held so he lands running; and sets what his steps do to his body
   private step(ms: number | null, dt: number) {
     if (ms !== null) this.speed += (ms - this.speed) * Math.min(1, dt * SPEED_EASE);
-    const sp = this.speed,
-      { walk, trot, gallop } = gaitMix(GAIT_SPEEDS, sp, _mix),
-      moving = ms === null ? 0 : ramp(sp, 0, MOVING_FROM_MS),
-      strideM = WALK.strideM * walk + TROT.strideM * trot + GALLOP.strideM * gallop;
-    this.stride = (this.stride + (dt * TAU * sp) / strideM) % TAU;
-    let reach = 0; // the share of a leg's length the most upright one reaches down
-    for (let i = 0; i < this.legs.length; i++) {
-      const a =
-        (gaitAngle(WALK, this.stride, i) * walk +
-          gaitAngle(TROT, this.stride, i) * trot +
-          gaitAngle(GALLOP, this.stride, i) * gallop) *
-        moving;
-      this.legs[i].rotation.x = a;
-      reach = Math.max(reach, Math.cos(a));
-    }
-    this.bob =
-      (gaitBob(WALK, this.stride) * walk + gaitBob(TROT, this.stride) * trot + gaitBob(GALLOP, this.stride) * gallop) *
-      moving;
-    this.rock = GALLOP_ROCK_RAD * Math.sin(this.stride) * gallop * moving;
-    // only a walk keeps a foot on the ground: lowered as his legs swing out, a trot's spring and a gallop's bound would
-    // flatten into a dip, or pump him 13 cm up and down. A trotting or galloping leg keeps its length, as a cat's does
-    this.drop = this.legs[0].position.y * (1 - reach) * walk;
+    const moving = ms === null ? 0 : ramp(this.speed, 0, MOVING_FROM_MS),
+      { stride, mix } = swingFourLegs(GAITS, this.legs, this.speed, moving, dt, this.swing);
+    this.rock = GALLOP_ROCK_RAD * Math.sin(stride) * mix.gallop * moving;
   }
 }
 

@@ -59,7 +59,7 @@ export interface GunBenchStandDeps {
   body: HTMLElement;
   panels: Pick<Panels, 'register' | 'open' | 'close'>;
   commands: Pick<Commands, 'register' | 'execute'>;
-  game: Pick<GameState, 'inCar' | 'pcar' | 'inventory' | 'titleCardT'>;
+  game: Pick<GameState, 'ride' | 'inventory' | 'titleCardT'>;
   player: { x: number; z: number };
   /** puts you on foot at (x, z) facing h, stopped, the camera behind you */
   standAt(x: number, z: number, h: number): void;
@@ -151,7 +151,7 @@ export class GunBenchStand {
   /** E at the vise: the bench, while it can open there. */
   get offer(): Offer | null {
     const { game, player } = this.g;
-    if (this.bench.isOpen || game.inCar || this.g.stars() > 0) return null;
+    if (this.bench.isOpen || game.ride || this.g.stars() > 0) return null;
     // at the vise, or still where the bench put you last, so it opens again after Prova or Avbryt
     const near =
       Math.hypot(player.x - GUN_BENCH.x, player.z - GUN_BENCH.z) < BENCH_REACH_M ||
@@ -176,7 +176,7 @@ export class GunBenchStand {
     this.settle();
     this.screen.update();
     const { player, game } = this.g,
-      you = game.inCar && game.pcar ? game.pcar : player; // driving off from the bench takes its lamp out too
+      you = game.ride ?? player; // riding off from the bench takes its lamp out too
     this.g.view3d.near(Math.hypot(you.x - GUN_BENCH.x, you.z - GUN_BENCH.z));
     this.g.view3d.draw(this.bench.shown, this.bench.weapon, this.g.now());
     if (this.bench.isOpen) this.g.view3d.placeCamera(camera);
@@ -187,7 +187,7 @@ export class GunBenchStand {
     if (!this.bench.isOpen) return;
     const { game, player } = this.g;
     if (
-      game.inCar ||
+      game.ride ||
       this.g.stars() > 0 ||
       game.titleCardT > 0 ||
       Math.hypot(player.x - STAND_X, player.z - STAND_Z) > STAND_SLACK_M
@@ -197,7 +197,7 @@ export class GunBenchStand {
 
   private open() {
     const { game, player, weapons, commands } = this.g;
-    if (game.inCar) return refuse(BenchRefusalCode.IN_CAR, 'Get out of the car first.');
+    if (game.ride) return refuse(BenchRefusalCode.IN_CAR, 'Get out of the car first.');
     if (this.g.stars() > 0) return refuse(BenchRefusalCode.WANTED, 'Not with the police after you.');
     if (Math.hypot(player.x - GUN_BENCH.x, player.z - GUN_BENCH.z) > BENCH_REACH_M + STAND_ALONG_M)
       return refuse(BenchRefusalCode.NOT_AT_BENCH, 'Go to the gun bench in the range’s pavilion first.');

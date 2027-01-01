@@ -251,7 +251,9 @@ export class CarMeshes {
         ? blob(mesh, RC_BLOB_W_M, RC_BLOB_L_M)
         : T.saddle
           ? blob(mesh, SADDLE_BLOB_W_M, SADDLE_BLOB_L_M)
-          : blob(mesh, 2.8, 5.8);
+          : type === 'buss'
+            ? blob(mesh, 4, 16)
+            : blob(mesh, 2.8, 5.8);
     if (T.twoWheel) this.bikeBlobs.set(car, { blob: shadow, y: shadow.position.y });
     if (type === 'polis') {
       const bar = new THREE.Mesh(barGeo, barMat);

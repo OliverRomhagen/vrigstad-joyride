@@ -49,12 +49,12 @@ export const LAB_EXPERIMENTS = [
     name: 'Crews: EPA-gänget hang behind Hemköp and cruise the village in their gang EPA',
     cost: 'A small extra download; one more car, and three people drawn in three draw calls each with their shadows',
   },
-  {
-    id: 'witnesses',
-    name: 'Witnesses: a stolen car, a knock-down or a shot costs a star only when someone sees or hears it, and calls',
-    cost: 'A small extra download; at each crime, at most 16 rays through the physics world, and as many a step while those who heard it look round; the police see you as in the night heist',
-  },
   { id: 'donuts', name: 'Donut challenge', cost: 'Nothing: score your donuts on the car park, by the raggare' },
+  {
+    id: 'horses',
+    name: 'Horses: three farm horses graze in a paddock by Månsagården, and E pets one over the fence',
+    cost: 'A small extra download; three horses drawn, about 500 triangles in eight draw calls each, and their paddock’s fence, gate and trough',
+  },
 ] as const satisfies readonly LabExperiment[];
 
 export type LabId = (typeof LAB_EXPERIMENTS)[number]['id'];

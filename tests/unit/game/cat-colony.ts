@@ -11,7 +11,7 @@ export type CollideStub = (o: { x: number; z: number }, r: number) => boolean;
 export function colony(water: (x: number, z: number) => boolean = () => false, collide: CollideStub = () => false) {
   const toasts: string[] = [];
   const player = { x: 0, z: 0, speed: 0, h: 0 };
-  const drive = { inCar: false, pcar: null as CatCar | null, cars: [] as CatCar[] };
+  const drive = { riding: false, pcar: null as CatCar | null, cars: [] as CatCar[] };
   const bulten = { at: null as { x: number; z: number } | null };
   const pockets = { treats: 0 };
   const keys: { run?: boolean } = {};
@@ -36,8 +36,8 @@ export function colony(water: (x: number, z: number) => boolean = () => false, c
     keys,
     joy: { on: false },
     plateOpen: false,
-    get inCar() {
-      return drive.inCar;
+    get riding() {
+      return drive.riding;
     },
     get pcar() {
       return drive.pcar;
