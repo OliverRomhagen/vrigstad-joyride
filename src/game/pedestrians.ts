@@ -176,7 +176,7 @@ export interface Dodge {
 }
 
 /** A car as the crowd sees it: its body, and how it's moving, to tell one coming at someone. */
-export type CrowdCar = CarBody & Pick<Car, 'v' | 'vh' | 'mode'>;
+export type CrowdCar = CarBody & Pick<Car, 'v' | 'vh' | 'mode'> & { readonly T: { readonly toy?: boolean } }; // T.toy: an RC toy, stepped round
 /** Whether n is on the phone to the police about something they saw (lab witnesses). */
 const calling = (n: Npc) => n.witness?.mode === WitnessMode.CALLING;
 const pickFrom = <T>(roll: () => number, a: readonly T[]): T => a[Math.floor(roll() * a.length)];
@@ -855,6 +855,7 @@ export class Crowd {
   private spotCar(n: Npc) {
     for (const c of this.g.cars) {
       if (c.mode === CarMode.AI || c.mode === CarMode.CREW) continue; // a crew's car keeps to its lap as traffic does
+      if (c.T.toy) continue; // an RC toy weighs two kilos: stepped round, not jumped from (Lillebror's waits for them)
       const pathHalfM = bodyRadius(c) + PERSON_RADIUS_M + DODGE_MARGIN_M;
       _dodgeRule.pathHalfM = pathHalfM;
       if (!carComing(n, c.x, c.z, c.vh, c.v, _dodgeRule, _incoming)) continue;
