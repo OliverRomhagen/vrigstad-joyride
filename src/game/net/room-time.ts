@@ -74,6 +74,8 @@ export interface RoomClock {
   utcNow(): number;
   /** the room's time moved this player's clock; `jumped` when it went there at once rather than easing */
   moved(jumped: boolean): void;
+  /** whether the game has started: before Start the game moves no clock but Swedish time, which the page sets */
+  started(): boolean;
 }
 
 /** As the host: which snapshots carry the time, and what it says. */
@@ -96,7 +98,7 @@ export class TimeSender {
     const now: RoomTime = {
         at: Math.round(at),
         offsetH: swedishNow ? swedishUtcOffsetH(at) : c.clock.real!.utcOffsetH,
-        running: pace.running,
+        running: pace.running && (swedishNow || c.started()), // on the title screen a game-day clock stands
         speed: pace.speed,
         swedish: !!pace.real,
       },

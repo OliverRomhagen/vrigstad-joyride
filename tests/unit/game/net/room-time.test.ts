@@ -8,13 +8,23 @@ const FRAME_MS = 16;
 const BAD: Link = { lagMs: 80, jitterMs: 60, loss: 0.2 }; // worse than most home networks
 const JULY_NOON = Date.UTC(2026, 6, 15, 10); // 12:00 Swedish summer time
 const MIN_MS = 60_000;
+const HIDDEN_TIMER_MS = 1000; // how often a hidden tab's timers run
 /** a snapshot stamped `t`, standing at Torget, for a message a test sends itself */
 const snapAt = (t: number) => ({ t, x: 0, z: 0, h: 0, vh: 0, v: 0, y: 0, phase: 0, hidden: false, car: null });
 
 /** A room of players, each with a session and a clock of the time of day, over the loopback connector. */
 function room(link: Partial<Link> = {}) {
   const hub = new LoopbackHub(link),
-    players: { playing: boolean; session: Session; day: RoomClock; skewMs: number; jumps: number }[] = [];
+    players: {
+      playing: boolean;
+      drawing: boolean;
+      started: boolean;
+      session: Session;
+      day: RoomClock;
+      skewMs: number;
+      jumps: number;
+      unseenAt: number; // when a hidden player's timer last passed their clock
+    }[] = [];
   let now = 0;
 
   /** `hour`: where this player's own clock starts; `skewMs`: how far their computer's clock is from the true time */
@@ -27,8 +37,19 @@ function room(link: Partial<Link> = {}) {
         moved: jumped => {
           if (jumped) player.jumps++;
         },
+        started: () => player.started,
       },
-      player = { playing: true, session: null as unknown as Session, day, skewMs, jumps: 0, transport };
+      player = {
+        playing: true,
+        drawing: true,
+        started: true,
+        session: null as unknown as Session,
+        day,
+        skewMs,
+        jumps: 0,
+        transport,
+        unseenAt: 0,
+      };
     player.session = new Session({
       transport,
       clock: () => now + player.skewMs,
@@ -62,14 +83,22 @@ function room(link: Partial<Link> = {}) {
     return player;
   }
 
-  /** Runs every player's frames for `ms`: each steps its own clock by the frame, as the game's steps do, then its session. */
+  /**
+   * Runs every player's frames for `ms`: each steps its own clock by the frame, as the game's steps do, then its session.
+   * One not `drawing` (a hidden tab) has only its backup timer, about once a second, which passes the clock by the time
+   * since it last did, as the loop's passTimeUnseen does, and runs the session. Before Start nothing steps the clock.
+   */
   function run(ms: number, each: () => void = () => {}) {
     for (const end = now + ms; now < end; ) {
       now += FRAME_MS;
       hub.advance(now);
       for (const p of players) {
         if (!p.playing) continue;
-        stepClock(p.day.clock, p.day.pace, FRAME_MS / 1000);
+        if (p.drawing) p.unseenAt = now;
+        else if (now - p.unseenAt < HIDDEN_TIMER_MS) continue;
+        const dt = p.drawing ? FRAME_MS : now - p.unseenAt;
+        p.unseenAt = now;
+        if (p.started) stepClock(p.day.clock, p.day.pace, dt / 1000);
         p.session.update();
       }
       each();
@@ -137,6 +166,45 @@ describe("the host's time of day in a room", () => {
     expect(Math.abs(momentOf(guest.day.clock)! - host.day.utcNow()) / 1000).toBeLessThan(1);
   });
 
+  it("keeps a guest's sky running smoothly while the host's page is in the background off Swedish time", () => {
+    const { join, run } = room(BAD),
+      host = join('h', 14),
+      guest = join('g', 8);
+    for (const speed of [1, 20, 200]) {
+      host.drawing = true;
+      host.day.clock.hour = 14; // the host's `time 14`, and `time speed`
+      host.day.pace.speed = speed;
+      run(2000);
+      const jumps = guest.jumps;
+      host.drawing = false; // hidden: no frames, only the backup timer
+      let last = momentOf(guest.day.clock)!,
+        backwards = 0;
+      run(30_000, () => {
+        const at = momentOf(guest.day.clock)!;
+        backwards = Math.max(backwards, last - at);
+        last = at;
+      });
+      expect(backwards, `${speed}×`).toBe(0);
+      expect(guest.jumps, `${speed}×`).toBe(jumps); // no jump: the host's clock ran on as it said
+      // behind by the least lag, 80 ms, and up to a second of the host's timer between passes
+      expect(apartS(host, guest), `${speed}×`).toBeLessThan(1.5 * speed);
+    }
+  });
+
+  it("holds a guest's clock while the host is on the title screen, where a game-day clock stands", () => {
+    const { join, run } = room(),
+      host = join('h', 14),
+      guest = join('g', 8);
+    host.started = false;
+    run(2000);
+    expect(guest.day.pace).toMatchObject({ running: false, fromHost: true });
+    expect(apartS(host, guest)).toBeLessThan(0.001);
+    host.started = true; // Start
+    run(1000);
+    expect(guest.day.pace.running).toBe(true);
+    expect(apartS(host, guest)).toBeLessThan(1);
+  });
+
   it("takes the time only from the host, never from a guest's word", () => {
     const { join, run } = room(),
       host = join('h', 14),
@@ -202,6 +270,7 @@ describe("the host's time of day in a room", () => {
         pace: makePace(),
         utcNow: () => JULY_NOON,
         moved: () => {},
+        started: () => true,
       },
       held = { offsetH: 2, running: false, speed: 1, swedish: false };
     follower.heard({ ...held, at: JULY_NOON }, 2000, 50, 2100);

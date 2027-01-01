@@ -404,6 +404,17 @@ export class GameLoop {
     this.drawnPaused = false;
   }
 
+  /**
+   * While paused, passes the time of day by the real time since the last frame, as the next frame would: a hidden tab
+   * draws no frames, and a room's host's clock runs on for its guests all the same, as its backup timer calls this
+   * (net/start.ts). The next frame then passes only the time after it.
+   */
+  passTimeUnseen(now = performance.now()) {
+    if (!this.g.game.paused) return;
+    if (this.g.passPausedTime((now - this.last) / 1000)) this.drawnPaused = false;
+    this.last = now;
+  }
+
   // a line that waits for the toast and any title card to clear, so it doesn't cut off what was just said; lines queued in the same step show one after another
   sayLater = (line: string) => {
     this.laterLines.push(line);

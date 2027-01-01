@@ -130,6 +130,8 @@ export interface MultiplayerDeps {
   menuTab: () => MenuTab | null;
   /** the game's time of day: a guest's runs at the host's (./room-time.ts) */
   time: RoomClock;
+  /** passes the time of day while paused with no frames drawn (a hidden tab), so a host's runs on for its guests */
+  passTimeUnseen: () => void;
 }
 
 /** This player in a room, as the game's loop sees it. */
@@ -260,7 +262,9 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
   // timers run about once a second, inside SILENT_MS; a phone that suspends the page altogether still drops out, and
   // comes back when it returns.
   const backup = setInterval(() => {
-    if (performance.now() - lastUpdate > BACKUP_MS) step();
+    if (performance.now() - lastUpdate <= BACKUP_MS) return;
+    g.passTimeUnseen(); // first, so the snapshot carries the time as it is
+    step();
   }, BACKUP_MS);
   // run by each frame of the game
   function update() {

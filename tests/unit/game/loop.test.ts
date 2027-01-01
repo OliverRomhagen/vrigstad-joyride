@@ -176,6 +176,22 @@ describe('GameLoop', () => {
     expect(stepDay).not.toHaveBeenCalled(); // no step runs while paused
   });
 
+  it('passes the paused time of day with no frames drawn once, and draws again when the sky changed', () => {
+    const passPausedTime = vi.fn((_frameS: number) => false),
+      showPaused = vi.fn(),
+      { loop, frame, game } = makeLoop({ passPausedTime, showPaused });
+    loop.passTimeUnseen(1000); // playing: the steps move the clock
+    expect(passPausedTime).not.toHaveBeenCalled();
+    game.paused = true;
+    frame(1000); // the menu opens, then the tab is hidden: no frames
+    passPausedTime.mockReturnValueOnce(true);
+    loop.passTimeUnseen(2000); // the room's backup timer, a second later
+    expect(passPausedTime.mock.calls[1][0]).toBeCloseTo(1);
+    frame(2100); // back: this frame passes only what came after
+    expect(passPausedTime.mock.calls[2][0]).toBeCloseTo(0.1);
+    expect(showPaused).toHaveBeenCalledTimes(2); // the sky changed while hidden: drawn again
+  });
+
   it('chases you by the on-foot rules on foot, and by the car rules inside a safehouse', () => {
     const update = vi.fn((_dt: number, _target: unknown, _speed: number, _onFoot: boolean) => false),
       places: { inside: object | null } = { inside: {} },
