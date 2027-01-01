@@ -14,7 +14,7 @@ import { BassBoxMode } from '#game/sim/parts/bass-box';
 import { Keeper, type RideControl } from '#game/sim/riding';
 import { toastSecs } from '#game/sim/toast-secs';
 import { ToyKind } from '#game/sim/toy-kinds';
-import { Locomotion } from '#game/sim/vehicle-spec';
+import { Locomotion, specFor } from '#game/sim/vehicle-spec';
 import { newStamina, STAMINA_S } from '#game/stamina';
 import { newGameState, newViewState } from '#game/state';
 import { throwDriver } from '#game/thrown-driver';
@@ -449,6 +449,16 @@ describe('Actions.action', () => {
     t.a.action();
     expect(t.calls).not.toContain('offer 2000');
     expect(t.game.pcar).toBe(yours);
+  });
+
+  it('leaves the bus at its stop: neither E nor enter gets you in, and a car behind it is taken (#194)', () => {
+    const bus = parked({ x: 0.9, type: 'buss', T: specFor('buss') }),
+      t = actions({ cars: [bus] });
+    t.a.action();
+    expect(t.commands.execute('enter', 'test').ok).toBe(false);
+    expect(t.game.inCar).toBe(false);
+    const car = parked({ x: -2 });
+    expect(actions({ cars: [bus, car] }).a.nearestCar()).toBe(car);
   });
 
   it('takes the nearer car over the one you got out of, away from the lot', () => {
