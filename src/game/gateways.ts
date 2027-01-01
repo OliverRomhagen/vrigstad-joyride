@@ -76,6 +76,8 @@ export interface GatewaysDeps {
   modeLoaded(gateway: string): boolean;
   /** the download of that code failed, so it never loads before a reload: E says so instead of waiting. None does, without it */
   modeFailed?(gateway: string): boolean;
+  /** why a panel's lines would be refused now (the wand out), from its command's own rule, asked before E turns you to face its way; none is, without it */
+  panelRefusal?(gateway: string): string | null;
   /** ?lab=multiplayer: in a room, a lab gateway shows only to a player who has its lab on, until a room's labs are the host's (#2212) */
   readonly inRoom: boolean;
   commands: Pick<Commands, 'executeLines'>;
@@ -422,6 +424,12 @@ export class Gateways {
       // back to what it opens (the salon’s closet), as the panel's camera stands in front of you: facing it, the camera would be in its doors
       const { x, z } = this.g.player;
       if (!atPanel(s, x, z)) return;
+      // refused, you stay as you were: not turned from it, nor taken off a bike, for nothing
+      const why = this.g.panelRefusal?.(s.gateway.id);
+      if (why) {
+        this.g.toast(why, 2.5);
+        return;
+      }
       this.g.standAt(x, z, s.h);
       const stopped = this.run(s.gateway.lines);
       if (stopped) this.g.toast(stopped.split('\n').at(-1)!, 2.5);

@@ -73,7 +73,7 @@ import { DivingTower } from '#world/diving-tower';
 import { BUILDING_CELL_M, BuildingIndex, type StandingSolid } from '#world/buildings';
 import { type RoofEdge, Roofs } from '#world/roofs';
 import { inRoom, openRoom, type Room, roomAt, roomFloorAt } from '#world/rooms';
-import { salonRoom, salonSign, salonSolids } from '#world/salon';
+import { salonRoom, salonSolids, withSalonSign } from '#world/salon';
 import { pizzeriaFrontBase, pizzeriaRoom, pizzeriaSolids } from '#world/pizzeria';
 import { raceTrackMesh } from '#world/mesh/race-track-mesh';
 import { groundStripMesh } from '#world/mesh/tallasen-ground';
@@ -713,7 +713,7 @@ addLandmarks(scene, { heightfield, litWindows, windowSpill, boardSeams: celShade
 freeChurchModels = null;   // their triangles are in the landmarks' mesh: the parsed models needn't stay for the visit
 const houses = addBuildings(scene, D, heightfield, { rnd, pick, maxAnisotropy, addedKeys, skip: [SKROT_HALL, ...LANDMARKS.flatMap(l => l.at)], shopfronts: shopfrontByBuilding, noDoorAt: SAFEHOUSES.map(([, x, z]) => ({ x, z })), roads, outbuildingDoorsAt, houseStyleAt, flatWalls: celShaded, boardSeams: celShaded, toonWindows: celShaded, windowFramesM: celShaded ? (coarse ? WINDOW_FRAMES_COARSE_M : WINDOW_FRAMES_M) : 0, litWindows, windowSpill });   // rolls rnd() for the house colours, before any tree spot
 let shopfrontMeshes = addShopfronts(scene, shopfrontsAtLoad, hAt);
-const signsOn = (d: WorldData) => [...withLandmarkSigns(planSigns(d, heightfield, roads, outbuildingDoorsAt, houseStyleAt), d.b, heightfield), salonSign(salonAt)];   // the landmarks have their own (src/world/landmark-signs.ts); the salon's over its window
+const signsOn = (d: WorldData) => withSalonSign(withLandmarkSigns(planSigns(d, heightfield, roads, outbuildingDoorsAt, houseStyleAt), d.b, heightfield), d.poi, salonAt);   // the landmarks have their own (src/world/landmark-signs.ts); the salon's over its window, in place of the one planned for the real salon
 let signMeshes = addSigns(scene, signsOn(D), maxAnisotropy);   // generic shop signs (#798) on the buildings the POIs in D.poi say are shops, from the data only: no rnd()
 const stationMeshes = addPetrolStations({ scene, stations: petrolStations, osmId: s => D.poi![s.poi].i, heightAt: hAt, maxAnisotropy });
 const signedBuildings = new Set((D.poi ?? []).flatMap(p => (p.b === undefined ? [] : [p.b])));   // the buildings a sign can be on: buildingsChanged plans the signs again only when one of them changed
@@ -1415,7 +1415,7 @@ const noteScreen = new NoteScreen({ root: $('note-screen'), behind: [$('ui'), $(
 mount(NoteScreenView, { target: $('note-screen'), props: { screen: noteScreen } });
 function gatewayStandAt(x: number, z: number, h: number) { leaveHouse(); if (crews?.onBox) crews.climbDown(); rider.cancel(); if (game.inCar && !commands.execute('exit', 'input').ok) actions.getOut(); standAt(player, x, z); player.speed = 0; player.h = view.camYaw = h; }   // out of the car or off the bike first, through `exit` so its hooks run, as the fleet's fallback does; on the ground beside it. Thrown off the bike, you stand up there, or the ragdoll's next step would take you back to the crash, as `go` does
 const modeNow = new ModeNow();
-const gateways = new Gateways({ sites: gatewaySites, player, game, labOn: id => lab.on(id as LabId), modeLoaded: id => ({ [GatewayId.RC_STAND]: !!rc && !!delivery, [GatewayId.DONUTS]: !!donuts, [GatewayId.CLOSET]: !!standIn || standInFailed } as Partial<Record<GatewayId, boolean>>)[id as GatewayId] ?? true, modeFailed: id => id === GatewayId.RC_STAND && toysFailed, inRoom: lab.on('multiplayer'), wanted: () => wanted.stars > 0, commands, openMenu, toast, readNote: (note, action) => noteScreen.open(note, action),
+const gateways = new Gateways({ sites: gatewaySites, player, game, labOn: id => lab.on(id as LabId), modeLoaded: id => ({ [GatewayId.RC_STAND]: !!rc && !!delivery, [GatewayId.DONUTS]: !!donuts, [GatewayId.CLOSET]: !!standIn || standInFailed } as Partial<Record<GatewayId, boolean>>)[id as GatewayId] ?? true, modeFailed: id => id === GatewayId.RC_STAND && toysFailed, panelRefusal: id => (id === GatewayId.CLOSET ? lookRefusal() : null), inRoom: lab.on('multiplayer'), wanted: () => wanted.stars > 0, commands, openMenu, toast, readNote: (note, action) => noteScreen.open(note, action),
   standAt: gatewayStandAt,
   reloadWith: (id, gateway) => { location.search = withParam(withParam(withParam(withLabFlag(location.search, id as LabId, true), 'at', atParam(spotNow())), GATEWAY_PARAM, gateway), 'mode', null); },   // as `lab on` does, with the gateway to run once the page is back, and no ?mode= to set you up somewhere else first
   pending: new URLSearchParams(location.search).get(GATEWAY_PARAM), forgetPending: () => replaceSearch(withParam(location.search, GATEWAY_PARAM, null)),
@@ -1629,9 +1629,10 @@ let standIn: StandIn | null = null;   // with ?lab=characters, the character you
 let standInFailed = false;   // its load failed: the closet opens the picker without it rather than wait for it forever
 let lastPreview: Parameters<StandIn['show']> | null = null;   // replayed once the stand-in's code has loaded: the builder only previews on a pick or a tab change
 if (lab.on('characters')) labLoad(import('./render/stand-in')).then(m => { standIn = new m.StandIn({ scene, own: player.mesh, boxBodies: hasWearParam }); if (lastPreview) standIn.show(...lastPreview); }).catch(err => { standInFailed = true; console.warn('Lab: characters failed', err); });
+function lookRefusal() { return game.inCar ? 'Get out of the car first.' : places.inside ? 'Go outside first.' : colony.wand ? 'Put the wand away first.' : null; }   // why the builder can't open now: its `look` command's rule, which the closet's gateway asks before it turns you
 const lookHud = new LookBuilderHud({ root: $('look'), body: document.body, builder: lookBuilder, panels, commands, preview: (who, look) => { lastPreview = [who, look]; standIn?.show(who, look); }, dress: look => { if (!connyBody && !lillebrorBody && !kaparen) { dressPerson(player.mesh, look, lab.on('characters')); wornItems?.place(); } },   // Conny's and lillebror's colours are their own (#1533, #1540), and Kaparen's body has no box person's parts to repaint (#1484)
   playAs: who => { const o = commands.execute(`play-as ${who}`, 'panel'); if (!o.ok || !o.reloads) toast(o.text, 2); },   // the console's play-as, as the Lab tab runs lab on: its refusals and hooks apply
-  refusal: () => (game.inCar ? 'Get out of the car first.' : places.inside ? 'Go outside first.' : colony.wand ? 'Put the wand away first.' : null),   // the wand's string would hang beside a stand-in; playing Kaparen, Conny or lillebror, Your look keeps the look for when you play yourself
+  refusal: lookRefusal,   // the wand's string would hang beside a stand-in; playing Kaparen, Conny or lillebror, Your look keeps the look for when you play yourself
   turnCamera: () => { view.camYaw = wrap(player.h + Math.PI); } });   // walking forward faces you the camera's way, so half a turn faces it
 // the barber chair in the salon on Torget (#2924, src/game/salon.ts): E sits you facing the mirror, with the builder on your hair only, for HAIRCUT_KR
 salon = new Salon({ room: salonAt, game, player, wallet, asYourself: playingAs === Playable.YOU, get knockedDown() { return isDown(knockdown) || rider.down; }, builder: lookBuilder, standAt: (x, z, h) => { standAt(player, x, z); player.speed = 0; player.h = view.camYaw = h; },
