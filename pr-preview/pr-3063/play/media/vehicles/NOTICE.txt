@@ -71,3 +71,9 @@ Not by Axel Tidehorn and not under CC BY: the repository's own original content,
 tools/vehicles/husqvarna_250cr.py (standard-library Python, no Blender), to the dimensions of Husqvarna's 1983
 125/250/500 CR brochure; no third-party meshes are included. Meshopt-compressed with gltfpack 1.3.0
 (-c -kn -km -vp 16 -vn 10 -vpf). No endorsement by Husqvarna is implied.
+
+Regional bus in Jönköpings Länstrafik's colours (jlt-coach.glb)
+By Axel Tidehorn, CC BY 4.0, from the game Somewhere:
+https://github.com/AxelTidehorn/open-walking-sim/blob/d4fdc31533d9d5ab735999577bca28868153b0ee/game/assets/buses/jonkoping_coach.glb
+Changed: turned to face -Z, nodes renamed, lamps split out, destination boards written, meshopt-compressed with
+gltfpack 1.3.0 (tools/vehicles/jlt_coach.py). No endorsement by Jönköpings Länstrafik is implied.
