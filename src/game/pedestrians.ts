@@ -155,6 +155,9 @@ export interface Npc extends Point {
   talk?: Talk;
   remarked?: boolean; // they have rolled for a remark as you passed, whether or not they made one: once each
   hasRolledDrop?: boolean; // they have rolled for a drop (sim/drops.ts) the first time you knocked them out, whether or not it gave one: once each
+  // where they stood after their last wall check, which the next one checks the move from (BuildingIndex.collide): made the
+  // first time and reused after; the ragdolls set it where they get up (ragdolls.ts standUp)
+  stood?: Point;
 }
 
 /** How much someone has been asked to talk, lately. */
@@ -173,7 +176,7 @@ export interface Dodge {
 }
 
 /** A car as the crowd sees it: its body, and how it's moving, to tell one coming at someone. */
-export type CrowdCar = CarBody & Pick<Car, 'v' | 'vh' | 'mode'>;
+export type CrowdCar = CarBody & Pick<Car, 'v' | 'vh' | 'mode'> & { readonly T: { readonly toy?: boolean } }; // T.toy: an RC toy, stepped round
 /** Whether n is on the phone to the police about something they saw. */
 const calling = (n: Npc) => n.witness?.mode === WitnessMode.CALLING;
 const pickFrom = <T>(roll: () => number, a: readonly T[]): T => a[Math.floor(roll() * a.length)];
@@ -762,7 +765,16 @@ export class Crowd {
         n.z += (ez / d) * (0.75 - d);
       }
     }
-    this.collide(n, PEDESTRIAN_WALL_R_M);
+    // from where they stood after their last collide, so whatever moved them since (their own steps, a shove, a step
+    // back from a shot, a stumble) goes into a room only through its door
+    let stood = n.stood;
+    if (!stood) {
+      stood = { x: n.x, z: n.z };
+      n.stood = stood;
+    }
+    this.collide(n, PEDESTRIAN_WALL_R_M, undefined, stood);
+    stood.x = n.x;
+    stood.z = n.z;
     return false;
   }
 
@@ -843,6 +855,7 @@ export class Crowd {
   private spotCar(n: Npc) {
     for (const c of this.g.cars) {
       if (c.mode === CarMode.AI || c.mode === CarMode.CREW) continue; // a crew's car keeps to its lap as traffic does
+      if (c.T.toy) continue; // an RC toy weighs two kilos: stepped round, not jumped from (Lillebror's waits for them)
       const pathHalfM = bodyRadius(c) + PERSON_RADIUS_M + DODGE_MARGIN_M;
       _dodgeRule.pathHalfM = pathHalfM;
       if (!carComing(n, c.x, c.z, c.vh, c.v, _dodgeRule, _incoming)) continue;

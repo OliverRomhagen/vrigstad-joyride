@@ -130,8 +130,8 @@ export interface Ragdoll {
 /** What a ragdoll touches. */
 export interface RagdollWorld {
   groundAt(x: number, z: number): number;
-  /** pushes the circle `o` (radius r, m) out of any house it overlaps; BuildingIndex.collide */
-  collide(o: { x: number; z: number }, r: number): boolean;
+  /** pushes the circle `o` (radius r, m) out of any house it overlaps, and into a room only through its door from where it stood `from`; BuildingIndex.collide */
+  collide(o: { x: number; z: number }, r: number, over?: undefined, from?: { x: number; z: number }): boolean;
 }
 
 /** A car that shoves the points it drives into: a circle (m). */
@@ -300,6 +300,7 @@ function kickLimbs(prev: number[], spread: () => number): void {
 }
 
 const _o = { x: 0, z: 0 };
+const _was = { x: 0, z: 0 }; // where the point stood before this step, so a fall goes into a room only through its door
 const _floor: number[] = new Array(POINTS); // how low each point may go this step (m): the ground under it plus POINT_R_M; looked up once, as the points move little within a step
 
 /** Moves a ragdoll on by one STEP_S: physics while it flies and lies, then a blend back to standing. */
@@ -381,7 +382,9 @@ function stopAtWalls(r: Ragdoll, point: number, world: RagdollWorld): void {
     i = point * 3;
   _o.x = pos[i];
   _o.z = pos[i + 2];
-  if (!world.collide(_o, POINT_R_M)) return;
+  _was.x = prev[i];
+  _was.z = prev[i + 2];
+  if (!world.collide(_o, POINT_R_M, undefined, _was)) return;
   pos[i] = prev[i] = _o.x;
   pos[i + 2] = prev[i + 2] = _o.z;
 }

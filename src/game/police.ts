@@ -440,6 +440,7 @@ export class Wanted {
     if (md > EVADE_DIST_M) {
       this.evade += dt;
       if (this.evade > EVADE_S) {
+        this.liftBlocks(); // a block may be in plain view (BLOCK_NEAR_M): its cars drive off, not vanish
         this.clear();
         this.say('You lost them.', RadioEvent.LOST);
         return true; // lost: the safehouse timer mustn't clear them again

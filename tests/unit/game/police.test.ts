@@ -1289,6 +1289,22 @@ describe('roadblocks at three stars (#2764)', () => {
     expect(dropped.w.onDuty).toHaveLength(2);
   });
 
+  it('drives its cars off when you get away, instead of vanishing them in view', () => {
+    const { w, T, toasts, world } = chase();
+    driveEast(w, T, 6);
+    const cars = w.blocks[0]!.cars,
+      removedBefore = world.removed;
+    // stopped short of it: in plain view, but further than it counts from, so you get away
+    for (let t = 0; t < 30 && w.stars > 0; t += DT) w.update(DT, T, 0);
+    expect(toasts.at(-1)).toContain('You lost them.');
+    expect(w.blocks).toHaveLength(0);
+    expect(world.removed - removedBefore).toBe(3); // only the chasers, far off
+    // gone once far from you, as those that give up
+    for (const c of cars) c.x = T.x + 400;
+    w.update(DT, T, 0);
+    expect(world.removed - removedBefore).toBe(5);
+  });
+
   it('places the same block from the same seed', () => {
     const at = (seed: number) => {
       const { w, T } = chase([east()], () => false, seed);
