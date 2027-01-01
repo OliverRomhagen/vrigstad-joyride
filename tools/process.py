@@ -399,7 +399,6 @@ def add_furniture(e, t, pt, ring=None):
     if e['type'] != 'node': f['e'] = e['type'][0]   # nodes and ways number separately
     d = direction(t.get('direction')) if k == FU_BENCH else long_side_bearing(ring) if k == FU_BUS_SHELTER else None
     if d is not None: f['d'] = d
-    if k == FU_BUS_STOP and len(t.get('ref', '').split(';')) > 1: f['b'] = 1   # ref=A;B: both directions stop here
     furniture.append(f)
     return True
 

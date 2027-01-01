@@ -166,11 +166,8 @@ export const PITCH_PANEL_M = 3;
 export const SHELTER = { widthM: 5, depthM: 1.4, heightM: 2.1, wallM: 0.08 } as const;
 /** a busskur: its footprint is its roof's, which reaches `roofOverM` past the glass back and ends over its open front, +z (m) */
 export const BUS_SHELTER = { widthM: 4.2, depthM: 1.6, heightM: 2.5, roofOverM: 0.35, frameM: 0.07 } as const;
-/**
- * a stop's sign, stacked so nothing passes through anything: the pole, the name plate on its top and the disc on the
- * plate (m); the sign is as tall as the disc's top
- */
-export const BUS_STOP_SIGN = { heightM: 2.85, discY: 2.55, discR: 0.3, plateM: 0.14, poleR: 0.04 } as const;
+/** a stop's sign: the disc sits on its pole's top, so the pole never crosses it (m); the sign is as tall as the disc's top */
+export const BUS_STOP_SIGN = { heightM: 2.85, discY: 2.55, discR: 0.3, poleR: 0.04 } as const;
 /** what a pitch's furniture is checked by; it is hand-placed (tallasen.ts), so it only keeps generated things off itself */
 const PITCH_SIDE = {
   clearanceM: 0.2,

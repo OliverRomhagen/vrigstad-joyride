@@ -780,6 +780,9 @@ export const HEALTH_CENTRE = landmark({
   },
   outline: [0, 3, 47.3, 3, 47.3, 0, 66.3, 0, 66.3, 4.5, 67.8, 4.5, 67.8, 12.1, 66.3, 12.1, 66.3, 37.1, 0, 37.1],
   grounds: [
+    // the busstation's forecourt (#3057), off an aerial photo: asphalt from the front wall out to the trees along
+    // Jönköpingsvägen, with Värdshusvägen's bus loop across it; first, so what is laid after lies on it
+    { sf: Surface.ASPHALT, p: rect(-4, 67.7, -22, 0) },
     { sf: Surface.PAVING, p: rect(67.7, 71.6, 4.3, 12.3) }, // red bricks before the doors
     { sf: Surface.ASPHALT, p: rect(68, 71.6, 12.3, 36.5) },
     { sf: Surface.ASPHALT, p: rect(68, 71.6, 0.5, 4.3) },

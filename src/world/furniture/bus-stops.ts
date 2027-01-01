@@ -1,21 +1,17 @@
-// Bus stops (#3057): each mapped stop's shelter, where OpenStreetMap has one, moved to the kerb of the road the bus stops
-// on and open towards it, and its sign at the kerb past the shelter's end. A stop that serves both directions from one
-// point, on a two-way road, gets the same on the far side too. The bench and bin of a stop without a shelter are in
-// seats.ts. Pure: no three.js.
+// Bus stops (#3057): each mapped shelter where OpenStreetMap has it, open towards its stop's road, and each stop's sign,
+// by its shelter or at the kerb. The bench and bin of a stop without a shelter are in seats.ts. Pure: no three.js.
 import { FurnitureCode, type FurniturePoint, ROAD_WIDTH_M, RoadClass } from '#world/data';
 import { segmentParam } from '#world/polygon';
 import { hash01 } from '#world/random';
 import { BUS_SHELTER, FURNITURE } from './definitions';
-import { type Candidate, type FurniturePlacement, heading, osmKey, type Placer } from './placer';
+import { heading, osmKey, type Placer } from './placer';
 
 /** a bus stop finds its road within this (m): a service road too, as a station's bus loop is one */
 export const BUS_ROAD_REACH_M = 30;
 export const BUS_ROAD_CLASS = RoadClass.SERVICE;
 /** a mapped shelter this close to a stop, and nearer it than to any other stop, is that stop's (m) */
 const SHELTER_REACH_M = 25;
-/** a stop's shelter stands with its roof's front edge this far back from the carriageway's edge (m) */
-const SHELTER_KERB_M = 1.2;
-/** the sign stands this far out from the carriageway's edge (m), and this far past a shelter's end, along the road */
+/** without a shelter, the sign stands this far out from the carriageway's edge; by one, this far past the shelter's end (m) */
 const SIGN_KERB_M = 0.8;
 const SIGN_PAST_SHELTER_M = 0.8;
 /** without a shelter, the sign stands this far along the kerb from the bench, on the side away from its bin (m) */
@@ -82,9 +78,11 @@ function onStopRoad(placer: Placer, road: RoadPoint, x: number, z: number): Road
   return best;
 }
 
-/** A shelter with no stop near: where it is mapped, square to its footprint's long side, open towards the nearest road. */
-function loneShelterFacing(placer: Placer, f: FurniturePoint): number {
-  const road = placer.nearestRoadPoint(f.x, f.z, BUS_ROAD_CLASS, BUS_ROAD_REACH_M);
+/**
+ * A mapped shelter's turn: square to its footprint's long side, open towards `road` (its stop's, else the nearest a bus
+ * drives on), as it stands where OSM maps it: by a street's kerb, or at the edge of a station's forecourt.
+ */
+function shelterFacing(f: FurniturePoint, road: RoadPoint | null): number {
   if (f.d === undefined) return road && road.d > 0.01 ? heading((road.px - f.x) / road.d, (road.pz - f.z) / road.d) : 0;
   const a = (f.d * Math.PI) / 180,
     ax = Math.sin(a),
@@ -94,74 +92,66 @@ function loneShelterFacing(placer: Placer, f: FurniturePoint): number {
 }
 
 /**
- * Places every stop's shelters and signs: a mapped shelter at its stop's kerb (authoritative, as mapped furniture is),
- * the far side's and the signs as generated furniture, which keeps clear of what stands already.
+ * Places every mapped shelter where it is mapped (authoritative, as mapped furniture is) and each stop's sign as generated
+ * furniture: at its shelter's front corner, or at the kerb beside its bench.
  */
 export function placeBusStops(placer: Placer) {
   const { lines } = placer.input.roads;
-  for (const f of placer.data.fu ?? [])
-    if (f.k === FurnitureCode.BUS_SHELTER && !shelterStop(placer.data, f))
-      placer.placeAuthoritative({
-        id: `osm:${osmKey(f)}`,
-        kind: 'bus-shelter',
-        modelId: FURNITURE['bus-shelter'].modelId,
-        x: f.x,
-        z: f.z,
-        rotationY: loneShelterFacing(placer, f),
-        scale: 1,
-        source: 'osm',
-      });
+  for (const f of placer.data.fu ?? []) {
+    if (f.k !== FurnitureCode.BUS_SHELTER) continue;
+    const stop = shelterStop(placer.data, f);
+    const stopRoad = stop && placer.nearestRoadPoint(stop.x, stop.z, BUS_ROAD_CLASS, BUS_ROAD_REACH_M);
+    placer.placeAuthoritative({
+      id: `osm:${osmKey(f)}`,
+      kind: 'bus-shelter',
+      modelId: FURNITURE['bus-shelter'].modelId,
+      x: f.x,
+      z: f.z,
+      rotationY: shelterFacing(
+        f,
+        stopRoad
+          ? onStopRoad(placer, stopRoad, f.x, f.z)
+          : placer.nearestRoadPoint(f.x, f.z, BUS_ROAD_CLASS, BUS_ROAD_REACH_M),
+      ),
+      scale: 1,
+      source: 'osm',
+    });
+  }
   for (const stop of stops(placer.data)) {
     const nearest = placer.nearestRoadPoint(stop.x, stop.z, BUS_ROAD_CLASS, BUS_ROAD_REACH_M);
     if (!nearest) continue;
     const shelter = stopShelter(placer.data, stop);
     const at = shelter ? onStopRoad(placer, nearest, shelter.x, shelter.z) : nearest;
-    const road = lines[at.ri];
     const [ux, uz] = stopSide(placer, stop, at);
-    const sides: [number, number][] = [[ux, uz]];
-    if (stop.b && !road.ow) sides.push([-ux, -uz]);
-    const key = osmKey(stop);
-    const edgeM = ROAD_WIDTH_M[road.c] / 2;
-    sides.forEach(([sx, sz], i) => {
-      const far = i > 0 ? ':far' : '';
-      const place = (p: FurniturePlacement, generated: boolean) => {
-        if (generated) return placer.tryPlace({ ...p, rank: 0, origin: 'bus stop', ri: at.ri } satisfies Candidate);
-        placer.placeAuthoritative(p);
-        return true;
-      };
-      const spot = (outM: number, alongM: number) => {
-        const [vx, vz] = [-sz, sx]; // along the kerb, the other way from where seats.ts puts the bench's bin, (uz, -ux)
-        return { x: at.px + sx * outM + vx * alongM, z: at.pz + sz * outM + vz * alongM };
-      };
-      const hasShelter =
-        !!shelter &&
-        place(
-          {
-            id: i === 0 ? `osm:${osmKey(shelter)}` : `gen:bus-shelter:${key}${far}`,
-            kind: 'bus-shelter',
-            modelId: FURNITURE['bus-shelter'].modelId,
-            ...spot(edgeM + SHELTER_KERB_M + BUS_SHELTER.depthM / 2, 0),
-            rotationY: heading(-sx, -sz),
-            scale: 1,
-            source: i === 0 ? 'osm' : 'procedural', // the mapped one, moved to the kerb from between the roads where it may be mapped
-          },
-          i > 0,
-        );
-      place(
-        {
-          id: `gen:bus-stop-sign:${key}${far}`,
-          kind: 'bus-stop-sign',
-          modelId: FURNITURE['bus-stop-sign'].modelId,
-          ...spot(
-            edgeM + SIGN_KERB_M,
-            hasShelter ? BUS_SHELTER.widthM / 2 + SIGN_PAST_SHELTER_M : FURNITURE.bench.widthM / 2 + SIGN_FROM_BENCH_M,
-          ),
-          rotationY: heading(at.tx, at.tz), // the disc faces along the road, for a bus coming either way
-          scale: 1,
-          source: 'procedural',
-        },
-        true,
-      );
-    });
+    const [vx, vz] = [-uz, ux]; // along the kerb, the other way from where seats.ts puts the bench's bin, (uz, -ux)
+    const spot = shelter
+      ? {
+          // at the front corner, out of the way of the bench and of anyone walking in
+          x: shelter.x - ux * (BUS_SHELTER.depthM / 2) + vx * (BUS_SHELTER.widthM / 2 + SIGN_PAST_SHELTER_M),
+          z: shelter.z - uz * (BUS_SHELTER.depthM / 2) + vz * (BUS_SHELTER.widthM / 2 + SIGN_PAST_SHELTER_M),
+        }
+      : {
+          x:
+            at.px +
+            ux * (ROAD_WIDTH_M[lines[at.ri].c] / 2 + SIGN_KERB_M) +
+            vx * (FURNITURE.bench.widthM / 2 + SIGN_FROM_BENCH_M),
+          z:
+            at.pz +
+            uz * (ROAD_WIDTH_M[lines[at.ri].c] / 2 + SIGN_KERB_M) +
+            vz * (FURNITURE.bench.widthM / 2 + SIGN_FROM_BENCH_M),
+        };
+    const sign = {
+      id: `gen:bus-stop-sign:${osmKey(stop)}`,
+      kind: 'bus-stop-sign',
+      modelId: FURNITURE['bus-stop-sign'].modelId,
+      ...spot,
+      rotationY: heading(at.tx, at.tz), // the disc faces along the road, for a bus coming either way
+      scale: 1,
+      source: 'procedural',
+    } as const;
+    // by a mapped shelter it stands as the shelter does, unchecked: a station's forecourt is paved as a car park, which
+    // generated furniture keeps off
+    if (shelter) placer.placeAuthoritative(sign);
+    else placer.tryPlace({ ...sign, rank: 0, origin: 'bus stop', ri: at.ri });
   }
 }
