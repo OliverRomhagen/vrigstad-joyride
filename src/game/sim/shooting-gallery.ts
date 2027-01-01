@@ -195,11 +195,16 @@ export const PROGRAMS: Readonly<Record<GalleryProgramId, GalleryProgram>> = {
   },
 };
 
+/** each group's round: E at the firing line asks every frame, so a lookup, not a search of PROGRAMS */
+const PROGRAM_BY_GROUP: Readonly<Record<GunGroup, GalleryProgram>> = {
+  [GunGroup.HANDGUN]: PROGRAMS[GalleryProgramId.PISTOLSERIEN],
+  [GunGroup.LONG_GUN]: PROGRAMS[GalleryProgramId.LANGHALLET],
+  [GunGroup.CLOSE_UP]: PROGRAMS[GalleryProgramId.KORTHALLET],
+};
+
 /** The round shot with `weapon`: its group's. Pistolserien for a weapon that isn't on the table. */
 export function programFor(weapon: string): GalleryProgram {
-  const group = isTableWeapon(weapon) ? GUN_GROUP_BY_WEAPON[weapon] : GunGroup.HANDGUN;
-  for (const p of Object.values(PROGRAMS)) if (p.group === group) return p;
-  return PROGRAMS[GalleryProgramId.PISTOLSERIEN];
+  return PROGRAM_BY_GROUP[isTableWeapon(weapon) ? GUN_GROUP_BY_WEAPON[weapon] : GunGroup.HANDGUN];
 }
 
 /** Whether `weapon` is one of the guns on the range's table. */

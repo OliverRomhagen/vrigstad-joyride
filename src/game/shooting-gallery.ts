@@ -18,6 +18,7 @@ import {
   GALLERY_SPOT,
   GalleryPhase,
   type GalleryProgram,
+  type GalleryProgramId,
   type GalleryRound,
   galleryBest,
   HURRY_S,
@@ -27,6 +28,7 @@ import {
   newRound,
   offGrounds,
   offRange,
+  PROGRAMS,
   programFor,
   ringPoints,
   stepRound,
@@ -94,6 +96,10 @@ const MARK_ABOVE_M = 0.9;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 /** Lucide's chevron-down, drawn as its SVG, so the marker points at the board with a shape and not only a colour */
 const CHEVRON_DOWN_PATH = 'm6 9 6 6 6-6';
+/** what E at the firing line offers for each round, built once: the prompt asks every frame */
+const SHOOT_LABEL_BY_PROGRAM: Readonly<Record<GalleryProgramId, string>> = Object.fromEntries(
+  Object.values(PROGRAMS).map(p => [p.id, 'Shoot ' + p.name]),
+) as Record<GalleryProgramId, string>;
 /** what a lit board's hit and marker say it's worth in `program`: its points, litTimes as many */
 const litLabel = (program: GalleryProgram) => '×' + program.litTimes;
 /** how far in from the screen's edge an arrow to a lit board out of sight sits (px): clear of the edge, its chevron whole */
@@ -204,6 +210,12 @@ export class ShootingGallery {
     )
       return null;
     return programFor(this.roundGun);
+  }
+
+  /** What E at the firing line offers (`Shoot Långhållet`), or null where it offers none (offers). */
+  offerLabel(): string | null {
+    const program = this.offers();
+    return program ? SHOOT_LABEL_BY_PROGRAM[program.id] : null;
   }
 
   // the gun a round started now is shot with: the table's gun in your hands, else the pickadoll it lends you

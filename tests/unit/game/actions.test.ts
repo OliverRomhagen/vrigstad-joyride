@@ -153,7 +153,7 @@ function actions(
         }
       : null,
     petDog: () => void calls.push('dog'),
-    nearRange: () => (o.range ? 'Pistolserien' : null),
+    nearRange: () => (o.range ? 'Shoot Pistolserien' : null),
     offerCar: c => void calls.push('offer ' + c.saleKr),
     collide: () => {},
     inWater: o.wet ?? (() => false),

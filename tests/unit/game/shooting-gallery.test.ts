@@ -514,6 +514,7 @@ describe('each gun’s round at the range (#2303)', () => {
     const { g, commands, lent } = gallery();
     commands.run('practice algstudsare');
     expect(g.offers()).toBe(LANGHALLET);
+    expect(g.offerLabel()).toBe('Shoot Långhållet');
     commands.run('gallery');
     expect(lent).toEqual(['borrow algstudsare']);
     expect(g.state.program).toBe(GalleryProgramId.LANGHALLET);

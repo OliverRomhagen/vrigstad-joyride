@@ -54,7 +54,7 @@ export interface ActionOffersDeps {
   catFirst(kt: Cat | null, pl: Place | null): boolean;
   openOwnCat(k: Cat): void;
   petCat(k: Cat): void;
-  /** the name of the round E at the range's firing line would start (Pistolserien), or null where it offers none */
+  /** what E at the range's firing line offers, `Shoot Pistolserien`, built once for each round; null where it offers none */
   nearRange(): string | null;
   readonly kioskBack: Pick<KioskBackHatch, 'canKnock' | 'canTalk' | 'answering' | 'knock'> | null;
   nearDog(): boolean;
@@ -167,6 +167,16 @@ export function actionOffers(
         : { label: 'Closed · opens ' + clockText(KIOSK_HOURS.opensH), noKey: true, run: 'shop', ...at };
   };
   const onFoot = () => !game.ride && !places.inside;
+  // the range's offer for each round, by its label, made the first time it's offered: the prompt asks every frame
+  const rangeOffers = new Map<string, Offer>();
+  const rangeOffer = (label: string) => {
+    let offer = rangeOffers.get(label);
+    if (!offer) {
+      offer = { label, run: 'gallery' };
+      rangeOffers.set(label, offer);
+    }
+    return offer;
+  };
 
   const interactions: Interaction[] = [
     {
@@ -238,8 +248,8 @@ export function actionOffers(
       rank: INTERACTION_RANK.RANGE,
       reaches: true,
       offer: () => {
-        const round = g.nearRange();
-        return round ? { label: 'Shoot ' + round, run: 'gallery' } : null;
+        const label = g.nearRange();
+        return label ? rangeOffer(label) : null;
       },
     },
     {
