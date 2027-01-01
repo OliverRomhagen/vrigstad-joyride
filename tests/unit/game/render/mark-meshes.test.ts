@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { type Mark, MarkPurpose, type Offer } from '#game/interactions';
+import { INK_EDGE_ATTRIBUTE } from '#game/render/ink-flag';
 import { MarkMeshes } from '#game/render/mark-meshes';
+import { mergeGeo } from '#game/render/models';
+import { tiokronaGeometry } from '#game/render/tiokrona';
 import { col } from '#world/three-legacy';
 
 const KIOSK: Mark = { id: 'place:Kiosken', purpose: MarkPurpose.SHOP, x: 0, z: 0, radiusM: 1.25 },
@@ -125,5 +128,23 @@ describe('marks: an objective comes and goes while the game runs', () => {
     t.marks.add(EXIT);
     t.marks.add(EXIT);
     expect(t.scene.children).toHaveLength(8);
+  });
+});
+
+describe('the kiosk coin, a tiokrona', () => {
+  it('is inked round its shapes but not its letters', () => {
+    const coin = tiokronaGeometry(mergeGeo),
+      ink = coin.getAttribute(INK_EDGE_ATTRIBUTE),
+      corners = coin.getAttribute('position').count;
+    expect(ink.count).toBe(corners);
+    let inkedTriangles = 0,
+      plainTriangles = 0;
+    for (let i = 0; i < corners; i += 3) {
+      const inked = [0, 1, 2].some(k => ink.getX(i + k) < 1 || ink.getY(i + k) < 1 || ink.getZ(i + k) < 1);
+      if (inked) inkedTriangles++;
+      else plainTriangles++;
+    }
+    expect(inkedTriangles).toBeGreaterThan(0);
+    expect(plainTriangles).toBeGreaterThan(0);
   });
 });
