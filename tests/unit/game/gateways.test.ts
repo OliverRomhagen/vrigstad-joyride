@@ -820,6 +820,17 @@ describe('the closet at the back of the salon, a panel gateway', () => {
     expect(deps.standAt).toHaveBeenCalledWith(closet.x, closet.z, closet.h);
   });
 
+  it('refused (the wand out), says why and leaves you as you were, not turned from it', () => {
+    const { gateways, deps, ran, store } = atCloset(['characters'], {
+      panelRefusal: id => (id === closet.gateway.id ? 'Put the wand away first.' : null),
+    });
+    store.set(SEEN_KEY, '["characters"]');
+    expect(gateways.press()).toBe(true);
+    expect(deps.toast).toHaveBeenCalledWith('Put the wand away first.', 2.5);
+    expect(deps.standAt).not.toHaveBeenCalled();
+    expect(ran).toEqual([]);
+  });
+
   it('leaves a mode you are in running behind the picker', () => {
     const { gateways, ran, store, player } = atCloset(['characters']);
     store.set(SEEN_KEY, '["characters"]');
