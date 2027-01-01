@@ -32,6 +32,8 @@ const GOLD = MARK_COLOUR[MarkPurpose.SHOP],
 // of the icon only their rhythm shows
 const LEGEND_TOP = 'CARL XVI GUSTAF·SVERIGES KONUNG',
   LEGEND_FOOT = 'FÖR SVERIGE I TIDEN';
+/** how many letters' steps of blank ring part the top's legend from the foot's, at each end */
+const LEGEND_GAP_STEPS = 2;
 
 type Paint = (parts: [THREE.BufferGeometry, string][]) => THREE.BufferGeometry;
 
@@ -217,9 +219,31 @@ function zero(x: number, y: number) {
   return s;
 }
 
+/**
+ * Where the legend's two arcs run (degrees from +x, counterclockwise), from the first letter's middle to the last's: the
+ * top clockwise over 90°, the foot counterclockwise under 270°, both at one step a letter, so the two fill the ring with
+ * the same rhythm and a gap of `LEGEND_GAP_STEPS` steps between them at each end.
+ */
+export function legendArcs() {
+  const topSteps = [...LEGEND_TOP].length - 1,
+    footSteps = [...LEGEND_FOOT].length - 1,
+    stepDeg = 360 / (topSteps + footSteps + 2 * LEGEND_GAP_STEPS),
+    topHalf = (topSteps * stepDeg) / 2,
+    footHalf = (footSteps * stepDeg) / 2;
+  return {
+    stepDeg,
+    top: { fromDeg: 90 + topHalf, toDeg: 90 - topHalf },
+    foot: { fromDeg: 270 - footHalf, toDeg: 270 + footHalf },
+  };
+}
+
 /** the legend, a block for each letter round the rim: the top reads clockwise from the left, the foot along the bottom */
 function legend(): [THREE.Shape, string][] {
-  return [...arcOfBlocks(LEGEND_TOP, 214, -34), ...arcOfBlocks(LEGEND_FOOT, 204, 336)].map(s => [s, GOLD]);
+  const { top, foot } = legendArcs();
+  return [
+    ...arcOfBlocks(LEGEND_TOP, top.fromDeg, top.toDeg),
+    ...arcOfBlocks(LEGEND_FOOT, foot.fromDeg, foot.toDeg),
+  ].map(s => [s, GOLD]);
 }
 
 /** "KRONOR" under the 10 on the reverse, in a straight row as the coin's value */

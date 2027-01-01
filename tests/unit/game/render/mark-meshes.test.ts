@@ -4,7 +4,7 @@ import { type Mark, MarkPurpose, type Offer } from '#game/interactions';
 import { INK_EDGE_ATTRIBUTE } from '#game/render/ink-flag';
 import { MarkMeshes } from '#game/render/mark-meshes';
 import { mergeGeo } from '#game/render/models';
-import { tiokronaGeometry } from '#game/render/tiokrona';
+import { legendArcs, tiokronaGeometry } from '#game/render/tiokrona';
 import { col } from '#world/three-legacy';
 
 const KIOSK: Mark = { id: 'place:Kiosken', purpose: MarkPurpose.SHOP, x: 0, z: 0, radiusM: 1.25 },
@@ -151,5 +151,20 @@ describe('the kiosk coin, a tiokrona', () => {
     for (let i = 0; i < corners - letterCorners; i++) if (!noInk(i)) inkedCorners++;
     expect(inkedCorners).toBeGreaterThan(0);
     for (let i = corners - letterCorners; i < corners; i++) expect(noInk(i)).toBe(true);
+  });
+
+  it('runs its two legends round the rim without overlapping, a blank between them at each end', () => {
+    const { stepDeg, top, foot } = legendArcs();
+    // the top runs clockwise (down in angle) over 90°, the foot counterclockwise under 270°
+    expect(top.fromDeg).toBeGreaterThan(top.toDeg);
+    expect(foot.toDeg).toBeGreaterThan(foot.fromDeg);
+    expect((top.fromDeg + top.toDeg) / 2).toBeCloseTo(90);
+    expect((foot.fromDeg + foot.toDeg) / 2).toBeCloseTo(270);
+    // on the left, from the top's first letter on to the foot's first; on the right, from the foot's last round to the top's last
+    const leftGapDeg = foot.fromDeg - top.fromDeg,
+      rightGapDeg = top.toDeg + 360 - foot.toDeg;
+    expect(leftGapDeg).toBeGreaterThanOrEqual(2 * stepDeg - 1e-9);
+    expect(rightGapDeg).toBeGreaterThanOrEqual(2 * stepDeg - 1e-9);
+    expect(top.fromDeg - top.toDeg + leftGapDeg + (foot.toDeg - foot.fromDeg) + rightGapDeg).toBeCloseTo(360);
   });
 });
