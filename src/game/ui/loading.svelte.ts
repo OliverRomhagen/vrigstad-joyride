@@ -1,12 +1,14 @@
-// What the player sees of the loader (#542, src/game/sim/loader.ts): a bar, a line and a joke on the start screen
-// (./LoadingBar.svelte), the Start button held until the parts it needs are in, and after Start a quiet sign at the top
-// right while optional parts still load (./LoadingSign.svelte). Reads only the loader, never the parts.
+// What the player sees of the loader (#542, src/game/sim/loader.ts): on the start screen, Start itself filling up with the
+// step it's on (./StartFill.svelte) and held until the parts it needs are in, with a joke under it (./LoadingJoke.svelte);
+// after Start, a quiet sign at the top right while optional parts still load (./LoadingSign.svelte). Reads only the
+// loader, never the parts.
 import { mount } from 'svelte';
-import { type Loader, LoadNeed, LoadStatus } from '#game/sim/loader';
+import { type Loader, LoadNeed, type LoadPart, LoadStatus } from '#game/sim/loader';
 import { JOKE_S, shuffledJokes } from '#game/sim/loading-lines';
 import type { SimulatedLoad } from '#game/sim/loading-scenarios';
-import LoadingBar from './LoadingBar.svelte';
+import LoadingJoke from './LoadingJoke.svelte';
 import LoadingSign from './LoadingSign.svelte';
+import StartFill from './StartFill.svelte';
 import { LOADING_ATTR } from './setup-failure';
 
 /** What Start says; the game's page starts it at LOADING, which this always writes over. */
@@ -15,6 +17,20 @@ const START_TEXT = { LOADING: 'Loading…', STARTING: 'Starting…', READY: 'Sta
 const FAILURE_SHOW_MS = 6000;
 /** The longest a step waits for a paint (ms), where frames come slowly; a hidden tab doesn't wait at all. */
 const PAINT_WAIT_MS = 100;
+/**
+ * How far into a running step the fill creeps before the step is done, as a share of the step's weight: short of its end,
+ * so the fill still moves on when the step finishes late.
+ */
+const CREEP_SHARE = 0.85;
+/**
+ * How long the creep takes, in step weights (the weights are a laptop's ms, src/game/sim/loading-lines.ts): longer than the
+ * step, for a phone slower than that laptop. Its ease-out covers most of the way in the first third.
+ */
+const CREEP_SLACK = 3;
+/** How long the fill takes to reach where the load is when nothing creeps, such as a step done (ms). */
+const SETTLE_MS = 300;
+/** Marks Start as drawn over by the fill, which shows the step in place of its own text. */
+const FILLED_ATTR = 'data-filled';
 
 /**
  * Resolves once the browser has had a chance to paint, so what the loader shows between two steps of the setup reaches
@@ -39,7 +55,7 @@ export function simulated(load: SimulatedLoad): Promise<void> {
 
 /** Where the loading shows. */
 export interface LoadingViewDeps {
-  go: HTMLButtonElement; // Start, held until the loader is ready; the bar goes just above it
+  go: HTMLButtonElement; // Start, held until the loader is ready and filled while it loads; in a box of its own, with the joke under the box
   plates: HTMLElement; // the HUD's column at the top right, for the sign
   isStarted: () => boolean; // the sign shows only after Start, over the game
   rnd: () => number; // the jokes' order
@@ -47,6 +63,12 @@ export interface LoadingViewDeps {
 
 export class LoadingView {
   progress = $state(0);
+  /** where the fill is heading, 0 to 1: a way into the step that runs, ahead of `progress` */
+  aim = $state(0);
+  /** how long the fill takes to get to `aim` (ms) */
+  aimMs = $state(SETTLE_MS);
+  /** what Start shows while it loads: the step it's on, or that it will start once ready */
+  startLabel = $state<string>(START_TEXT.LOADING);
   line = $state('');
   joke = $state('');
   isStartReady = $state(false);
@@ -73,8 +95,14 @@ export class LoadingView {
       this.jokeAt = (this.jokeAt + 1) % this.jokes.length;
       this.joke = this.jokes[this.jokeAt] ?? '';
     }, JOKE_S * 1000);
-    const card = deps.go.parentElement as HTMLElement;
-    mount(LoadingBar, { target: card, anchor: deps.go, props: { view: this } });
+    const box = deps.go.parentElement as HTMLElement;
+    mount(StartFill, { target: box, props: { view: this } });
+    mount(LoadingJoke, {
+      target: box.parentElement as HTMLElement,
+      anchor: box.nextSibling ?? undefined,
+      props: { view: this },
+    });
+    deps.go.toggleAttribute(FILLED_ATTR, true);
     mount(LoadingSign, { target: deps.plates, props: { view: this } });
     loader.subscribe(() => this.read());
     this.read();
@@ -83,7 +111,28 @@ export class LoadingView {
   /** Start was pressed before the game was ready: says so on the button, and the game starts once it is. */
   keepStart() {
     this.isStarting = true;
+    this.startLabel = START_TEXT.STARTING;
     this.showStart();
+  }
+
+  /**
+   * Sends the fill toward the end of the step that runs, but for CREEP_SHARE of it, over CREEP_SLACK times its weight:
+   * the step gives no progress of its own, so the fill would otherwise sit still until it's done, a third of the load
+   * for the last one. Only forward, and only to where the load is when no step runs.
+   */
+  private aimAt(current: LoadPart | null) {
+    let total = 0,
+      step: LoadPart | null = null;
+    for (const part of this.loader.parts) {
+      if (part.need !== LoadNeed.START) continue;
+      total += part.weight;
+      // a counted part, such as the church models, reports its own progress; a step of the setup doesn't
+      if (part.status === LoadStatus.LOADING && part.count === null) step = part;
+    }
+    const to = step && total ? Math.min(1, this.progress + (step.weight * CREEP_SHARE) / total) : this.progress;
+    if (to > this.aim) this.aimMs = step ? step.weight * CREEP_SLACK : SETTLE_MS;
+    this.aim = Math.max(this.aim, to);
+    if (current?.need === LoadNeed.START && !this.isStarting) this.startLabel = current.line;
   }
 
   /** The sign checks again, as it shows only after Start. */
@@ -103,6 +152,7 @@ export class LoadingView {
       current = loader.current;
     this.progress = loader.startProgress;
     this.line = current?.line ?? '';
+    this.aimAt(current);
     if (loader.isStartReady && !this.isStartReady) {
       this.isStartReady = true;
       this.stopJokes();

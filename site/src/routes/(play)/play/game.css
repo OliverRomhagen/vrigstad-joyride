@@ -311,11 +311,15 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 #card dl { margin: 14px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; font-size: 13px; }
 #card dt { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--gold); white-space: nowrap; }
 #card dd { margin: 0; }
-#go { margin-top: 18px; width: 100%; padding: 12px; border: 0; border-radius: 4px; background: var(--gold); color: #1a1a14; cursor: pointer;
+#go-box { position: relative; margin-top: 18px; }   /* Start and, while loading, its fill over it (src/game/ui/StartFill.svelte) */
+#go { width: 100%; padding: 12px; border: 0; border-radius: 4px; background: var(--gold); color: #1a1a14; cursor: pointer;
   font: 700 22px var(--display); letter-spacing: .06em; text-transform: uppercase; }
 @media (hover: hover) { #go:hover { filter: brightness(1.08); } }
 #go:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 #go[data-loading] { background: rgba(242, 194, 48, .35); color: var(--ink); cursor: progress; filter: none; }   /* held until the game has loaded (#542); still takes a press, which starts the game once it can */
+#go[data-loading][data-filled] { color: transparent; }   /* the fill over it shows the step instead; its own text stays what a screen reader says */
+@media (prefers-reduced-motion: no-preference) { #go[data-filled]:not([data-loading]) { animation: go-ready .5s ease-out; } }   /* one quiet pulse the moment it's ready */
+@keyframes go-ready { 40% { filter: brightness(1.18); } }
 #card .fine { font-size: 12px; color: var(--dim); margin-top: 12px; }
 :is(#card, #menu-panels) .fine a { color: inherit; text-underline-position: from-font; }
 #fail { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; font-size: 15px; color: #16201c; }
