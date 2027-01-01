@@ -12,7 +12,7 @@
 // every number finite, and small (EVENT_MAX_BYTES): events ride in their owner's message of each tick, never in one of
 // their own. A string field that is only this game's own to read says so in its declaration's `localOnly`.
 
-import type { RadioEvent } from './police-radio';
+import { RadioEvent } from './police-radio';
 
 /**
  * Who sees an event in a multiplayer room. Declared for every event, with no default: a room is one village (#737), so
@@ -29,8 +29,12 @@ export const Reach = {
 } as const;
 type Reach = (typeof Reach)[keyof typeof Reach];
 
-/** Where an event came from: this game today; once the room sends events on, a peer's too, which are never sent on again. */
-export const EventOrigin = { LOCAL: 'local' } as const;
+/** Where an event came from: this game, or a peer in the room (net/room-events.ts), whose events are never sent on again. */
+export const EventOrigin = {
+  LOCAL: 'local',
+  /** another player's game: the listener gets their id beside it, from the transport, never from the event */
+  PEER: 'peer',
+} as const;
 type EventOrigin = (typeof EventOrigin)[keyof typeof EventOrigin];
 
 /** The most one event's payload may take as JSON (bytes). #1305 plans up to eight a tick, in the owner's message beside its cars. */
@@ -68,26 +72,63 @@ export interface GameEventPayloads {
 }
 export type GameEventName = keyof GameEventPayloads;
 
-/** What every event declares. A receiver's checks of each field (as net/session.ts checks a snapshot's) go here with #1305. */
+/** What every event declares. */
 interface EventDeclaration<K extends GameEventName> {
   readonly reach: Reach;
-  /** the payload's string fields only this game reads, such as UI text, which the room won't be sent (#1305); any other string is an id */
+  /** the payload's string fields only this game reads, such as UI text, which the room isn't sent (net/room-events.ts); any other string is an id */
   readonly localOnly?: readonly (keyof GameEventPayloads[K] & string)[];
+  /**
+   * A peer's payload, checked field by field and built again from the known fields only, or null when a field is
+   * missing or out of range: what another player sends is input from outside (as net/session.ts checks a snapshot).
+   * Only for a `ROOM` event: the others are never sent.
+   */
+  readonly read?: (p: Record<string, unknown>) => GameEventPayloads[K] | null;
 }
+
+const MOST_STARS = 3; // police.ts MAX_STARS, which this sim module can't import: police.ts imports it
+const AT_MAX_M = 5000; // a place a peer names lies within this of the origin (m): the world is 2.6 km across
+const FINE_MAX_KR = 10_000_000;
+const RADIO_EVENTS: ReadonlySet<unknown> = new Set(Object.values(RadioEvent));
+const isWhole = (v: unknown, min: number, max: number): v is number =>
+  typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
 
 /** Every event, declared once: a new one doesn't typecheck until it is here, with its reach. */
 export const GAME_EVENTS = {
-  'star-added': { reach: Reach.ROOM, localOnly: ['why'] },
-  caught: { reach: Reach.ROOM },
+  'star-added': {
+    reach: Reach.ROOM,
+    localOnly: ['why'],
+    read: p =>
+      isWhole(p.stars, 1, MOST_STARS) && RADIO_EVENTS.has(p.radio)
+        ? { stars: p.stars, radio: p.radio as RadioEvent }
+        : null,
+  },
+  caught: {
+    reach: Reach.ROOM,
+    read: p =>
+      isWhole(p.stars, 0, MOST_STARS) &&
+      isWhole(p.fineKr, 0, FINE_MAX_KR) &&
+      isWhole(p.x, -AT_MAX_M, AT_MAX_M) &&
+      isWhole(p.z, -AT_MAX_M, AT_MAX_M)
+        ? { stars: p.stars, fineKr: p.fineKr, x: p.x, z: p.z }
+        : null,
+  },
 } as const satisfies { readonly [K in GameEventName]: EventDeclaration<K> };
 
-type Listener<K extends GameEventName> = (payload: GameEventPayloads[K], origin: EventOrigin) => void;
+/** `peer` is the id of the player whose game raised it, for an event from `EventOrigin.PEER`; undefined for this game's own. */
+type Listener<K extends GameEventName> = (payload: GameEventPayloads[K], origin: EventOrigin, peer?: string) => void;
 
 /** The most events one flush delivers, those its listeners raise included: past it, listeners are raising each other. */
 export const MAX_FLUSH_EVENTS = 1000;
 
 /** One queued event, by its name: the pair stays matched, as emit typed it. */
-type Queued = { [K in GameEventName]: { readonly name: K; readonly payload: GameEventPayloads[K] } }[GameEventName];
+type Queued = {
+  [K in GameEventName]: {
+    readonly name: K;
+    readonly payload: GameEventPayloads[K];
+    readonly origin: EventOrigin;
+    readonly peer?: string;
+  };
+}[GameEventName];
 
 /** The bus: rules `emit`, the loop `flush`es after each step, and listeners `on` get each event once, in the order raised. */
 export class GameEvents {
@@ -96,7 +137,12 @@ export class GameEvents {
 
   /** Raises an event from this game: it is delivered at the next flush, not now. */
   emit<K extends GameEventName>(name: K, payload: GameEventPayloads[K]): void {
-    this.queue.push({ name, payload } as Queued);
+    this.queue.push({ name, payload, origin: EventOrigin.LOCAL } as Queued);
+  }
+
+  /** An event a peer's game raised, already checked (net/room-events.ts): delivered at the next flush, with its origin. */
+  receive<K extends GameEventName>(peer: string, name: K, payload: GameEventPayloads[K]): void {
+    this.queue.push({ name, payload, origin: EventOrigin.PEER, peer } as Queued);
   }
 
   /** Listens to one event; the function it returns takes the listener out again, as the console's hooks do. */
@@ -138,7 +184,11 @@ export class GameEvents {
       if (!list) continue;
       for (const listener of list) {
         try {
-          (listener as (payload: typeof event.payload, origin: EventOrigin) => void)(event.payload, EventOrigin.LOCAL);
+          (listener as (payload: typeof event.payload, origin: EventOrigin, peer?: string) => void)(
+            event.payload,
+            event.origin,
+            event.peer,
+          );
         } catch (error) {
           failed ??= { error };
         }

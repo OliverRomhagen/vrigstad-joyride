@@ -2,10 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { type Car, newCar } from '#game/cars';
 import { type Link, LoopbackHub } from '#game/net/loopback';
 import { MAX_ROOM, MessageRate, RateVerdict, tooBig } from '#game/net/relay-protocol';
+import { RoomEvents } from '#game/net/room-events';
 import { Session, SILENT_MS } from '#game/net/session';
 import { type CarLook, INTERP_DELAY_MS, type Snapshot } from '#game/net/snapshots';
 import { type CarHold, carry, holdCar, type PlayerState } from '#game/player';
 import { Smoothing } from '#game/render/smoothing';
+import { EventOrigin, GameEvents } from '#game/sim/events';
 import { FixedStep, STEP_S, stepTimeMs } from '#game/sim/fixed-step';
 import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 
@@ -28,8 +30,8 @@ function room(link: Partial<Link> = {}, warn: (line: string) => void = () => {})
     }[] = [];
   let now = 0;
 
-  /** `skewMs`: how far this player's computer clock is from the true time; a test can change it on `p` */
-  function join(me: string, skewMs = 0) {
+  /** `skewMs`: how far this player's computer clock is from the true time; a test can change it on `p`. `events`: the room's events, with the game's bus */
+  function join(me: string, skewMs = 0, events?: RoomEvents) {
     const cars: Car[] = [0, 10].map(x => newCar('volvo', x, 0, 0, 'parked', VEHICLE_SPECS.volvo, look.color)),
       seen = new Map<string, Snapshot>(), // the other players as last drawn
       p = {
@@ -45,6 +47,7 @@ function room(link: Partial<Link> = {}, warn: (line: string) => void = () => {})
     const transport = hub.join(me, warn);
     const session = new Session({
       transport,
+      events,
       clock: () => now + p.skewMs,
       local: () => ({
         x: p.driven?.x ?? p.x,
@@ -125,6 +128,30 @@ function room(link: Partial<Link> = {}, warn: (line: string) => void = () => {})
 }
 
 describe('Session over the loopback connector', () => {
+  it('gives each player a game event from another exactly once, over a lossy network, and never sends it on', () => {
+    const { join, run } = room(BAD),
+      buses = ['a', 'b', 'c'].map(() => new GameEvents()),
+      got = buses.map(() => [] as string[]);
+    buses.forEach((bus, i) => {
+      bus.on('caught', (e, origin, peer) => got[i].push(`${origin} ${peer} ${e.fineKr}`));
+    });
+    const rooms = buses.map(bus => new RoomEvents(bus, () => {}));
+    join('a', 0, rooms[0]);
+    join('b', 0, rooms[1]);
+    join('c', 0, rooms[2]);
+    run(1000);
+    buses[0].emit('caught', { stars: 2, fineKr: 400, x: 120, z: -40 });
+    buses[0].flush(); // the step that raised it is over: it goes with a's next snapshots
+    for (let t = 0; t < 30; t++) {
+      run(100);
+      for (const bus of buses) bus.flush();
+    }
+    expect(got[0]).toEqual([`${EventOrigin.LOCAL} undefined 400`]);
+    expect(got[1]).toEqual([`${EventOrigin.PEER} a 400`]);
+    expect(got[2]).toEqual([`${EventOrigin.PEER} a 400`]); // from a only: b never sent it on
+    expect(rooms[1].toSend()).toBeUndefined();
+  });
+
   it('draws a walking player close to where they are, on a late, uneven and lossy network', () => {
     const { join, run } = room(BAD),
       a = join('a'),

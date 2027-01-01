@@ -7,11 +7,13 @@ import type { Commands } from '#game/commands';
 import type { MenuTab } from '#game/menu-tab';
 import { RemotePlayers, type RemotePlayersDeps } from '#game/render/remote-players';
 import type { AmmoId } from '#game/sim/ammo';
+import type { GameEvents } from '#game/sim/events';
 import type { GameState } from '#game/state';
 import { JOIN_NOTICE_ID, joinLine, NetParam } from './connector-names';
 import { type BeforeJoin, connect } from './connectors';
 import { type Friends, NetPhase } from './friends.svelte';
 import { friendsToasts, showInvitePanel } from './invite-panel';
+import { RoomEvents } from './room-events';
 import { registerRoomCommands, rulesFromUrl } from './room-rules';
 import { Session, type ToyRoom } from './session';
 import type { Pose } from './shared-cars';
@@ -127,6 +129,8 @@ export interface MultiplayerDeps {
   dropToast: (text: string) => void;
   /** the tab the menu shows, null while it's closed: the room's toasts are dropped once it shows the Friends tab, which says the same (friendsToasts) */
   menuTab: () => MenuTab | null;
+  /** the game's events (sim/events.ts): those that reach the room go to the others, and theirs come in (net/room-events.ts) */
+  events: Pick<GameEvents, 'on' | 'receive' | 'pending'>;
 }
 
 /** This player in a room, as the game's loop sees it. */
@@ -179,9 +183,11 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     return color;
   };
   const remotes = new RemotePlayers(g.remotes);
+  const roomEvents = new RoomEvents(g.events, line => console.warn(line));
   const session = new Session({
     clock: () => performance.now(), // never set back or forward, as the computer's own clock can be
     transport,
+    events: roomEvents,
     remotes,
     toys: g.toys,
     rules: g.toys ? rulesFromUrl(query) : undefined, // the rules of a room this player hosts: `?toy-hits=paint`
@@ -283,6 +289,7 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
   function stop(err: unknown) {
     running = false;
     clearInterval(backup);
+    roomEvents.stop();
     console.warn('Lab: multiplayer stopped', err);
     try {
       session.leave();

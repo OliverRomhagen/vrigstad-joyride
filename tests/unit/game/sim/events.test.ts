@@ -149,4 +149,31 @@ describe('GAME_EVENTS', () => {
       }
     }
   });
+  it('reads every room event’s sample back as it was sent, less its local-only fields, and refuses one with a field missing', () => {
+    for (const [name, declared] of Object.entries(GAME_EVENTS)) {
+      if (declared.reach !== Reach.ROOM) continue;
+      const localOnly: readonly string[] = 'localOnly' in declared ? declared.localOnly : [];
+      for (const payload of SAMPLES[name as GameEventName]) {
+        const sent = Object.fromEntries(Object.entries(payload).filter(([field]) => !localOnly.includes(field)));
+        expect(declared.read(JSON.parse(JSON.stringify(sent))), name).toStrictEqual(sent);
+        for (const field of Object.keys(sent)) {
+          const { [field]: _, ...missing } = sent;
+          expect(declared.read(missing), `${name} without ${field}`).toBeNull();
+        }
+      }
+    }
+  });
+});
+
+describe('GameEvents.receive', () => {
+  it('delivers a peer’s event at the next flush, in the order raised, with its origin and the peer’s id', () => {
+    const bus = new GameEvents(),
+      got: string[] = [];
+    bus.on('caught', (e, origin, peer) => got.push(`${e.fineKr} ${origin} ${peer}`));
+    bus.emit('caught', { stars: 1, fineKr: 1, x: 0, z: 0 });
+    bus.receive('anna', 'caught', { stars: 1, fineKr: 2, x: 0, z: 0 });
+    expect(got).toEqual([]);
+    bus.flush();
+    expect(got).toEqual([`1 ${EventOrigin.LOCAL} undefined`, `2 ${EventOrigin.PEER} anna`]);
+  });
 });

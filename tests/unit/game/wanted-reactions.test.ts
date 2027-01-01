@@ -114,6 +114,16 @@ describe('reactToWanted', () => {
     expect(t.secs).toEqual([undefined]);
   });
 
+  it('shows a friend’s Gripen! as a line with the radio naming their street, and ignores a friend’s star', () => {
+    const t = reacting('”Vi har en på Storgatan.”');
+    t.bus.receive('anna', 'caught', { stars: 2, fineKr: 400, x: 120, z: -40 });
+    t.bus.receive('anna', 'star-added', { stars: 1, radio: RadioEvent.STAR_1 });
+    t.bus.flush();
+    expect(t.shown).toEqual(['A friend got caught.\nPolice radio: ”Vi har en på Storgatan.”']);
+    expect(t.asked).toEqual([{ e: RadioEvent.CAUGHT, at: { x: 120, z: -40 } }]);
+    expect(t.secs).toEqual([]); // no card: that holds you still
+  });
+
   it('stops showing anything once the function it returns is called', () => {
     const t = reacting();
     t.off();

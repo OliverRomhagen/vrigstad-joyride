@@ -7,6 +7,9 @@ import { EventOrigin, type GameEvents, type StarAdded } from './sim/events';
 import { RadioEvent, withRadio } from './sim/police-radio';
 import { toastSecs } from './sim/toast-secs';
 
+/** A friend in the room got caught (their names aren't in the room yet): the radio's line after it names the street. */
+const FRIEND_CAUGHT = 'A friend got caught.';
+
 /** What the reactions show things with. */
 export interface WantedReactionsDeps {
   drawStars(): void; // the HUD reads the stars and redraws them
@@ -53,7 +56,8 @@ export function reactToWanted(events: Pick<GameEvents, 'on' | 'emit'>, g: Wanted
       ownToasts += g.toastsShownAtOnce() - before; // none when it was held to wait its turn
     }),
     events.on('caught', ({ fineKr, x, z }, origin) => {
-      if (origin !== EventOrigin.LOCAL) return;
+      // a friend's Gripen!, once the room sends it (net/room-events.ts): a line, not the card, which holds you still
+      if (origin !== EventOrigin.LOCAL) return g.toast(withRadio(FRIEND_CAUGHT, g.radio(RadioEvent.CAUGHT, { x, z })));
       const said = g.radio(RadioEvent.CAUGHT, { x, z }); // the street you were caught on, not Torget's, where you are now
       const msg = withRadio(
         'Busted. The police ' + (fineKr ? 'fine you ' + fmtKr(fineKr) + ' and ' : '') + 'drop you off at Torget.',
