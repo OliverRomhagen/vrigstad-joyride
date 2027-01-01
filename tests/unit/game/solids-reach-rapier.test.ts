@@ -39,8 +39,9 @@ const BARRIERS_REACH_RAPIER: Record<string, { line?: string; text: string }> = {
   trunks: { text: 'get trunks() { return treeTrunks; }' }, // as the gate, through the drive
   // The salon's door needs nothing of Rapier: openRoom cuts the room and its doorway out of the buildings only, and the
   // Rapier world builds the whole outline of every house but Skroten's passable halls (wallTriangles), so the Rapier car
-  // meets the beige house's wall where the door hangs, open or shut. What rides drive() meets the door there: the bikes
-  // and the jetski (isRidden), and the RC buggy, which the Fleet drives
+  // meets the beige house's wall where the door hangs, open or shut. Of what rides drive(), the shut door stops only what
+  // has a radius of WALL_R_M or more (salon-door.ts), the jetski: the crosser, the flakmoped and the RC buggy, narrower,
+  // go through its doorway
   salonDoor: { line: 'new SalonDoor(', text: 'room: salonRoomBox' }, // the door hangs in the salon's room, on the house's front
 };
 
