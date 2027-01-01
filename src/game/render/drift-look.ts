@@ -86,6 +86,7 @@ export class GlowLook {
           depthWrite: false,
           blending: THREE.AdditiveBlending,
           toneMapped: false,
+          fog: false, // fog pulls an additive glow toward grey: a far camera would see a smudge
         }),
       ),
     );
@@ -104,6 +105,7 @@ export class GlowLook {
           depthWrite: false,
           blending: THREE.AdditiveBlending,
           toneMapped: false,
+          fog: false, // fog pulls an additive glow toward grey: a far camera would see a smudge
           polygonOffset: true,
           polygonOffsetFactor: -2,
           polygonOffsetUnits: -4,

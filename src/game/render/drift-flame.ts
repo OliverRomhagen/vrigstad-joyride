@@ -206,6 +206,7 @@ export class DriftFlame {
           side: THREE.DoubleSide,
           blending: THREE.AdditiveBlending,
           toneMapped: false,
+          fog: false, // fog pulls an additive glow toward grey: a far camera would see a smudge
         }),
       ),
     );
