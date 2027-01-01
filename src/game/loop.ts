@@ -218,6 +218,7 @@ const DIVE_MIDDLE_M = 0.9, // the box person's middle over its feet (m): the bod
   DIVE_HOLD_S = 0.35,
   SWIM_OFF_PUSH = 0.3,
   DIVE_JUMPED_M = 2,
+  DIVE_TUCK_HOLD_S = 0.15, // Jump held this long in a dive tucks: a tap of it is the take-off alone
   DIVE_MOVED_M = 5, // after a dive, this far from where it went in you were moved (`go`, a respawn): swimming covers 2.4 m in the wait
   BOARD_EPS_M = 0.02; // feet this near a platform's boards stand on it
 
@@ -245,6 +246,7 @@ export class GameLoop {
   private worldYBefore = Number.NaN;
   private steady = false;
   private readonly dive = newDive(); // a dive off the tower under way (#2603)
+  private diveJumpS = 0; // s Jump has been held in the dive, 0 once let go
   private readonly diveAt = { x: 0, z: 0 }; // where the dive was after the last step
   private lastDive: DiveResult | null = null; // how the last dive went in: drawn so a moment after, and read by the test hook
   private diveSinceS = Infinity; // s since the last dive hit the water
@@ -661,9 +663,12 @@ export class GameLoop {
         takesOff = !dive.active && boardM > 0 && input.jump && live;
       if (dive.active && (!live || Math.hypot(player.x - this.diveAt.x, player.z - this.diveAt.z) > DIVE_JUMPED_M))
         dive.active = false; // knocked down, caught or moved: no score
-      if (takesOff) takeOff(dive, boardM, player.h, player.speed);
-      else if (dive.active) {
-        spin(dive, my, mx, input.jumpHeld || g.crouching(), dt);
+      if (takesOff) {
+        takeOff(dive, boardM, player.h, player.speed);
+        this.diveJumpS = 0;
+      } else if (dive.active) {
+        this.diveJumpS = input.jumpHeld ? this.diveJumpS + dt : 0;
+        spin(dive, my, mx, this.diveJumpS >= DIVE_TUCK_HOLD_S || g.crouching(), dt);
         input.jump = input.jumpHeld = false; // the dive has Jump: no boost or hover in the air (sim/conny.ts)
       }
       if (boardM > 0 && this.boardBeforeM === 0) g.dives.onBoard();

@@ -549,6 +549,23 @@ describe('GameLoop', () => {
       expect(o.loop.climbing?.t).toBeGreaterThan(0);
     });
 
+    it('takes a tap of Space as the take-off alone, and tucks only when it is held', () => {
+      const dive = (holdSteps: number) => {
+        const o = onTop(2.6),
+          keys = (o.deps.input as { keys: { brake?: boolean } }).keys;
+        keys.brake = true; // Space down as you jump, and up after `holdSteps`
+        jumpOff(o, i => {
+          if (i === holdSteps) keys.brake = false;
+          return [0, 1];
+        });
+        return o.dives.finished.mock.calls[0][0];
+      };
+      const still = onTop(2.6);
+      jumpOff(still, () => [0, 1]);
+      expect(dive(6)).toEqual(still.dives.finished.mock.calls[0][0]); // a tap of 0.1 s
+      expect(dive(1000).kind).toBe('bomben'); // held into the water
+    });
+
     it("doesn't pull you back to the tower after `go` or a respawn has moved you into other water", () => {
       const o = onTop(2.6);
       jumpOff(o, () => [0, 0]);
