@@ -9,6 +9,8 @@ import { toastSecs } from './toast-secs';
 export const SpeakerKind = {
   /** someone in the crowd (pedestrians.ts), by their Npc id */
   PEDESTRIAN: 'pedestrian',
+  /** Pastorn outside the church (pastorn.ts): there is one, id 0 */
+  PASTORN: 'pastorn',
 } as const;
 export type SpeakerKind = (typeof SpeakerKind)[keyof typeof SpeakerKind];
 
@@ -57,10 +59,15 @@ export class Speech {
     this.g = g;
   }
 
-  /** `speaker` says `line`, as long as it takes to read unless `how` says; a speaker says one line at a time, so it replaces theirs. */
+  /** `speaker` says `line`, as long as it takes to read unless `how` says; a speaker says one line at a time, so it replaces theirs.
+   * Past SAYINGS_MAX it takes the place of the oldest line said unasked, so a passer-by never wipes out what someone you
+   * are talking to just said; of the oldest of all only when every line is an answer to you. */
   say(speaker: Speaker, line: Line, how: SayHow = {}): Saying {
     this.hush(speaker.kind, speaker.id);
-    if (this.now.length >= SAYINGS_MAX) this.now.shift();
+    if (this.now.length >= SAYINGS_MAX) {
+      const unasked = this.now.findIndex(s => !s.asked);
+      this.now.splice(Math.max(unasked, 0), 1);
+    }
     const s: Saying = { speaker, line, t: 0, forS: how.secs ?? toastSecs(line.sv), asked: how.asked ?? false };
     this.now.push(s);
     this.g.said?.(s);

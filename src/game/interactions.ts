@@ -51,6 +51,8 @@ export const INTERACTION_RANK = {
   DOG: 1100,
   /** Plåt-Pelle */
   OWNER: 1200,
+  /** Pastorn outside the church tower's door (#719): E starts a conversation with him */
+  PASTORN: 1250,
   /** an RC toy in reach on foot */
   REMOTE_TOY: 1300,
   /** in a car on Skroten's ring or the workshop's lift: his offer before getting out */

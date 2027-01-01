@@ -623,6 +623,18 @@ describe('pedestrians and a car coming at them', () => {
     expect(w.n.phase).toBe(phase); // standing, not marching against it
   });
 
+  it('step round an RC toy steered at them, where a car on the same line makes them jump', () => {
+    const w = crowd(),
+      c = aimed(w, 8);
+    const toy = { ...c, T: { ...c.T, toy: true } };
+    w.cars[w.cars.indexOf(c)] = toy;
+    drive(w, toy, 1.3);
+    expect(w.n.dodge).toBeUndefined();
+    const real = crowd();
+    drive(real, aimed(real, 8), 1.3);
+    expect(real.n.dodge).toBeDefined();
+  });
+
   it("don't jump from traffic, which keeps to its lane", () => {
     const w = crowd(),
       c = aimed(w, 8, 0, CarMode.AI);

@@ -32,6 +32,7 @@ const BARRIERS_REACH_RAPIER: Record<string, { line?: string; text: string }> = {
   // the people cars stop at as at a wall each get a capsule in the physics world (rapier-run.ts, followSolidPerson)
   yardOwner: { text: '{ at: () => yardOwner.body' },
   gillet: { text: '{ at: () => gillet.body' },
+  pastornTalk: { text: '{ at: () => pastornTalk.pose' },
   // the arena's bales, walls and rack get boxes in the physics world (arena.ts, syncBlocks)
   'arena.obstacles': ARENA_PHYSICS,
   'arena.fixtures': ARENA_PHYSICS,

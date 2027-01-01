@@ -4,7 +4,7 @@
 // fixed (Lillebror's spot) or worked out from the world (a raceway's start) by the site functions below. The page module that runs them is
 // src/game/gateways.ts. A feat PR that adds a mode places its gateway here too, where a place for one makes sense.
 
-import { TALLASEN_LINES } from '#game/built-in-macros';
+import { TALLASEN_LINES, WITNESS_LINES } from '#game/built-in-macros';
 import { CROUCH_KEY } from '#game/car-keys';
 import { HOME } from '#game/player';
 import { CLOSET_FRONT, SALON_FACING_FRONT, salonPoint } from '#world/salon';
@@ -26,6 +26,7 @@ export const GatewayId = {
   TALLASEN: 'tallasen',
   CLOSET: 'closet',
   VATTENSKOTER: 'vattenskoter',
+  WITNESS: 'witness',
 } as const;
 export type GatewayId = (typeof GatewayId)[keyof typeof GatewayId];
 
@@ -134,7 +135,7 @@ export const GATEWAYS: readonly Gateway[] = [
     enter: "Borrow Lillebror's RC toys",
     leave: 'Give the RC toys back',
     lines: 'go rc; rc setup', // behind the plane at the stand, the remote put down, and Lillebror's screen: a toy, its build, and free roam or its challenge
-    leaveLines: 'go rc', // the remote put down and the plane brought home, whatever you were flying
+    leaveLines: 'rc back', // the remote put down, every toy home, and Lillebror out on his laps with the car again
     host: GatewayHost.LILLEBROR,
     saysIn: [
       'Lillebror: ”Du får låna dom. Men krascha inte planet, va!”',
@@ -178,7 +179,7 @@ export const GATEWAYS: readonly Gateway[] = [
     leave: 'Leave the arena',
     lines: ARENA_LINES,
     leaveLines: ARENA_LEAVE_LINES,
-    modes: ['arena-challenge'], // its harder round, on the same grounds
+    modes: ['arena-challenge', 'arena-knocked-down'], // its harder round, and a Halmgubbe lying there, on the same grounds
     host: GatewayHost.GUNNAR,
     // his lines from the writer agent (docs/plans/npc-drafts/galne-gunnar.md), then the arena's one word on crouching
     saysIn: [
@@ -277,6 +278,18 @@ export const GATEWAYS: readonly Gateway[] = [
     saysIn: ['Hired from the camping. Ride in to the shore to get off.'],
     saysOut: ['The jetski is back at its mooring.'],
     saysEnded: 'The camping took its jetski back.',
+  },
+  {
+    id: GatewayId.WITNESS,
+    name: 'Bakgården',
+    enter: 'Try taking a car unseen',
+    leave: 'Stop trying',
+    lines: WITNESS_LINES, // the `witness` mode's setup, without its noon
+    saysIn: [
+      'Bakgården: nobody can see this car from the street, so take it. Then try the Volvo on Torget, where people can.',
+    ],
+    saysOut: ["You've stopped trying cars."],
+    saysEnded: 'Somebody saw you after all.',
   },
 ];
 
@@ -448,6 +461,18 @@ export function tallasenSite(): GatewaySite {
     ...pitchPoint(A_PLAN, TALLASEN_GATEWAY_AT.u, TALLASEN_GATEWAY_AT.v),
     h: A_PLAN.angle - Math.PI / 2, // the frame's west (−u), as a heading
   };
+}
+
+/**
+ * Where the `witness` mode puts you (m): in the yard behind Torget's east block, facing north, with someone's car parked
+ * to your right (`car` parks it `CAR_BY_YOU_M` east of you, cars.ts). Houses hide the car from every street and path
+ * within a pedestrian's sight (35 m), by the map's footprints alone, before any hedge or fence (`go bakgarden`).
+ */
+export const WITNESS_YARD = { x: 51, z: 11, h: 0 } as const;
+
+/** The `witness` mode's gateway: a few steps north-west of where it puts you, facing that spot (south-east). */
+export function witnessSite(): GatewaySite {
+  return { gateway: gatewayById(GatewayId.WITNESS)!, x: 48, z: 7, h: (3 * Math.PI) / 4 };
 }
 
 /** A gateway's mark (its ring on the ground), by its id. */

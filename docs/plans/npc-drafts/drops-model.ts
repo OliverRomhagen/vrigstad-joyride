@@ -3,7 +3,7 @@
 // draws them, turning, bobbing and breathing on the page's clock.
 import * as THREE from 'three';
 import { dropLook, poseDropLook } from '../../../src/game/render/drop-props';
-import { DropKind } from '../../../src/game/sim/drops';
+import { DropKind, PASTORNS_BIBEL } from '../../../src/game/sim/drops';
 import { GUN_BUILDS } from '../../../src/game/sim/gun-builds';
 import { WeaponId } from '../../../src/game/sim/weapon-id';
 import { TICK_EFFECTS } from './effects-model';
@@ -16,6 +16,7 @@ export const DROP_DRAFTS = {
   'money-big': { name: 'Money: 2 500 riksdaler, fanned', kind: DropKind.MONEY, item: '', kr: 2500 },
   gun: { name: 'A gun: the Pickadoll', kind: DropKind.WEAPON, item: WeaponId.PICKADOLL },
   legendary: { name: 'A legendary: the Guldärtpuffra', kind: DropKind.WEAPON, item: WeaponId.GULDARTPUFFRA },
+  bible: { name: 'Lost: Pastorns bibel, in its knitted cosy', kind: DropKind.LOST, item: PASTORNS_BIBEL.id },
   // the granat has no model to float: any such drop shows the carton
   placeholder: { name: 'No model yet: the placeholder', kind: DropKind.WEAPON, item: WeaponId.GRANAT },
 } as const;
