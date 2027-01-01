@@ -12,7 +12,7 @@ import {
   WitnessMode,
   witnessing,
 } from '#game/sim/witness-modes';
-import { DEED_SAME_S, DEED_SPECS, REJUDGE_M, SAW_S, VICTIM_CALL_S } from '#game/sim/witnesses';
+import { DECLINED_S, DEED_SAME_S, DEED_SPECS, REJUDGE_M, SAW_S, VICTIM_CALL_S } from '#game/sim/witnesses';
 import { WitnessLab, type WitnessLabDeps } from '#game/witness-lab';
 
 const DT = 1 / 60;
@@ -77,6 +77,27 @@ describe('the witnesses lab', () => {
     expect(w.stars).toEqual([{ msg: expect.stringContaining('take the car'), x: 0, z: 0 }]);
     expect(w.lab.state.called).toBe(1);
     expect(w.callers).toHaveLength(1); // told once, as the call began
+  });
+
+  it('smashed glass seen by a crowd: some call, the rest let it be, and the same smashing again asks them no more', () => {
+    // twelve people in a ring 10 m round you, each facing you
+    const npcs = Array.from({ length: 12 }, (_, i) => {
+        const a = (i / 12) * 2 * Math.PI;
+        return person(10 * Math.sin(a), -10 * Math.cos(a), a + Math.PI);
+      }),
+      w = world(npcs);
+    expect(w.lab.deed(DeedKind.VANDALISM)).toBe(true);
+    w.run(SAW_S + 0.1);
+    const declined = npcs.filter(n => n.witness!.declinedKind === DeedKind.VANDALISM);
+    expect(w.callers.length).toBeGreaterThan(0);
+    expect(declined.length).toBeGreaterThan(0);
+    for (const n of declined) expect(witnessing(n.witness)).toBe(false); // back to what they did
+    w.run(1);
+    w.lab.deed(DeedKind.VANDALISM); // another pane
+    for (const n of declined) expect(n.witness!.mode).toBe(WitnessMode.NONE); // they let it be
+    w.run(DECLINED_S);
+    w.lab.deed(DeedKind.VANDALISM); // long after: it's news to them again
+    expect(declined.some(n => witnessing(n.witness))).toBe(true);
   });
 
   it('a call about a theft gets through though you fire eight silent shots nobody sees on your way off', () => {

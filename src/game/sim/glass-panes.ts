@@ -297,6 +297,10 @@ export function panesAtCar(
   return added;
 }
 
+/** What broke a pane: your car driven into it, your shot, or your swing. */
+const BreakCause = { CAR: 'car', SHOT: 'shot', SWING: 'swing' } as const;
+type BreakCause = (typeof BreakCause)[keyof typeof BreakCause];
+
 /** Where a pane broke, and which way what broke it was going: the shards fly off that way, as fast as `speedMs`. */
 export interface PaneBreak {
   x: number;
@@ -324,6 +328,11 @@ export interface GlassDeps {
   mended(pane: Pane): void;
   /** one hit's glass breaking, at (x, y, z), `hardness` 0 to 1: one sound for the panes a hit broke together */
   sounded(x: number, y: number, z: number, hardness: number): void;
+  /**
+   * your swing or your car broke glass: public property, a crime for whoever sees or hears it (DeedKind.VANDALISM).
+   * Once for the panes a hit broke together; not for a shot's, which is a crime of its own already (DeedKind.SHOT)
+   */
+  vandalised(): void;
 }
 
 /** What a car needs to be for the glass: its body, how fast it goes (m/s, negative in reverse) and which way. */
@@ -437,6 +446,7 @@ export class Glass {
       -Math.cos(way),
       speedMs,
       Math.max(GLASS_HARDNESS.CAR_LEAST, propHardness(speedMs)),
+      BreakCause.CAR,
     );
     return n;
   }
@@ -451,7 +461,14 @@ export class Glass {
     const d = Math.hypot(bx - ax, bz - az) || 1;
     this.touched.length = 0;
     this.touched.push(i);
-    this.breakAll(this.touched, (bx - ax) / d, (bz - az) / d, GLASS_SHARD_MS.SHOT, GLASS_HARDNESS.SHOT);
+    this.breakAll(
+      this.touched,
+      (bx - ax) / d,
+      (bz - az) / d,
+      GLASS_SHARD_MS.SHOT,
+      GLASS_HARDNESS.SHOT,
+      BreakCause.SHOT,
+    );
     return this.list[i].placementId;
   }
 
@@ -494,11 +511,18 @@ export class Glass {
     if (blocked?.(x, z, x + fx * toM, z + fz * toM)) return false;
     this.touched.length = 0;
     this.touched.push(i);
-    this.breakAll(this.touched, fx, fz, GLASS_SHARD_MS.SWING, GLASS_HARDNESS.SWING);
+    this.breakAll(this.touched, fx, fz, GLASS_SHARD_MS.SWING, GLASS_HARDNESS.SWING, BreakCause.SWING);
     return true;
   }
 
-  private breakAll(indices: readonly number[], dx: number, dz: number, speedMs: number, hardness: number) {
+  private breakAll(
+    indices: readonly number[],
+    dx: number,
+    dz: number,
+    speedMs: number,
+    hardness: number,
+    cause: BreakCause,
+  ) {
     const { g, at } = this,
       nowS = g.nowS();
     let sx = 0,
@@ -521,6 +545,7 @@ export class Glass {
       sz += f.z;
       n++;
     }
+    if (n && cause !== BreakCause.SHOT) g.vandalised();
     if (n) g.sounded(sx / n, sy / n, sz / n, Math.min(1, hardness + (n > 1 ? GLASS_HARDNESS.MORE_PANES : 0)));
   }
 }
