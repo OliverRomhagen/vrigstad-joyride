@@ -4,6 +4,7 @@ import { Commands } from '#game/commands';
 import { EYE_ABOVE_WATER_M, EYE_M, ZOOM_MAX, ZOOM_MIN } from '#game/render/camera-rig';
 import { FIRST_PERSON_REFUSAL, FirstPerson } from '#game/render/first-person';
 import { newGameState, newViewState } from '#game/state';
+import { ridden } from '../ridden';
 
 // on foot, with the camera at its closest, zoomed in once more: in first person
 function inFirstPerson() {
@@ -13,7 +14,7 @@ function inFirstPerson() {
 function withGame(jolt = { x: 0, y: 0, z: 0 }, world = { bodyY: 2, waterY: -Infinity }, builder = { isOpen: false }) {
   const view = newViewState(0, 0.3);
   view.zoom = ZOOM_MIN;
-  const game = { ...newGameState(), started: true, inCar: false };
+  const game = { ...newGameState(), started: true };
   const camera = new THREE.PerspectiveCamera(58, 1, 0.8); // as the game's (stage.ts): its near is further out than first person's
   // a body with a gun in its hand, and the blob shadow under it
   const blob = new THREE.Object3D(),
@@ -103,7 +104,7 @@ describe('FirstPerson.update', () => {
   it('puts your body back in the view as you get into a car', () => {
     const { fp, game, gun, camera, shadowCamera } = withGame();
     fp.update();
-    game.inCar = true;
+    game.ride = ridden();
     fp.update();
     expect(gun.layers.test(camera.layers)).toBe(true);
     expect(shadowCamera.layers.mask).toBe(1);
@@ -118,13 +119,13 @@ describe('FirstPerson.update', () => {
     expect(camera.near).toBeLessThan(near);
     const eyes = camera.near;
     // getting in: the driver's view (cockpit.ts) runs first, keeps first person's near and sets its own
-    game.inCar = true;
+    game.ride = ridden();
     camera.near = 0.05;
     fp.update();
     expect(camera.near).toBe(0.05);
     c.execute('first-person'); // off, in the car
     // stepping out: the driver's view hands first person's near back, then this runs
-    game.inCar = false;
+    game.ride = null;
     camera.near = eyes;
     fp.update();
     expect(camera.near).toBe(near);
@@ -220,7 +221,7 @@ describe('FirstPerson.zoom', () => {
     const c = new Commands();
     fp.registerCommands(c);
     c.execute('first-person off');
-    game.inCar = true;
+    game.ride = ridden();
     expect(c.execute('first-person on')).toMatchObject({ ok: false, code: FIRST_PERSON_REFUSAL.NOT_ON_FOOT });
     expect(fp.on).toBe(false);
   });
@@ -229,9 +230,9 @@ describe('FirstPerson.zoom', () => {
     const { fp, game } = withGame();
     const c = new Commands();
     fp.registerCommands(c);
-    game.inCar = true;
+    game.ride = ridden();
     expect(c.execute('first-person')).toMatchObject({ ok: true });
-    game.inCar = false;
+    game.ride = null;
     expect(fp.on).toBe(false);
   });
 
@@ -267,9 +268,9 @@ describe('FirstPerson.zoom', () => {
     const { fp, game } = withGame();
     fp.look(0, 100);
     expect(fp.pitch).not.toBe(0);
-    game.inCar = true;
+    game.ride = ridden();
     fp.update();
-    game.inCar = false;
+    game.ride = null;
     fp.update();
     expect(fp.on).toBe(true);
     expect(fp.pitch).toBe(0);
@@ -278,9 +279,9 @@ describe('FirstPerson.zoom', () => {
   it('forgets a pinch from before a car once you are back on foot', () => {
     const { fp, game } = withGame();
     fp.zoom(1.04);
-    game.inCar = true;
+    game.ride = ridden();
     fp.update();
-    game.inCar = false;
+    game.ride = null;
     fp.update();
     fp.zoom(1.02);
     expect(fp.on).toBe(true);
@@ -292,9 +293,9 @@ describe('FirstPerson.zoom', () => {
     fp.registerCommands(c);
     c.execute('first-person off'); // the camera at its closest
     fp.zoom(0.96); // most of the way in
-    game.inCar = true;
+    game.ride = ridden();
     fp.update(); // in the car, the driver view takes the zooms, so first person sees none
-    game.inCar = false;
+    game.ride = null;
     fp.update();
     fp.zoom(0.99);
     expect(fp.on).toBe(false);

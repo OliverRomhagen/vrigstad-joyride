@@ -8,9 +8,9 @@ const room = salonRoom({ heightAt: () => 0 }),
   MID_U = (SALON_DOOR.fromM + SALON_DOOR.toM) / 2,
   STEP_S = 1 / 60;
 
-function setUp({ isOpen = true, v = -2, inCar = false } = {}) {
+function setUp({ isOpen = true, v = -2, riding = false } = {}) {
   const you = salonPoint(MID_U, v),
-    g = { room, isOpen, you, inCar },
+    g = { room, isOpen, you, riding },
     door = new SalonDoor(g);
   const run = (s: number) => {
     for (let t = 0; t < s; t += STEP_S) door.update(STEP_S);
@@ -45,7 +45,7 @@ describe("the salon's door", () => {
   });
 
   it('stays shut in a car', () => {
-    const { door, run } = setUp({ v: -1, inCar: true });
+    const { door, run } = setUp({ v: -1, riding: true });
     run(1);
     expect(door.openShare).toBe(0);
   });

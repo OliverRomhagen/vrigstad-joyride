@@ -28,6 +28,7 @@ import {
 } from './player';
 import type { Wanted } from './police';
 import { RadioEvent, withRadio } from './sim/police-radio';
+import { Keeper, takeRide } from './sim/riding';
 import { toastSecs } from './sim/toast-secs';
 import { Locomotion } from './sim/vehicle-spec';
 import { NOBODY_NOTICED } from './sim/witness-modes';
@@ -146,7 +147,7 @@ export class Actions {
     const { game } = g;
     // up on a roof, nothing below is in reach (#1526); knocked flat, nothing is
     this.interactions = new Interactions({
-      canReach: () => game.started && !(game.onRoof && !game.inCar) && !g.knockedDown,
+      canReach: () => game.started && !(game.onRoof && !game.ride) && !g.knockedDown,
     });
     const offers = actionOffers(g, {
       // the same checks, with the same names, as enter's
@@ -156,7 +157,7 @@ export class Actions {
           : (notPlaying(game) ??
             (g.knockedDown
               ? refuse(ACTION_REFUSAL.KNOCKED_DOWN, 'Get up first.')
-              : where.reaches && game.onRoof && !game.inCar
+              : where.reaches && game.onRoof && !game.ride
                 ? refuse(ACTION_REFUSAL.ON_ROOF, 'Get down from the roof first.')
                 : !where.inMenu && g.menuOpen()
                   ? refuse(ACTION_REFUSAL.MENU_OPEN, 'Close the menu first.')
@@ -213,7 +214,7 @@ export class Actions {
     c.v = c.slip = c.drift = c.boost = c.thr = c.st = 0;
     c.air = c.vy = c.airT = 0; // out of a jump too: nothing lands an idle car
     placeCar(c);
-    game.pcar = null;
+    game.pcar = game.ride = null;
     game.inCar = false;
     showPlayer(true);
   };
@@ -269,7 +270,7 @@ export class Actions {
     if (places.inside) return refuse(ACTION_REFUSAL.INDOORS, 'You are inside a house.');
     if (menuOpen()) return refuse(ACTION_REFUSAL.MENU_OPEN, 'Close the menu first.');
     if (this.g.knockedDown) return refuse(ACTION_REFUSAL.KNOCKED_DOWN, 'Get up first.');
-    if (game.onRoof && !game.inCar) return refuse(ACTION_REFUSAL.ON_ROOF, 'Get down from the roof first.');
+    if (game.onRoof && !game.ride) return refuse(ACTION_REFUSAL.ON_ROOF, 'Get down from the roof first.');
     if (game.inCar)
       return refuse(ACTION_REFUSAL.ALREADY_DRIVING, 'You are already in the ' + carName(game.pcar!) + '.');
     const c = this.nearestCar();
@@ -280,7 +281,8 @@ export class Actions {
     // with witnesses, whether anyone saw you take a parked car is asked once you sit in it, below: before, the car's
     // own body would hide you from anyone across it
     const { tookParked } = this.g,
-      askWitnesses = c.mode !== CarMode.AI && c.mode !== CarMode.CREW && !c.owned ? tookParked : null;
+      askWitnesses =
+        c.mode !== CarMode.AI && c.mode !== CarMode.CREW && c.keeper === Keeper.VILLAGE ? tookParked : null; // only a theft is asked about: a ride nobody keeps is no crime (takeRide)
     if (c.mode === CarMode.AI) {
       driverOut(c);
       wanted.addStar(
@@ -304,7 +306,7 @@ export class Actions {
           "”Ge hit'n! Ja har inte ens fått köra än!”",
         ]) + ' Someone nearby calls the police.',
       );
-    } else if (!c.owned && !tookParked) {
+    } else if (c.keeper === Keeper.VILLAGE && !tookParked) {
       if (wanted.police.length || rnd() < 0.35)
         wanted.addStar(
           pickLine(WANTED_LINES) + ' A neighbour saw you take the ' + carName(c) + ' and called the police.',
@@ -316,15 +318,15 @@ export class Actions {
             : 'You took the ' + carName(c) + '. ' + NOBODY_NOTICED,
         );
     }
-    if (!c.owned) {
-      c.owned = true;
+    // true when it was someone's in the village: then it counts as stolen, the first time only
+    if (takeRide(c)) {
       game.stolen++;
       drawStolen();
     }
     c.mode = CarMode.PLAYER;
     c.vh = c.h;
     c.slip = c.drift = c.boost = c.loose = c.thr = c.st = 0;
-    game.pcar = c;
+    game.pcar = game.ride = c;
     game.inCar = true;
     this.g.stowForCar(); // your hands are on the wheel: what you held is in your pocket, but for a gun (#713)
     player.y = player.vy = player.floor = 0;

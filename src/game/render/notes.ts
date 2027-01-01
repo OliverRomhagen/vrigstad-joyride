@@ -3,7 +3,7 @@
 // to read from a few metres off. Made once, standing still. The note opens to read with E (note-screen.svelte.ts).
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
-import { type GatewaySite, NOTE_BOARD_Y_M } from '#game/sim/gateways';
+import { type GatewaySite, hasMode, NOTE_BOARD_Y_M } from '#game/sim/gateways';
 import { HAND_FONT, NOTES, type Note, PAPER_HEIGHT_PER_WIDTH, type ShotTarget, TARGET_LOOK } from '#game/sim/notes';
 import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
@@ -137,7 +137,7 @@ export function placeNoteBoards({ scene, sites, groundAt, doc }: NoteBoardsDeps)
       return made;
     };
   for (const s of sites) {
-    if (!s.gateway.note) continue;
+    if (!hasMode(s.gateway) || !s.gateway.note) continue;
     const note = NOTES[s.gateway.note],
       cv = doc.createElement('canvas');
     cv.width = PX_W;
