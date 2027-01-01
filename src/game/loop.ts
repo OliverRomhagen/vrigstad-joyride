@@ -252,6 +252,7 @@ export class GameLoop {
   private stickFree = false; // the stick let go since the water: pushing it again swims off instead
   private boardBeforeM = 0; // the platform you stood on last step, m over the water; 0 off them
   private fellOffBoard = false; // stepped off a platform without a jump, in the air until you land
+  private pressTaken = false; // a character's move took a jump from a platform (Lillebror's burst): no hint to jump off it
   private divePitchBefore = 0; // the dive's somersault and twist before the last step (rad), drawn between steps
   private diveTwistBefore = 0;
   private isBlobHidden = false; // the blob shadow hidden while diving
@@ -761,7 +762,8 @@ export class GameLoop {
       hop(player, dt, input.jump && !wetNow, how); // on foot, Space and the touch Brake button jump, unless a move took the press
       const standing = player.y === player.floor;
       if (dive.active) this.diveStep(standing, takesOff, wetNow);
-      else if (boardM > 0 && !standing) this.fellOffBoard = true; // stepped off without a jump: a plain fall
+      else if (boardM > 0 && !standing) this.fellOffBoard = !this.pressTaken; // stepped off without a jump: a plain fall
+      if (standing && boardM === 0) this.pressTaken = false;
       if (standing && this.diveSplashed) {
         this.diveSplashed = false;
         player.landedMs = 0; // the dive's own splash is heard (g.dives), not the footsteps' landing on the bed under it
@@ -896,7 +898,8 @@ export class GameLoop {
       g.dives.finished(r, dive.fromM, player.x, player.z);
     } else if (standing) {
       dive.active = false;
-      if (!tookOff && this.boardUnder(true) !== dive.fromM) g.dives.landedDry(); // a hop on the board is no dive
+      if (tookOff) this.pressTaken = true;
+      else if (this.boardUnder(true) !== dive.fromM) g.dives.landedDry(); // a hop on the board is no dive
     }
   }
 

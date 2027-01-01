@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CarMode, newCar } from '#game/cars';
 import { EmoteId } from '#game/emotes';
 import { GameLoop, type GameLoopDeps } from '#game/loop';
-import { OUT_OF_REACH_M, type PlayerState } from '#game/player';
+import { HOP, OUT_OF_REACH_M, type PlayerState } from '#game/player';
 import { TREAD_FEET_M } from '#game/render/player-pose';
 import { bodyRadius, nearestOnSpine, PERSON_RADIUS_M } from '#game/sim/car-body';
 import { MAX_STEPS_PER_FRAME, STEP_S } from '#game/sim/fixed-step';
@@ -468,7 +468,7 @@ describe('GameLoop', () => {
           { x: 1.05, z: 0, t: 2.6, wx: 1, wz: 0 },
         ],
       };
-    const onTop = (x: number, h = Math.PI / 2) => {
+    const onTop = (x: number, h = Math.PI / 2, footMoves: unknown = null) => {
       const player = { x, z: 0, y: 4.2, vy: 0, floor: 4.2, landedMs: 0, h, speed: 0, phase: 0, emote: null },
         dives = { finished: vi.fn(), landedDry: vi.fn(), onBoard: vi.fn(), fellIn: vi.fn() },
         made = makeLoop({
@@ -487,6 +487,7 @@ describe('GameLoop', () => {
           roofs: { aboveGround: (x: number) => topAt(x) - groundAt(x), edgeNear: () => null },
           tower: { near: () => true, keepOff: () => false, ladders: [ladder], topAt, level: 0 },
           dives,
+          footMoves,
         } as unknown as Partial<GameLoopDeps>),
         step = (made.loop as unknown as { step(dt: number, mx: number, my: number): void }).step.bind(made.loop);
       made.game.inCar = false;
@@ -556,6 +557,25 @@ describe('GameLoop', () => {
       jumpOff(o, () => [0, 0]);
       expect(o.player.x).toBeLessThan(3);
       expect(o.dives.landedDry).not.toHaveBeenCalled();
+      expect(o.dives.finished).not.toHaveBeenCalled();
+      expect(o.dives.fellIn).not.toHaveBeenCalled();
+    });
+
+    it("doesn't tell you to press Space after a character's move took the press and ran you off the edge", () => {
+      // Lillebror's burst: a press as he runs is his, and he doesn't hop (sim/lillebror.ts)
+      const burst = {
+        pace: (_p: unknown, _dt: number, input: { jump: boolean }) => {
+          input.jump = false;
+          return 2;
+        },
+        hop: () => HOP,
+      };
+      const o = onTop(2.6, Math.PI / 2, burst);
+      o.step(STEP_S, 0, 0);
+      o.game.jumpQ = true;
+      for (let i = 0; i < 200 && !(o.player.y === o.player.floor && o.player.x > 3.1); i++) o.step(STEP_S, 0, 1);
+      for (let i = 0; i < 30; i++) o.step(STEP_S, 0, 0);
+      expect(o.player.x).toBeGreaterThan(3);
       expect(o.dives.finished).not.toHaveBeenCalled();
       expect(o.dives.fellIn).not.toHaveBeenCalled();
     });
