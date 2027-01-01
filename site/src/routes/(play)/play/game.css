@@ -317,10 +317,10 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
    little slower, and the HUD steps in after them. `allow-discrete` keeps the start screen shown while it fades; a
    browser without it hides the screen at once, as before */
 @media (prefers-reduced-motion: no-preference) {
-  #intro { transition: background-color .5s ease-out, opacity .5s ease-out, display .5s allow-discrete; }
+  #intro { transition: opacity .5s ease-out, display .5s allow-discrete; }
   #intro[hidden] { opacity: 0; }
-  #intro #card { transition: opacity .18s ease-in, transform .18s ease-in, filter .18s ease-in; }
-  #intro[hidden] #card { opacity: 0; transform: translateY(-6px) scale(.98); filter: blur(2px); }
+  #intro #card { transition: opacity .18s ease-in, filter .18s ease-in; }
+  #intro[hidden] #card { opacity: 0; filter: blur(2px); }
   #ui { transition: opacity .35s ease-out .25s; }
   #stage:has(> #intro:not([hidden])) > #ui { transition: none; }
 }

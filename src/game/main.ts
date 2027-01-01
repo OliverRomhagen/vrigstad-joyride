@@ -551,7 +551,7 @@ let started = await startOnCanvas(canvas, gpuSearch, wantsMsaa(drawPixelRatio));
 // which would only start it again; a rescue that hangs isn't tried on WebGL 2 a second time (#2498)
 if (!started.gpu && forcedWebGL2 && searchAfterLoss(location.search, tabStore) === location.search && loadingQs.get(GPU_PARAM) !== GpuBackend.WEBGL2) started = await startOnCanvas(started.canvas, location.search, wantsMsaa(drawPixelRatio), { retryOnWebGL2: false });
 canvas = started.canvas;
-if (!started.gpu) { $('fail').hidden = false; $('ui').hidden = true; $('intro').hidden = true; return; }
+if (!started.gpu) { $('fail').hidden = false; $('ui').hidden = true; $('intro').hidden = true; $('intro').inert = true; return; }
 const gpu: WebGPUStart = started.gpu;
 // typed as a WebGLRenderer, which it stands in for: every call the game makes on one, it has too, but for the two
 // capabilities read below and renderer.info, which come from gpu instead

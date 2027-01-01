@@ -426,6 +426,7 @@ export class GameLoop {
     const { $, game, view, canvas, coarse, input, startCam, toast } = this.g;
     game.started = true;
     $('intro').hidden = true;
+    $('intro').inert = true; // it fades out (game.css): out of Tab's reach and a screen reader's while it does
     view.camYaw = startCam[0];
     view.camPitch = startCam[1];
     canvas.focus();
