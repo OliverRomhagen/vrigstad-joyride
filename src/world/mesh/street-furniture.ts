@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { placementFeet } from '#world/furniture/bales';
 import {
   BUS_SHELTER,
+  BUS_SHELTER_BACK_PANELS,
   BUS_SHELTER_PANES,
   BUS_STOP_SIGN,
   FURNITURE,
@@ -513,7 +514,12 @@ function busShelter(): FurnitureModel {
     const x = (side * (w - t)) / 2;
     parts.push([box(t, h - roof, t, x, (h - roof) / 2, front), BUS_FRAME]);
   }
-  // the glass back and ends are panes of their own, each broken and mended apart (StreetFurniture.setPaneBroken)
+  // a post of the frame between each two panels of the back's glass, midway between them
+  for (let k = 1; k < BUS_SHELTER_BACK_PANELS; k++) {
+    const x = (BUS_SHELTER_PANES[k - 1].x + BUS_SHELTER_PANES[k].x) / 2;
+    parts.push([box(t, h - roof, t, x, (h - roof) / 2, back), BUS_FRAME]);
+  }
+  // the glass back's panels and ends are panes of their own, each broken and mended apart (StreetFurniture.setPaneBroken)
   return { body: merge(parts), panes: { boxes: BUS_SHELTER_PANES, colour: BUS_GLASS } };
 }
 

@@ -279,26 +279,31 @@ describe('StreetFurniture', () => {
 
   it("draws a shelter's panes apart, hides a broken one, and carries only the unbroken ones when knocked over", () => {
     const shelter = { ...place('osm:node/1', 'bus-shelter', 10, 0), kind: 'bus-shelter' } as FurniturePlacement,
-      f = new StreetFurniture([shelter], { groundAt: () => 0 }),
+      other = { ...place('osm:node/2', 'bus-shelter', 30, 0), kind: 'bus-shelter' } as FurniturePlacement,
+      f = new StreetFurniture([shelter, other], { groundAt: () => 0 }),
       panes = f.meshes.find(m => m.name === 'furniture:bus-shelter:panes')!,
       m = new THREE.Matrix4(),
       scale = new THREE.Vector3(),
       size = (i: number) => {
         panes.getMatrixAt(i, m);
         return scale.setFromMatrixScale(m).length();
-      };
-    expect(panes.count).toBe(3); // the back and the two ends
-    expect(f.setPaneBroken(shelter.id, 0, true)).toBe(true);
-    expect([size(0), size(1) > 0, size(2) > 0]).toEqual([0, true, true]);
-    expect(f.setPaneBroken(shelter.id, 3, true)).toBe(false); // it has no fourth
+      },
+      drawn = (from: number) => [0, 1, 2, 3, 4].map(k => size(from + k) > 0);
+    expect(panes.count).toBe(10); // each: the back's three panels and the two ends
+    expect(f.setPaneBroken(shelter.id, 1, true)).toBe(true); // the back's middle panel
+    expect(drawn(0)).toEqual([true, false, true, true, true]);
+    expect(f.setPaneBroken(other.id, 4, true)).toBe(true); // the other's right end, in its own slots
+    expect(drawn(5)).toEqual([true, true, true, true, false]);
+    expect(f.setPaneBroken(shelter.id, 5, true)).toBe(false); // it has no sixth
     const knocked = f.detach(shelter)!;
-    expect(knocked.children).toHaveLength(3); // its body and the two ends left
-    expect([size(1), size(2)]).toEqual([0, 0]); // gone from the batch with it
-    f.setPaneBroken(shelter.id, 1, true); // broken while it lies there: gone from it too
-    expect(knocked.children).toHaveLength(2);
-    f.setPaneBroken(shelter.id, 0, false); // mended while it lies there: back once it stands again
+    expect(knocked.children).toHaveLength(5); // its body and the four panes left
+    expect(drawn(0)).toEqual([false, false, false, false, false]); // gone from the batch with it
+    expect(drawn(5)).toEqual([true, true, true, true, false]); // the other stays
+    f.setPaneBroken(shelter.id, 3, true); // broken while it lies there: gone from it too
+    expect(knocked.children).toHaveLength(4);
+    f.setPaneBroken(shelter.id, 1, false); // mended while it lies there: back once it stands again
     f.reattach(shelter);
-    expect([size(0) > 0, size(1), size(2) > 0]).toEqual([true, 0, true]);
+    expect(drawn(0)).toEqual([true, true, true, false, true]);
     f.dispose();
   });
 

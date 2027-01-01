@@ -185,7 +185,13 @@ export const BUS_SHELTER = {
   glassTopGapM: 0.15,
   glassM: 0.02,
 } as const;
-/** A shelter's glass: 0 the back, between its corner posts, then each end from the back post to the front one, 1 to the left (−x) and 2 to the right. */
+/** the panels a shelter's glass back is split into, of one width, with a post of the frame between each two */
+export const BUS_SHELTER_BACK_PANELS = 3;
+/**
+ * A shelter's glass, each pane broken and mended on its own, numbered so (its number is the last part of its id,
+ * paneId): 0 to BUS_SHELTER_BACK_PANELS − 1 the back's panels from the left (−x) to the right, between the corner
+ * posts and the posts between them, then each end from the back post to the front one, the left (−x) and the right.
+ */
 export const BUS_SHELTER_PANES: readonly SolidBox[] = (() => {
   const {
       widthM: w,
@@ -209,8 +215,19 @@ export const BUS_SHELTER_PANES: readonly SolidBox[] = (() => {
       widthM: glassM,
       heightM: tall,
       depthM: front - back - t,
-    });
-  return [{ x: 0, y, z: back, widthM: w - 2 * t, heightM: tall, depthM: glassM }, end(-1), end(1)];
+    }),
+    n = BUS_SHELTER_BACK_PANELS,
+    // between the corner posts, less a post between each two panels
+    panelM = (w - 2 * t - (n - 1) * t) / n,
+    panels = Array.from({ length: n }, (_, k) => ({
+      x: -w / 2 + t + panelM / 2 + k * (panelM + t),
+      y,
+      z: back,
+      widthM: panelM,
+      heightM: tall,
+      depthM: glassM,
+    }));
+  return [...panels, end(-1), end(1)];
 })();
 /** a stop's sign, JLT's white plate with its red band (`bandH`) on the pole's top, as tall as the plate's top (m) */
 export const BUS_STOP_SIGN = {

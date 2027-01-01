@@ -12,7 +12,7 @@ import type { Pane, PaneBreak } from '../sim/glass-panes';
 export const SHARDS_PER_PANE = 20;
 export const LASTING_PER_PANE = 8;
 /**
- * the slots: every pane of the village's three shelters broken with its lasting shards down (72), and room over that for
+ * the slots: every pane of the village's three shelters broken, five each, with its lasting shards down (120), and room over that for
  * several bursts in the air at once. A burst with no slot left for a shard leaves that shard out
  */
 const SHARDS_MAX = 256;

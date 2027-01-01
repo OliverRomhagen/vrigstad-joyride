@@ -11,13 +11,15 @@ import {
 } from '#game/sim/glass-panes';
 import { PHYSICS } from '#game/sim/physics-tunables';
 import { GLASS_HARDNESS } from '#game/sim/sounds/impacts';
-import { BUS_SHELTER, BUS_SHELTER_PANES } from '#world/furniture/definitions';
+import { BUS_SHELTER, BUS_SHELTER_BACK_PANELS, BUS_SHELTER_PANES } from '#world/furniture/definitions';
 
-// a shelter at the origin, open to the south (+z): its back pane 0 runs east–west just inside its north edge
+// a shelter at the origin, open to the south (+z): its back's panels 0 to 2 run east–west just inside its north edge,
+// 1 in the middle; 3 is the left (west) end and 4 the right (east)
 const shelter = { id: 'osm:node/1', kind: 'bus-shelter', x: 0, z: 0, rotationY: 0, scale: 1 } as const;
 const flat = () => 0;
 const none = () => false;
-const backZ = BUS_SHELTER_PANES[0].z;
+const backZ = BUS_SHELTER_PANES[1].z;
+const id = (k: number) => `osm:node/1:${k}`;
 // a car 4.5 m long and 1.8 m wide: its capsule reaches 2.25 m ahead of its middle
 const car = (x: number, z: number, h: number, v = 0) => ({
   x,
@@ -32,22 +34,30 @@ const car = (x: number, z: number, h: number, v = 0) => ({
 describe('the panes where they stand', () => {
   it("lists a shelter's back and ends, with their ids, in the world", () => {
     const panes = panesOf([shelter, { ...shelter, id: 'gen:bench', kind: 'bench' }], () => 2);
-    expect(panes.map(p => p.id)).toEqual(['osm:node/1:0', 'osm:node/1:1', 'osm:node/1:2']);
-    const [back, left, right] = panes;
-    expect(back).toMatchObject({ x: 0, z: backZ, placementId: 'osm:node/1', k: 0 });
-    expect(back.y).toBeCloseTo(2 + BUS_SHELTER_PANES[0].y);
-    expect(back.hx).toBeCloseTo(BUS_SHELTER.widthM / 2 - BUS_SHELTER.frameM);
+    expect(panes.map(p => p.id)).toEqual([0, 1, 2, 3, 4].map(id));
+    const [westBack, back, eastBack, left, right] = panes;
+    expect(back).toMatchObject({ x: 0, z: backZ, placementId: 'osm:node/1', k: 1 });
+    expect(back.y).toBeCloseTo(2 + BUS_SHELTER_PANES[1].y);
+    // three panels of one width between the corner posts, a post of the frame between each two
+    const { widthM: w, frameM: t } = BUS_SHELTER,
+      n = BUS_SHELTER_BACK_PANELS;
+    expect(n).toBe(3);
+    expect(back.hx).toBeCloseTo((w - 2 * t - (n - 1) * t) / n / 2);
+    expect(westBack.hx).toBeCloseTo(back.hx);
+    expect(eastBack.x - back.x).toBeCloseTo(2 * back.hx + t);
+    expect(westBack.x).toBeCloseTo(-eastBack.x);
+    expect(eastBack.x + eastBack.hx).toBeCloseTo(w / 2 - t); // up to the corner post
     expect(left.x).toBeLessThan(0);
     expect(right.x).toBeGreaterThan(0);
   });
 
   it('turns them with their placement, as three.js turns it', () => {
-    const [back, left] = panesOf([{ ...shelter, x: 10, rotationY: Math.PI / 2 }], flat);
+    const [, back, , left] = panesOf([{ ...shelter, x: 10, rotationY: Math.PI / 2 }], flat);
     expect(back.x).toBeCloseTo(10 + backZ); // the back now faces west
     expect(back.z).toBeCloseTo(0);
     // x' = x cos + z sin, z' = −x sin + z cos: the left end, at −x, comes round to +z
-    expect(left.x).toBeCloseTo(10 + BUS_SHELTER_PANES[1].z);
-    expect(left.z).toBeCloseTo(-BUS_SHELTER_PANES[1].x);
+    expect(left.x).toBeCloseTo(10 + BUS_SHELTER_PANES[3].z);
+    expect(left.z).toBeCloseTo(-BUS_SHELTER_PANES[3].x);
     expect(left.z).toBeGreaterThan(0);
   });
 });
@@ -59,17 +69,17 @@ describe('a segment through the panes', () => {
   it('finds the first pane along it, and where', () => {
     const at = { t: 0 };
     // from the open front, north through the back
-    expect(paneOnSegment(panes, 0, y, 2, 0, y, -2, 0, none, at)).toBe(0);
+    expect(paneOnSegment(panes, 0, y, 2, 0, y, -2, 0, none, at)).toBe(1);
     expect(at.t).toBeCloseTo((2 - backZ) / 4, 2);
     // from the east, through the right end first
-    expect(paneOnSegment(panes, 5, y, -0.3, -5, y, -0.3, 0, none, at)).toBe(2);
+    expect(paneOnSegment(panes, 5, y, -0.3, -5, y, -0.3, 0, none, at)).toBe(4);
   });
 
   it('misses above the glass, beside it, short of it, and a pane left out', () => {
     expect(paneOnSegment(panes, 0, 2.45, 2, 0, 2.45, -2, 0, none)).toBe(-1); // at the roof, over the glass
     expect(paneOnSegment(panes, 0, y, 2, 0, y, 0, 0, none)).toBe(-1); // stops inside the shelter
     expect(paneOnSegment(panes, 8, y, 2, 8, y, -2, 0, none)).toBe(-1);
-    expect(paneOnSegment(panes, 0, y, 2, 0, y, -2, 0, p => p.k === 0)).toBe(-1);
+    expect(paneOnSegment(panes, 0, y, 2, 0, y, -2, 0, p => p.k === 1)).toBe(-1);
   });
 });
 
@@ -81,16 +91,17 @@ describe("a car's body at the panes", () => {
     // from the north, heading south (+z, h = π), its nose 0.5 m short of the back
     const c = car(0, backZ - 2.75, Math.PI);
     expect(panesAtCar(panes, c, 0, 0, flat, 0.1, none, out)).toBe(0);
-    expect(panesAtCar(panes, c, 0, 0, flat, 0.6, none, out)).toBe(1);
-    expect(out).toEqual([0]);
+    // 1.8 m wide, square on to the middle panel: it takes the panels either side too
+    expect(panesAtCar(panes, c, 0, 0, flat, 0.6, none, out)).toBe(3);
+    expect(out).toEqual([0, 1, 2]);
   });
 
   it('reaches further only ahead, where this step takes it, and back in reverse', () => {
     const out: number[] = [];
     // its nose 0.5 m short of the back: this step's 0.6 m takes it there, driving forward
-    expect(panesAtCar(panes, car(0, backZ - 2.75, Math.PI), 0.6, 0, flat, 0, none, out)).toBe(1);
+    expect(panesAtCar(panes, car(0, backZ - 2.75, Math.PI), 0.6, 0, flat, 0, none, out)).toBe(3);
     // the same car facing away, reversing into it
-    expect(panesAtCar(panes, car(0, backZ - 2.75, 0), -0.6, 0, flat, 0, none, out)).toBe(1);
+    expect(panesAtCar(panes, car(0, backZ - 2.75, 0), -0.6, 0, flat, 0, none, out)).toBe(3);
     // driving past along the back, 0.4 m off it at 20 m/s: not touched, however far it moves this step
     const past = car(0, backZ - 0.9 - 0.4, Math.PI / 2);
     expect(panesAtCar(panes, past, 20 / 60, 0, flat, 0.15, none, [])).toBe(0);
@@ -131,7 +142,7 @@ describe('the glass', () => {
       broke,
       mended,
       sounds,
-      y: panes[0].y,
+      y: panes[1].y,
       at: (s: number) => {
         nowS = s;
       },
@@ -142,9 +153,10 @@ describe('the glass', () => {
     const { glass, broke, sounds } = setup();
     const nose = backZ - 2.35; // its nose 0.1 m short of the back
     expect(glass.drive(car(0, nose, Math.PI, CAR_BREAKS_GLASS_MS - 0.5), 1 / 60)).toBe(0);
-    expect(glass.drive(car(0, nose, Math.PI, CAR_BREAKS_GLASS_MS), 1 / 60)).toBe(1);
-    expect(broke).toEqual(['osm:node/1:0']);
-    expect(sounds).toEqual([GLASS_HARDNESS.CAR_LEAST]); // at the slowest that breaks it, no softer than a swing
+    expect(glass.drive(car(0, nose, Math.PI, CAR_BREAKS_GLASS_MS), 1 / 60)).toBe(3);
+    expect(broke).toEqual([0, 1, 2].map(id));
+    // one sound for the three, at the slowest that breaks them: no softer than a swing, and harder for more panes
+    expect(sounds).toEqual([GLASS_HARDNESS.CAR_LEAST + GLASS_HARDNESS.MORE_PANES]);
     expect(glass.drive(car(0, nose, Math.PI, 20), 1 / 60)).toBe(0); // broken already
   });
 
@@ -161,7 +173,7 @@ describe('the glass', () => {
     const { glass, broke, y } = setup();
     expect(glass.swing(3, y, -0.3, -1, 0, 2.1, () => true)).toBe(false);
     expect(glass.swing(3, y, -0.3, -1, 0, 2.1, () => false)).toBe(true);
-    expect(broke).toEqual(['osm:node/1:2']);
+    expect(broke).toEqual([id(4)]);
   });
 
   it('hits the panes where the furniture stands after a rebuild, keeping the record', () => {
@@ -170,7 +182,7 @@ describe('the glass', () => {
     glass.setPanes(panesOf([{ ...shelter, x: 20 }], flat));
     expect(glass.shot(0, y, 3, 0, y, -3)).toBeNull(); // nothing at the old place
     expect(glass.shot(20, y, 3, 20, y, -3)).toBeNull(); // its back still broken
-    expect(breakables.isBroken('osm:node/1:0')).toBe(true);
+    expect(breakables.isBroken(id(1))).toBe(true);
     expect(glass.swing(23, y, -0.3, -1, 0, 2.1)).toBe(true); // its right end, where it now stands
   });
 
@@ -179,14 +191,16 @@ describe('the glass', () => {
     expect(glass.shot(0, y, 3, 0, y, -3)).toBe('osm:node/1');
     expect(glass.swing(3, y, -0.3, -1, 0, 2.1)).toBe(true); // from the east, into the right end
     expect(glass.swing(3, y, -0.3, 1, 0, 2.1)).toBe(false); // facing away
-    expect(broke).toEqual(['osm:node/1:0', 'osm:node/1:2']);
+    expect(broke).toEqual([id(1), id(4)]);
   });
 
   it('breaks an end pane with a shot through the opening where the back pane is out', () => {
     const { glass, broke, y } = setup();
-    expect(glass.shot(0, y, -3, 0, y, 3)).toBe('osm:node/1'); // from behind: the whole back pane breaks
-    expect(glass.shot(0, y, -3, 2.5, y, 1)).toBe('osm:node/1'); // through the opening, on to the right end
-    expect(broke).toEqual(['osm:node/1:0', 'osm:node/1:2']);
+    expect(glass.shot(0, y, -3, 0, y, 3)).toBe('osm:node/1'); // from behind: the middle panel breaks, and only it
+    expect(broke).toEqual([id(1)]);
+    // from just behind, through its opening at a slant, past the whole panel beside it, on to the right end
+    expect(glass.shot(0, y, -0.9, 2.5, y, -0.1)).toBe('osm:node/1');
+    expect(broke).toEqual([id(1), id(4)]);
   });
 
   it('breaks a pane where its knocked-over shelter lies, not where it stood', () => {
@@ -195,9 +209,9 @@ describe('the glass', () => {
       { glass, broke, y } = setup({ x: 5, y: 0, z: 0, qx: Math.sin(tip / 2), qy: 0, qz: 0, qw: Math.cos(tip / 2) });
     expect(glass.shot(0, y, 3, 0, y, -3)).toBeNull(); // nothing where it stood
     // the back's middle (0, y, z) turned so: (0, z, −y) from the foot, lying flat just off the ground, y m north
-    const back = BUS_SHELTER_PANES[0];
+    const back = BUS_SHELTER_PANES[1];
     expect(glass.shot(5, 3, -back.y, 5, -1, -back.y)).toBe('osm:node/1');
-    expect(broke).toEqual(['osm:node/1:0']);
+    expect(broke).toEqual([id(1)]);
   });
 
   it('puts a pane back once its time has come and the player is far from it, as a knocked prop', () => {
@@ -216,8 +230,8 @@ describe('the glass', () => {
     expect(mended).toEqual([]); // checked again only a second on
     at(PHYSICS.PROP_RESPAWN_S + 1);
     glass.step(far);
-    expect(mended).toEqual(['osm:node/1:0']);
-    expect(breakables.isBroken('osm:node/1:0')).toBe(false);
+    expect(mended).toEqual([id(1)]);
+    expect(breakables.isBroken(id(1))).toBe(false);
   });
 
   it("reads the props' time and distance at each check, so tuning them applies at once", () => {
@@ -232,7 +246,7 @@ describe('the glass', () => {
       PHYSICS.PROP_RESPAWN_M = 5;
       at(11);
       glass.step({ x: 10, z: 0 });
-      expect(mended).toEqual(['osm:node/1:0']);
+      expect(mended).toEqual([id(1)]);
     } finally {
       PHYSICS.PROP_RESPAWN_S = S;
       PHYSICS.PROP_RESPAWN_M = M;
