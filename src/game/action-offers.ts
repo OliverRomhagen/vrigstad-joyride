@@ -330,7 +330,7 @@ export function actionOffers(
           return { label: 'Buy the ' + g.carName(c) + ' · ' + fmtKr(c.saleKr), quiet: !g.skrotenDeals(), run: 'price' };
         return {
           label:
-            (c.keeper === Keeper.PLAYER ? 'Get in the ' : 'Steal the ') +
+            (c.keeper === Keeper.VILLAGE ? 'Steal the ' : 'Get in the ') + // yours, or nobody's, is no theft (takeRide)
             g.carName(c) +
             (wrecked(c) ? ' (wrecked)' : ''),
           quiet: tooFastToTake(c), // like enter, which refuses a car someone drives this fast
