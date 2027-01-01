@@ -1,13 +1,13 @@
 <script lang="ts">
-// The minimap's zoom: a pill of − and + on its ring, above the Map layers button, each half a step of the zoom
-// (./minimap-zoom.svelte.ts), which its keys step too while you play. After each step the zoom shows beside the pill
-// for a moment, and a screen reader hears it. A half at the end of the range is greyed and only shows the zoom, which
-// says so; it keeps focus, which a disabled button would drop to the page.
+// The minimap's zoom: + and − on its ring, round buttons as the Map layers button below them is, each half a step of the
+// zoom (./minimap-zoom.svelte.ts), which its keys step too while you play. After each step the zoom shows beside −, off
+// the ring, for a moment, and a screen reader hears it. A button at the end of the range is greyed and only shows the
+// zoom, which says so; it keeps focus, which a disabled button would drop to the page.
 import Minus from '@lucide/svelte/icons/minus';
 import Plus from '@lucide/svelte/icons/plus';
 import { RimSlot } from '#game/minimap-rim';
 import { MINIMAP_ZOOM_KEYS } from '#game/minimap-zoom';
-import MinimapRimSpot from './MinimapRimSpot.svelte';
+import MinimapRimButton from './MinimapRimButton.svelte';
 import type { MinimapZoom } from './minimap-zoom.svelte';
 
 const { zoom }: { zoom: MinimapZoom } = $props();
@@ -24,9 +24,6 @@ layout
     outLabel = map.get(MINIMAP_ZOOM_KEYS.OUT.CODES[0]) ?? outLabel;
   })
   .catch(() => {}); // refused in a frame: the labels above stand
-// a key as aria-keyshortcuts names it: there + joins keys, so the + key itself is Plus
-const ARIA_PLUS = 'Plus';
-const ariaKey = (label: string) => (label === '+' ? ARIA_PLUS : label);
 
 // a click or a tap takes no focus, so Space and Enter after it go on braking and acting rather than pressing the
 // button again, as on the Map layers button; Tab still moves focus to it
@@ -37,108 +34,48 @@ function keepFocus(root: HTMLElement) {
 }
 </script>
 
-<MinimapRimSpot place={RimSlot.ZOOM}>
-  <fieldset class="pill" aria-label="Minimap zoom" {@attach keepFocus}>
-    <button
-      type="button"
-      class="half"
-      aria-label="Zoom the minimap out"
-      title="Zoom out ({outLabel})"
-      aria-keyshortcuts={ariaKey(outLabel)}
-      aria-disabled={zoom.atMin}
-      onclick={() => zoom.step(-1)}
-    >
-      <Minus size="1em" aria-hidden="true" />
-      <kbd aria-hidden="true">{outLabel}</kbd>
-    </button>
-    <button
-      type="button"
-      class="half"
-      aria-label="Zoom the minimap in"
-      title="Zoom in ({inLabel})"
-      aria-keyshortcuts={ariaKey(inLabel)}
-      aria-disabled={zoom.atMax}
-      onclick={() => zoom.step(1)}
-    >
-      <Plus size="1em" aria-hidden="true" />
-      <kbd aria-hidden="true">{inLabel}</kbd>
-    </button>
-  </fieldset>
-  <!-- written again at each step, so a screen reader hears each one, at the end of the range too, and none as the page loads -->
-  <output class={['readout', { shown: zoom.readoutShown }]} aria-live="polite">
-    {#key zoom.steps}
-      <span class="visually-hidden">Minimap</span>
-      {zoom.zoom}×{zoom.atMax ? ', closest' : zoom.atMin ? ', farthest' : ''}
-    {/key}
-  </output>
-</MinimapRimSpot>
+<fieldset class="zoom" aria-label="Minimap zoom" {@attach keepFocus}>
+  <MinimapRimButton
+    place={RimSlot.ZOOM_IN}
+    key={inLabel}
+    aria-label="Zoom the minimap in"
+    title="Zoom in ({inLabel})"
+    aria-disabled={zoom.atMax}
+    onclick={() => zoom.step(1)}
+  >
+    <Plus size="1em" aria-hidden="true" />
+  </MinimapRimButton>
+  <MinimapRimButton
+    place={RimSlot.ZOOM_OUT}
+    key={outLabel}
+    aria-label="Zoom the minimap out"
+    title="Zoom out ({outLabel})"
+    aria-disabled={zoom.atMin}
+    onclick={() => zoom.step(-1)}
+  >
+    <Minus size="1em" aria-hidden="true" />
+    {#snippet popup()}
+      <!-- written again at each step, so a screen reader hears each one, at the end of the range too, and none as the page loads -->
+      <output class={['readout', { shown: zoom.readoutShown }]} aria-live="polite">
+        {#key zoom.steps}
+          <span class="visually-hidden">Minimap</span>
+          {zoom.zoom}×{zoom.atMax ? ', closest' : zoom.atMin ? ', farthest' : ''}
+        {/key}
+      </output>
+    {/snippet}
+  </MinimapRimButton>
+</fieldset>
 
 <style>
-/* two halves of one plate, in the ring's own colour as the round buttons are, pressed into the frame */
-.pill {
-  display: flex;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  height: 32px; /* RIM_BUTTON_PX, and 64 px long, RimSlot.ZOOM's lengthPx (#game/minimap-rim): keep them in step */
-  border-radius: 16px;
+/* a group with no box of its own: each rim button places itself on the ring */
+.zoom {
+  display: contents;
 }
-.half {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 3px solid var(--hud); /* the ring's own border, a darker edge, as the round buttons have */
-  border-radius: 16px 0 0 16px;
-  background: var(--hud); /* under its border too, as on the round buttons: as dark as the ring */
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45); /* a subtle inner shade: pressed into the frame */
-  color: var(--ink);
-  font-size: 16px;
-  cursor: pointer;
-}
-.half + .half {
-  border-radius: 0 16px 16px 0;
-  border-left: 1px solid rgba(244, 241, 230, 0.25); /* the seam between − and + */
-}
-.half[aria-disabled="true"] {
-  color: rgba(244, 241, 230, 0.4); /* at the end of the range; the readout says so in words too */
-  cursor: default;
-}
-.half:focus-visible {
-  z-index: 1;
-  outline: 2px solid var(--ink);
-  outline-offset: 2px;
-  box-shadow: 0 0 0 4px #1a1a14; /* a dark halo, so the cream ring shows over a bright sky too */
-}
-@media (hover: hover) {
-  .half:hover:not([aria-disabled="true"]) {
-    background: #121816;
-  }
-}
-/* the key cap under each half, as small as the other plates' keys (12 px, the least ACCESSIBILITY.md allows) */
-kbd {
-  position: absolute;
-  bottom: -9px;
-  left: 50%;
-  translate: -50% 0;
-  min-width: 10px;
-  padding: 0 3px;
-  border-radius: 3px;
-  background: var(--ink);
-  color: #161c1a;
-  box-shadow: 0 0 0 1.5px #1a1a14;
-  font: 700 12px / 14px var(--display);
-  text-align: center;
-}
-/* the zoom after a change, beside the pill off the ring, over the world */
+/* the zoom after a change, beside − off the ring, over the world, past its key cap */
 .readout {
   position: absolute;
   top: 50%;
-  left: calc(100% + 6px);
+  left: calc(100% + 10px);
   translate: 0 -50%;
   padding: 2px 6px 3px;
   border-radius: 4px;
@@ -158,23 +95,6 @@ kbd {
   }
   .readout.shown {
     transition-duration: 100ms;
-  }
-}
-@media (pointer: coarse) {
-  .half {
-    font-size: 17px;
-  }
-  /* a finger-sized target round each half, 44 px each way, reaching past the pill's own end */
-  .half::after {
-    content: "";
-    position: absolute;
-    inset: -6px 0 -6px -12px;
-  }
-  .half + .half::after {
-    inset: -6px -12px -6px 0;
-  }
-  kbd {
-    display: none;
   }
 }
 </style>

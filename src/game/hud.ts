@@ -9,7 +9,7 @@ import { LOW_HP } from './health';
 import { type HurtFlash, NO_HURT_FLASH, nextHurtFlash } from './hurt-flash';
 import { MARK_COLOUR, MarkPurpose } from './interactions';
 import { carShown, type LayersShown, MinimapLayer, placeShown } from './minimap-layers';
-import { type RimButtons, rimPinShare } from './minimap-rim';
+import { RIM_OUT_PX, type RimButtons, rimPinShare } from './minimap-rim';
 import { MapPlaceKind, PlaceKind } from './places';
 import { MAX_STARS } from './police';
 import type { RouteGuide } from './route-guide';
@@ -25,7 +25,7 @@ const _from: RoutePoint = [0, 0]; // scratch: where the player is, for the route
 const _wpOffset = { dx: 0, dz: 0, onRim: false }; // scratch: where the waypoint sits on the minimap
 const MINI_R = 210; // the minimap shows this far around the player (m), at zoom 1
 const PIN_SHARE = 0.88; // a mark past the minimap's rim is pinned this far out (a share of its radius), nearer in under the ring's controls
-const MINI_BORDER_PX = 3; // the ring round the minimap (#mini's border in the game's page, CSS px): the rim's controls sit on its middle
+const MINI_BORDER_PX = 3; // the ring round the minimap (#mini's border in the game's page, CSS px): the rim's buttons sit just past its middle
 const SAFE_MARK_PX = 13.5; // a pinned mark's half size (canvas px, with its edge): the safehouse's roof, the largest
 const WAYPOINT_MARK_PX = 11.5; // the waypoint's diamond, with its edge
 const REACH_VIEW_K = 1.12; // steering a toy, it shows at least this much more than the remote's range, so at zoom 1 you stay in view
@@ -136,7 +136,7 @@ export class Hud {
   private measureRim(mini: HTMLElement) {
     const r = mini.clientWidth / 2; // the map's radius on the page (CSS px), inside the ring
     if (!r) return;
-    this.rim.ringShare = (r + MINI_BORDER_PX / 2) / r;
+    this.rim.ringShare = (r + MINI_BORDER_PX / 2 + RIM_OUT_PX) / r;
     this.rim.pxShare = 1 / r;
   }
 

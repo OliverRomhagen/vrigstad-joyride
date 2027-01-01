@@ -1,11 +1,11 @@
 <script lang="ts">
-// A small round button on the minimap's ring, half over the frame, in the ring's own colour, so it reads as part of the
-// minimap: at its slot's spot on the ring (`place`, ./MinimapRimSpot.svelte). The key that does the same sits on its
-// edge as a small key cap, hidden on touch. `popup` is drawn beside it, anchored to it: a list it opens.
+// A small round button on the minimap's ring (#mini-frame in the game's page), over the frame, in the ring's own colour,
+// so it reads as part of the minimap: placed by its slot's angle (`place`, #game/minimap-rim, which also keeps the marks
+// the HUD pins to the map's rim clear of it). The key that does the same sits on its edge as a small key cap, hidden on
+// touch. `popup` is drawn beside it, anchored to it: a list it opens, or what it just did.
 import type { Snippet } from 'svelte';
 import type { HTMLButtonAttributes } from 'svelte/elements';
-import type { RimSlot } from '#game/minimap-rim';
-import MinimapRimSpot from './MinimapRimSpot.svelte';
+import { RIM_OUT_PX, type RimSlot } from '#game/minimap-rim';
 
 interface Props extends Omit<HTMLButtonAttributes, 'type' | 'aria-keyshortcuts' | 'class' | 'children'> {
   place: RimSlot;
@@ -16,19 +16,33 @@ interface Props extends Omit<HTMLButtonAttributes, 'type' | 'aria-keyshortcuts' 
 }
 
 const { place, key, children, popup, ...rest }: Props = $props();
+
+// a key as aria-keyshortcuts names it: there + joins keys, so the + key itself is Plus
+const ARIA_PLUS = 'Plus';
+const ariaKey = $derived(key === '+' ? ARIA_PLUS : key);
 </script>
 
-<MinimapRimSpot {place}>
-  <button {...rest} type="button" class="rim-button" aria-keyshortcuts={key}>
+<div class="rim" style:--deg="{place.deg}deg" style:--out="{RIM_OUT_PX}px">
+  <button {...rest} type="button" class="rim-button" aria-keyshortcuts={ariaKey}>
     {@render children()}
     {#if key}
       <kbd aria-hidden="true">{key}</kbd>
     {/if}
   </button>
   {@render popup?.()}
-</MinimapRimSpot>
+</div>
 
 <style>
+/* just past the middle of the ring's border (the frame is the ring's box, its border 3 px): over the frame, and more over
+   the world than the map */
+.rim {
+  --ring: calc(50% - 1.5px + var(--out));
+  position: absolute;
+  left: calc(50% + sin(var(--deg)) * var(--ring));
+  top: calc(50% - cos(var(--deg)) * var(--ring));
+  translate: -50% -50%;
+  pointer-events: auto; /* the HUD lets clicks through to the game; this is for us */
+}
 .rim-button {
   position: relative;
   display: flex;
@@ -48,13 +62,18 @@ const { place, key, children, popup, ...rest }: Props = $props();
 .rim-button[aria-expanded="true"] {
   background: #121816;
 }
+/* nothing more to do this way (the zoom at the end of its range): greyed, though it keeps focus and still answers */
+.rim-button[aria-disabled="true"] {
+  color: rgba(244, 241, 230, 0.4);
+  cursor: default;
+}
 .rim-button:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
   box-shadow: 0 0 0 4px #1a1a14; /* a dark halo, so the cream ring shows over a bright sky too */
 }
 @media (hover: hover) {
-  .rim-button:hover {
+  .rim-button:hover:not([aria-disabled="true"]) {
     background: #121816;
   }
 }

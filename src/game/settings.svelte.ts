@@ -292,7 +292,7 @@ export const SETTINGS = {
     id: 'minimap-zoom',
     kind: SettingKind.RANGE,
     label: 'Minimap zoom',
-    help: 'How close the minimap shows the village round you. The − + pill on its ring changes it too, and so do the + and − keys.',
+    help: 'How close the minimap shows the village round you. The + and − on its ring change it too, and so do the + and − keys.',
     group: SETTING_GROUPS.MINIMAP,
     default: 1, // × the minimap's own scale, about 210 m round you; 2 shows half as far, 0.5 twice as far
     min: 0.5,

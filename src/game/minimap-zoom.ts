@@ -1,4 +1,4 @@
-// The minimap's zoom: a step in or out of the `minimap-zoom` setting, from its pill on the ring
+// The minimap's zoom: a step in or out of the `minimap-zoom` setting, from its + and − on the ring
 // (./ui/MinimapZoomButtons.svelte) or its keys. Plain data and maths.
 
 /**

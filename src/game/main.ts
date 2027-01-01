@@ -1530,8 +1530,8 @@ mount(InventoryButton, { target: $('tr'), anchor: $('menu'), props: { screen: in
 const minimapLayers = layersShown(layer => settings.get(minimapSetting(layer)));   // read by the HUD every frame
 for (const layer of Object.values(MinimapLayer)) settings.watch(minimapSetting(layer), on => { minimapLayers[layer.id] = on; });
 const minimapLayersMenu = new MinimapLayersMenu({ panels, settings, canvas, get input() { return input; }, get started() { return game.started; }, get mapHidden() { return arena.inTrainingRoom; } });
-const minimapZoom = new MinimapZoom(settings);   // the `minimap-zoom` setting, read by the HUD every frame, as its pill and keys (below) step it
-mount(MinimapZoomButtons, { target: $('minimap-rim'), props: { zoom: minimapZoom } });   // − and + on the ring, as one pill; before the layers button, so Tab goes round the ring clockwise
+const minimapZoom = new MinimapZoom(settings);   // the `minimap-zoom` setting, read by the HUD every frame, as its buttons and keys (below) step it
+mount(MinimapZoomButtons, { target: $('minimap-rim'), props: { zoom: minimapZoom } });   // + and − on the ring, round buttons above the layers button; before it, so Tab goes round the ring clockwise
 mount(MinimapLayersButton, { target: $('minimap-rim'), props: { menu: minimapLayersMenu } });
 const WEAPON_IDS: ReadonlySet<string> = new Set(WEAPONS.map(w => w.id)); // read every frame by the plate: built once
 const handsPlate = new HandsPlate({ button: $('hands') as HTMLButtonElement, items, inventory: game.inventory, shownElsewhere: id => WEAPON_IDS.has(id), inCar: () => game.inCar, run: line => { commands.execute(line, 'input'); canvas.focus(); }, say: line => hud.say(line), key: LAB_KEYS.HOLSTER });   // what you hold or last put away, which a tap takes out or puts away, as H does (#1313)
@@ -1572,7 +1572,7 @@ const { keys, joy } = input;
 // the way along the roads to the waypoint, planned again when it moves off course (src/game/route-guide.ts)
 const routeGuide = new RouteGuide(roads.lines);
 const hud: Hud = new Hud({ get canChangeView() { return cockpit.offered; }, $, ground: tex2d, Px, Pz, K, paintOverWater: ctx => { ground.paintBridgeRoads(ctx); ground.paintJetties(ctx); }, roads, labels: D.labels, cars, places: mapPlaces, layers: minimapLayers, get ostkaka() { return lyingOstkaka(); },
-  get stars() { return wanted.stars; }, get pcar() { return game.pcar; }, get blink() { return loop.blink; }, get kr() { return wallet.kr; }, clock: dayClock, waypoint, get inCar() { return game.inCar; }, guide: routeGuide, get paused() { return game.paused; }, get titleCardUp() { return game.titleCardShowT > 0; }, get toyReach() { return rc?.reach ?? null; }, get minimapZoom() { return settings.get(SETTINGS.MINIMAP_ZOOM); } });   // toyReach: steering an RC toy, the minimap follows it, zooms out to its remote's range and darkens past it; minimapZoom: the pill on its ring, and its keys
+  get stars() { return wanted.stars; }, get pcar() { return game.pcar; }, get blink() { return loop.blink; }, get kr() { return wallet.kr; }, clock: dayClock, waypoint, get inCar() { return game.inCar; }, guide: routeGuide, get paused() { return game.paused; }, get titleCardUp() { return game.titleCardShowT > 0; }, get toyReach() { return rc?.reach ?? null; }, get minimapZoom() { return settings.get(SETTINGS.MINIMAP_ZOOM); } });   // toyReach: steering an RC toy, the minimap follows it, zooms out to its remote's range and darkens past it; minimapZoom: the + and − on its ring, and its keys
 // a declaration, not a bound const, so the sections above can pass toast on before the HUD exists
 function toast(msg: string, secs?: number, cls?: string) { hud.toast(msg, secs, cls); }
 const drawStars = hud.drawStars.bind(hud), drawMini = hud.drawMini.bind(hud), updateSign = hud.updateSign.bind(hud);
@@ -1644,7 +1644,7 @@ input.addControl({ codes: [BASS_BOX_KEYS.DOWN.CODE], press: () => { const said =
 input.addControl({ codes: [BASS_BOX_KEYS.UP.CODE], press: () => { const said = turnBassBox(game.inCar ? game.pcar : null, 1); if (said) toast(said); } });
 input.addControl({ codes: [NEON_KEY.CODE], press: () => { const said = flipNeon(game.inCar ? game.pcar : null); if (said) toast(said, 2.5); } });   // N: the neon off and on (#455); no touch button yet (#1844)
 input.addControl({ codes: MINIMAP_ZOOM_KEYS.IN.CODES, press: () => minimapZoom.step(1) });
-input.addControl({ codes: MINIMAP_ZOOM_KEYS.OUT.CODES, press: () => minimapZoom.step(-1) });   // the minimap's zoom, a step a press: + and − beside 0 and right Shift on a Swedish keyboard, and the number pad's; the pill on its ring does the same
+input.addControl({ codes: MINIMAP_ZOOM_KEYS.OUT.CODES, press: () => minimapZoom.step(-1) });   // the minimap's zoom, a step a press: + and − beside 0 and right Shift on a Swedish keyboard, and the number pad's; the + and − on its ring do the same
 // H in a car: the horn, held for as long as you hold it (src/game/audio/horn-sound.ts, #130); on foot it puts away what you hold or takes out what you last put away (sim/inventory.ts handsLine), one control since a key has one. No touch button: the pad is full in a car with a limiter
 const hornSound = new HornSound(sounds, groundAt, () => performance.now() / 1000);
 input.addControl({ codes: [LAB_KEYS.HOLSTER.code], press: () => { if (game.inCar) { hornSound.press(game.pcar); return; } const line = handsLine(game.inventory); if (line) commands.execute(line, 'input'); else pickadoll.holsterFromKey(); }, release: () => hornSound.release() });   // on foot: put away what you hold, or take out what you last put away; before anything was, the first weapon

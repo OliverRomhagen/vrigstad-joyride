@@ -1,14 +1,14 @@
-// The minimap's zoom, as its pill on the ring (./MinimapZoomButtons.svelte) and its keys (main.ts) step it: the
+// The minimap's zoom, as its + and − on the ring (./MinimapZoomButtons.svelte) and its keys (main.ts) step it: the
 // `minimap-zoom` setting, which the menu's Minimap settings also show as a slider and the HUD reads every frame. Each
-// step, one at the end of the range too, shows the zoom beside the pill for a moment.
+// step, one at the end of the range too, shows the zoom beside them for a moment.
 import { stepZoom } from '#game/minimap-zoom';
 import { SETTINGS, type Settings } from '#game/settings.svelte';
 
 const ZOOM = SETTINGS.MINIMAP_ZOOM;
-const READOUT_MS = 1200; // how long the zoom shows beside the pill after a step
+const READOUT_MS = 1200; // how long the zoom shows beside the buttons after a step
 
 export class MinimapZoom {
-  /** the zoom shows beside the pill: for a moment after each step */
+  /** the zoom shows beside the buttons: for a moment after each step */
   readoutShown = $state(false);
   /** the steps taken: the readout is written again at each, so a screen reader says it even when the zoom stayed */
   steps = $state(0);
