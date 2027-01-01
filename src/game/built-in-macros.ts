@@ -194,6 +194,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'on Torget at noon with empty cans lying about: pick them up and pant them in the machine at Hemköp',
     showcase: true,
   },
+  // inside Permanenten, the hair salon on Torget, behind the barber chair, facing it and the mirror (#2924): E sits you down for a haircut
+  {
+    name: 'frisor',
+    title: 'Permanenten', // the salon's sign (withSalonSign in src/world/salon.ts)
+    lines: 'time noon; go frisor', // within the salon's hours (SALON_HOURS), its lamps on
+    help: 'in the hair salon on Torget, at the barber chair: sit down and pick a new haircut in the mirror',
+    showcase: true,
+  },
   // midday held, on the sand at Slättsjön's bathing place, facing the lake and both jetties (#2602)
   {
     name: 'slattsjon',

@@ -26,6 +26,7 @@ import {
   startFeeding,
   stepFeeding,
 } from './sim/pant';
+import type { Rideable } from './sim/riding';
 
 /** how far (m) from the spot in front of the machine E reaches it */
 const PANT_REACH_M = 1.3;
@@ -90,7 +91,7 @@ const TOMORROW = { SAID: 'i morgon', SHOWN: 'tomorrow' } as const; // in what pe
 
 /** What the machine reads from the rest of the game. */
 export interface PantmaskinDeps {
-  game: { readonly inCar: boolean; readonly inventory: Inventory };
+  game: { readonly ride: Rideable | null; readonly inventory: Inventory };
   player: { readonly x: number; readonly z: number };
   wallet: Wallet;
   /** the hour on the game's clock (hourOf) and the day of the week it falls on */
@@ -146,7 +147,7 @@ export class Pantmaskin {
   }
 
   private near(): number | null {
-    if (this.g.game.inCar) return null;
+    if (this.g.game.ride) return null;
     const d = Math.hypot(PANT_STAND_AT.x - this.g.player.x, PANT_STAND_AT.z - this.g.player.z);
     return d < PANT_REACH_M ? d : null;
   }

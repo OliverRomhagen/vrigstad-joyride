@@ -1,6 +1,6 @@
 // How a four-legged animal's legs step: a walk, a trot and a gallop, each a stride its legs swing through at their own
-// places, crossfaded by speed. Made for the cats (cat-pose.ts, #1151). Rendering only: angles are radians about each leg's
-// hip, +x swinging it forward.
+// places, crossfaded by speed. Made for the cats (cat-pose.ts, #1151); Bulten and the horses swing theirs with swingFourLegs.
+// Rendering only: angles are radians about each leg's hip, +x swinging it forward.
 import { smoothstep } from '#world/math';
 
 export const TAU = Math.PI * 2;
@@ -46,4 +46,65 @@ export function gaitMix({ trotFromMs, gallopFromMs, blendMs }: GaitSpeeds, ms: n
   out.trot = trot - gallop;
   out.gallop = gallop;
   return out;
+}
+
+/** An animal's three gaits, and the speeds it changes between them at. */
+export interface Gaits {
+  walk: Gait;
+  trot: Gait;
+  gallop: Gait;
+  speeds: GaitSpeeds;
+}
+
+/** A leg as swingFourLegs swings it: turned about x at its hip, which stands this high above its foot at rest (m). */
+export interface SwungLeg {
+  rotation: { x: number };
+  readonly position: { readonly y: number };
+}
+
+/** One animal's legs in their stride: kept from frame to frame, and filled each frame by swingFourLegs. */
+export interface LegSwing {
+  /** where in its stride it is (rad) */
+  stride: number;
+  /** how far its steps lift its body this frame (m) */
+  bob: number;
+  /** how far to lower its body this frame so a walking foot stays on the ground (m) */
+  drop: number;
+  /** how much of each gait it used this frame */
+  readonly mix: GaitMix;
+}
+
+/** A stride at its start, standing. */
+export const legSwing = (): LegSwing => ({ stride: 0, bob: 0, drop: 0, mix: { walk: 1, trot: 0, gallop: 0 } });
+
+/**
+ * Swings `legs` (front left, front right, hind left, hind right) through `gaits` for moving at `ms` (m/s), `dt` s after
+ * the last frame, `moving` (0 to 1) of the way from standing, and fills `s` with where its stride is and what its steps
+ * do to its body. Only a walk keeps a foot on the ground: its body is lowered as its legs swing out. A trot's spring and
+ * a gallop's bound would flatten into a dip, or pump it up and down, so a trotting or galloping leg keeps its length.
+ * Written into, not made, as it runs for every animal every frame.
+ */
+export function swingFourLegs(
+  gaits: Gaits,
+  legs: readonly SwungLeg[],
+  ms: number,
+  moving: number,
+  dt: number,
+  s: LegSwing,
+): LegSwing {
+  const { walk: W, trot: T, gallop: G } = gaits,
+    { walk, trot, gallop } = gaitMix(gaits.speeds, ms, s.mix),
+    strideM = W.strideM * walk + T.strideM * trot + G.strideM * gallop;
+  s.stride = (s.stride + (dt * TAU * ms) / strideM) % TAU;
+  let reach = 0; // the share of a leg's length the most upright one reaches down
+  for (let i = 0; i < legs.length; i++) {
+    const a =
+      (gaitAngle(W, s.stride, i) * walk + gaitAngle(T, s.stride, i) * trot + gaitAngle(G, s.stride, i) * gallop) *
+      moving;
+    legs[i].rotation.x = a;
+    reach = Math.max(reach, Math.cos(a));
+  }
+  s.bob = (gaitBob(W, s.stride) * walk + gaitBob(T, s.stride) * trot + gaitBob(G, s.stride) * gallop) * moving;
+  s.drop = legs[0].position.y * (1 - reach) * walk;
+  return s;
 }

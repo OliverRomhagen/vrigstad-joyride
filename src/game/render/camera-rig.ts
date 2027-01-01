@@ -95,7 +95,7 @@ export interface CameraRigDeps {
   camera: THREE.PerspectiveCamera;
   sun: THREE.DirectionalLight;
   skyDome: Sky;
-  game: Pick<GameState, 'started' | 'inCar' | 'pcar'>;
+  game: Pick<GameState, 'started' | 'inCar' | 'pcar' | 'ride'>;
   view: ViewState;
   readonly dragging: boolean; // looking around by touch: the view doesn't swing back ahead meanwhile
   readonly inside: boolean; // in a safehouse: the camera pulls back
@@ -119,7 +119,10 @@ export interface CameraRigDeps {
   towerTopAt?(x: number, z: number): number; // the diving tower's top over a spot (m), -Infinity off it: the tilt lifts no camera through its boards
   /** the room you are in on foot (world/rooms.ts), at a height `y` (m, the terrain's), its box grown by `marginM` (m), or null: the camera comes in close and stays inside it */
   roomAt?(x: number, z: number, y: number, marginM: number): Room | null;
+  /** a fixed shot on foot: the camera stands at `from` and looks at `to` (the salon's barber chair, at your face in its mirror), or null */
+  readonly shot?: { readonly from: Point3; readonly to: Point3 } | null;
 }
+type Point3 = { readonly x: number; readonly y: number; readonly z: number };
 const SHOWROOM_DIST_M = 7, // off a Volvo 240, 4.82 m long: the car the framing was tuned on
   SHOWROOM_LOOK_M = -0.4, // aims under the car, which lifts it in the frame, above the stats at the bottom
   SHOWROOM_REF_LENGTH_M = 4.82,
@@ -273,7 +276,7 @@ export class CameraRig {
       // reduced motion: hops don't move the view; high up, it follows still, eased, so you stay in the picture
       hop =
         (this.g.calmMotion.matches ? 0 : HOP_FOLLOW * Math.min(above, HOP_HIGH_M)) + Math.max(0, above - HOP_HIGH_M);
-    const toy = game.started && !game.inCar ? this.g.toy : null;
+    const toy = game.started && !game.ride ? this.g.toy : null;
     if (this.followedToy && !toy) {
       this.rise = floor; // back on you from a toy's height, at once: the view cuts to you anyway
       camera.near = this.nearBefore;
@@ -297,7 +300,7 @@ export class CameraRig {
       clear = 0.8, // m over the terrain it stays at least
       ty = ground + this.rise;
     const room =
-      game.started && !game.inCar && !toy ? (this.g.roomAt?.(T.x, T.z, ty, this.room ? ROOM_KEEP_M : 0) ?? null) : null;
+      game.started && !game.ride && !toy ? (this.g.roomAt?.(T.x, T.z, ty, this.room ? ROOM_KEEP_M : 0) ?? null) : null;
     this.room = room;
     // eased by time, so the same at any frame rate: walking in through a door, the camera doesn't jump in by 3.7 m;
     // with reduced motion it cuts straight there, as the deck tilt and the FOV do
@@ -377,7 +380,7 @@ export class CameraRig {
           : FOOT_FOLLOW_M + (ROOM_FOLLOW_M - FOOT_FOLLOW_M) * this.roomShare;
     }
     if (game.started && !this.showing) dist *= view.zoom; // the showroom keeps its distance: zoomed out, the camera would leave the room
-    if (this.g.posing && game.started && !game.inCar) {
+    if (this.g.posing && game.started && !game.ride) {
       const k = clamp((dist - POSE_FACE_DIST_M) / (POSE_BODY_DIST_M - POSE_FACE_DIST_M), 0, 1);
       lookY = POSE_FACE_Y_M + (POSE_BODY_Y_M - POSE_FACE_Y_M) * k;
     }
@@ -399,7 +402,7 @@ export class CameraRig {
     // over a deck between you and the camera: the least pitch at which the camera, `up` over you and `dist` out, sees
     // the line to your shoulders clear its edge, d(sin p - s cos p) >= k, solved as p >= atan s + asin(k / d√(1+s²))
     let tiltTo = 0;
-    if (this.g.slopeOver && game.started && !game.inCar && !toy && !this.g.posing) {
+    if (this.g.slopeOver && game.started && !game.ride && !toy && !this.g.posing) {
       const surface = this.g.waterLevelAt?.(T.x, T.z) ?? -Infinity,
         shoulders = this.g.swimming && surface > -Infinity ? surface : ty + SHOULDERS_M * (this.g.bodySizeK ?? 1),
         // asked from where the camera stands untilted, its furthest reach: from the tilted spot the answer fed back on
@@ -484,6 +487,11 @@ export class CameraRig {
         pz + (tz / toToy) * (1 - k) + (az / toAim) * k,
       );
     } else camera.lookAt(T.x, ty + lookY, T.z);
+    const shot = game.started && !game.ride && !toy ? this.g.shot : null;
+    if (shot) {
+      camera.position.set(shot.from.x, shot.from.y, shot.from.z);
+      camera.lookAt(shot.to.x, shot.to.y, shot.to.z);
+    }
     if (this.shakeT > 0) {
       this.shakeT -= dt;
       const k = Math.max(0, this.shakeT / SHAKE_S) ** 2 * this.shakeM * 2; // eases out, so the jolt fades instead of stopping dead

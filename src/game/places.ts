@@ -81,7 +81,7 @@ export const GO_COMMAND = { NAME: 'go', ALIASES: ['tp'] } as const;
 
 /** Why `go` didn't take you to a spot it works out as it runs, by name (`outcome.code`). */
 export const GO_REFUSAL = {
-  /** `go traffic` is for you on foot: you take the car */
+  /** a spot for you on foot, refused in a car: `go traffic` (you take the car), `go person`, `go frisor` (a car couldn't leave the salon), and the RC stand's */
   IN_CAR: 'in-car',
   /** no traffic car that isn't wrecked */
   NO_TRAFFIC: 'no-traffic',

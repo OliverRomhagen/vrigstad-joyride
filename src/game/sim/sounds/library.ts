@@ -732,6 +732,7 @@ export const ENGINE_BY_CAR: Readonly<Record<CarType, SoundId>> = {
   crosser: SOUND.ENGINE_CROSSER,
   jetski: SOUND.ENGINE_JETSKI,
   flakmoped: SOUND.ENGINE_FLAKMOPED,
+  buss: SOUND.ENGINE_TRAKTOR, // shortcut: the tractor's diesel, until the bus gets an engine of its own
   rc: SOUND.ENGINE_RC,
 };
 
@@ -805,6 +806,7 @@ const HORN_BY_CAR: Readonly<Record<CarType, SoundId | null>> = {
   crosser: null,
   jetski: null,
   flakmoped: null,
+  buss: null,
   rc: null,
 };
 
