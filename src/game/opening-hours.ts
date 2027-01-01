@@ -33,7 +33,7 @@ export const KIOSK_HOURS: OpeningHours = { opensH: DAWN_H, closesH: 17 };
 export const KIOSK_NIGHT_HOURS: OpeningHours = { opensH: 18, closesH: DAWN_H };
 
 /**
- * When Permanenten, the hair salon on Torget (salon-door.ts), is open: a village salon's day, every day, as OpenStreetMap
+ * When Permanenten, the hair salon on Torget (shop-door.ts), is open: a village salon's day, every day, as OpenStreetMap
  * has no hours for it. Outside them its door is locked from outside and its lamps are out.
  */
 export const SALON_HOURS: OpeningHours = { opensH: 9, closesH: 18 };

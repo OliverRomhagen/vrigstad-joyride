@@ -6,7 +6,7 @@
 import type { StandingSolid } from './buildings';
 import type { Heightfield } from './heightfield';
 import { landmarkPoint, massBase, PIZZERIA } from './landmarks';
-import { type Room, RoomWall } from './rooms';
+import { type DoorLeaf, type Room, RoomWall } from './rooms';
 
 /** The landmark's u of the front wall's inner face (m): the low front's west wall stands at u 1.3, 0.2 m thick. */
 export const PIZZERIA_FRONT_U_M = 1.5;
@@ -16,6 +16,14 @@ export const PIZZERIA_V0_M = 22.8;
 export const PIZZERIA_SIZE = { widthM: 13, depthM: 6.3, ceilingM: 2.8 } as const;
 /** the door in the front wall (m, along it), and its head over the floor */
 export const PIZZERIA_DOOR = { fromM: 0.65, toM: 2.15, headM: 2.2 } as const;
+/** The door's glazed leaf (m, in the room's frame), hinged on the doorway's north side, clear of the side lights' frames
+ * inside the wall (rooms.ts DoorLeaf). */
+export const PIZZERIA_DOOR_LEAF = {
+  hingeU: PIZZERIA_DOOR.toM + 0.03,
+  v: 0.1,
+  thickM: 0.06,
+  lengthM: 1.56,
+} as const satisfies DoorLeaf;
 /** the doorway's step reaches this far under the floor (m), down past the ground outside, closing the hole under it */
 export const PIZZERIA_STEP_DOWN_M = 0.4;
 /** the glazed side lights beside the door (m, along the front), from the floor to PIZZERIA_SIDE_LIGHT_HEAD_M over it */

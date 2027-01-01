@@ -42,7 +42,7 @@ export interface DoorTiming {
 export const HUT_DOOR: DoorTiming = { throughS: 1.2, swingS: 0.5, openM: 2.5, clearM: 1.2 };
 
 /** A door's share open (0 shut to 1) a step of dt s later, swinging towards open or shut at `timing`'s pace: every door
- * a person goes through swings by it, a resident's and the salon's (salon-door.ts). */
+ * a person goes through swings by it, a resident's and the salon's (shop-door.ts). */
 export function swingDoor(share: number, open: boolean, dt: number, timing: Pick<DoorTiming, 'swingS'>) {
   return Math.min(1, Math.max(0, share + ((open ? 1 : -1) * dt) / timing.swingS));
 }

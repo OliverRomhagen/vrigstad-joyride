@@ -1,5 +1,5 @@
 // Nya Gondola, the pizzeria by the main road (#133), drawn once at load where world/pizzeria.ts puts it: the frames of
-// its windows, side lights and open door in the low red front (render/landmarks-civic.ts cuts the holes), the glass, and
+// its windows, side lights and door in the low red front (render/landmarks-civic.ts cuts the holes), the glass, and
 // the room behind them with its counter, brick oven, tables, booth, drinks fridge, the arcade cabinet and the gaming
 // machine, in the game's blocky style, the outside's navy, red and brown brought in. A few meshes, one per material; no
 // lights of its own (each light would rebuild every lit material on WebGPU), only lamps, embers and screens that glow as
@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   PIZZERIA_DOOR,
+  PIZZERIA_DOOR_LEAF,
   PIZZERIA_FURNITURE,
   PIZZERIA_SIDE_LIGHT_HEAD_M,
   PIZZERIA_SIDE_LIGHTS,
@@ -28,12 +29,16 @@ import { boxGeo, mergeGeo, paintMat } from './models';
 import {
   type Box,
   drawInRoomLight,
+  hangLeaf,
+  leafBoxes,
+  leafGlassPane,
   pane,
   ROOM_GLOW,
   ROOM_GLOW_DAY,
   ROOM_GLOW_NIGHT,
   roomFrame,
   span,
+  swingLeaf,
 } from './room-kit';
 import { INK_CREASE_DEG } from './toon-style';
 import { WINDOW_GLASS } from './window-frames';
@@ -111,6 +116,8 @@ export interface PizzeriaMeshDeps {
   frontBase: number;
   /** how dark it is outside, 0 by day to 1 at night (main.ts's `dark`) */
   nightLevel(): number;
+  /** how far the door is open, 0 shut to 1 (src/game/shop-door.ts) */
+  doorOpen(): number;
   /** where the printed canvas is made: none in a unit test, where the panes take a plain colour */
   doc?: Document;
 }
@@ -119,7 +126,8 @@ export interface PizzeriaMeshDeps {
 export class PizzeriaMeshes {
   private readonly inside = new THREE.Group(); // the room, near
   private readonly far: THREE.Mesh; // the windows' and doorway's panes, from far off
-  private readonly front: THREE.Mesh; // the frames, the door and the step, seen from anywhere
+  private readonly front: THREE.Mesh; // the frames and the step, seen from anywhere
+  private readonly leaf: THREE.Group; // the door's leaf at its hinge, with the room
   private readonly middle: THREE.Vector3;
   private readonly glowMat: THREE.MeshLambertMaterial;
   private readonly lampMat = new THREE.MeshBasicMaterial({ color: col(ROOM_GLOW) });
@@ -182,7 +190,7 @@ export class PizzeriaMeshes {
         side: THREE.DoubleSide,
       });
 
-    // the front: the frames, the open door and the step, outside and in, seen from anywhere
+    // the front: the frames and the step, outside and in, seen from anywhere
     const front = mesh(place(boxGeo(frontBoxes(openings))), paintMat);
     front.castShadow = true;
     front.userData[INK_FLAG] = true;
@@ -231,6 +239,17 @@ export class PizzeriaMeshes {
     inked.userData[INK_FLAG] = true;
     inked.add(rest, rounds, chrome);
     this.inside.add(inked, lamps, shine, printed, matte, glass, shade);
+    // the door's glazed leaf on its hinge, with the room, near: from further off the doorway's pane hides it
+    const leafGlass = mesh(leafGlassPane(PIZZERIA_DOOR_LEAF, PIZZERIA_DOOR.headM), glassMat, false);
+    leafGlass.receiveShadow = false; // it stands in the room's shade box
+    leafGlass.renderOrder = 1;
+    this.leaf = hangLeaf(
+      this.inside,
+      frame,
+      PIZZERIA_DOOR_LEAF,
+      mesh(boxGeo(leafBoxes(PIZZERIA_DOOR_LEAF, PIZZERIA_DOOR.headM, DOOR, CHROME)), paintMat),
+      leafGlass,
+    );
     scene.add(this.inside);
   }
 
@@ -249,6 +268,7 @@ export class PizzeriaMeshes {
     this.shineMat.color.setScalar(lit);
     if (this.printMat.map) this.printMat.color.setScalar(lit); // the matte ones take the room's light as the walls do
     this.farMat.color.copy(this.glass).lerp(this.litPane, dark);
+    swingLeaf(this.leaf, this.g.doorOpen());
     this.cullAll(!warm);
     if (warm) this.warmFrames--;
   }
@@ -316,7 +336,7 @@ function frontOpenings(baseOverFloorM: number): Opening[] {
   ];
 }
 
-// the windows' and side lights' frames, the door's frame, its leaf standing open into the shop, and the step up to it
+// the windows' and side lights' frames, the door's frame and the step up to it
 function frontBoxes(openings: readonly Opening[]): Box[] {
   const out = FACADE_V_M - 0.08,
     inn = 0.03,
@@ -335,15 +355,8 @@ function frontBoxes(openings: readonly Opening[]): Box[] {
       span(u1, u1 + 0.06, y0, y1, out, inn, k),
     );
   }
-  const { fromM: d0, toM: d1, headM } = PIZZERIA_DOOR;
-  boxes.push(
-    // the leaf, open against the shop's side of the wall north of the door: a glazed frame
-    span(d1 - 0.1, d1 - 0.04, 0.02, 0.4, inn, inn + 1.3, DOOR),
-    span(d1 - 0.1, d1 - 0.04, headM - 0.25, headM - 0.02, inn, inn + 1.3, DOOR),
-    span(d1 - 0.1, d1 - 0.04, 0.4, headM - 0.25, inn, inn + 0.12, DOOR),
-    span(d1 - 0.1, d1 - 0.04, 0.4, headM - 0.25, inn + 1.18, inn + 1.3, DOOR),
-    span(d0, d1, -PIZZERIA_STEP_DOWN_M, 0, FACADE_V_M - 0.45, inn, STEP),
-  );
+  const { fromM: d0, toM: d1 } = PIZZERIA_DOOR;
+  boxes.push(span(d0, d1, -PIZZERIA_STEP_DOWN_M, 0, FACADE_V_M - 0.45, inn, STEP));
   return boxes;
 }
 

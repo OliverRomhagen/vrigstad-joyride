@@ -74,8 +74,8 @@ import { DivingTower } from '#world/diving-tower';
 import { BUILDING_CELL_M, BuildingIndex, type StandingSolid } from '#world/buildings';
 import { type RoofEdge, Roofs } from '#world/roofs';
 import { inRoom, openRoom, type Room, roomAt, roomFloorAt } from '#world/rooms';
-import { salonRoom, salonSolids, withSalonSign } from '#world/salon';
-import { pizzeriaFrontBase, pizzeriaRoom, pizzeriaSolids } from '#world/pizzeria';
+import { SALON_DOOR, SALON_DOOR_LEAF, salonRoom, salonSolids, withSalonSign } from '#world/salon';
+import { PIZZERIA_DOOR, PIZZERIA_DOOR_LEAF, pizzeriaFrontBase, pizzeriaRoom, pizzeriaSolids } from '#world/pizzeria';
 import { raceTrackMesh } from '#world/mesh/race-track-mesh';
 import { groundStripMesh } from '#world/mesh/tallasen-ground';
 import { A_PLAN } from '#world/tallasen';
@@ -272,7 +272,7 @@ import { SalonMeshes } from './render/salon';
 import { PizzeriaMeshes } from './render/pizzeria';
 import { Salon, salonGoTarget } from './salon';
 import { pizzeriaGoTarget } from './pizzeria';
-import { SalonDoor } from './salon-door';
+import { ShopDoor } from './shop-door';
 import { PriceTags } from './render/price-tags';
 import { GO_REFUSAL, KIOSK, kioskBaseY, kioskPoint, onMaps, type Place, Places, SAFEHOUSES } from './places';
 import { flipLimiter, flipNeon, topSpeedOf } from './sim/upgrades';
@@ -1039,10 +1039,12 @@ const places: Places = new Places({ footprints: bPolys, roads: R, police: wanted
 const mapPlaces = onMaps(places.list, [BEACH_LABEL]);   // and Slättsjöbadet's name, on the minimap and the M map only (#2602)
 placeBuildings({ scene, places, heightAt: hAt, boxGeo, paintMat });
 const salonOpen = () => isOpenAt(SALON_HOURS, hourOf(dayClock));   // the salon keeps its hours: its lamps on, its door unlocked, its chair cutting
-const salonDoor = new SalonDoor({ room: salonAt, get isOpen() { return salonOpen(); }, you: player, get inCar() { return game.inCar; } });   // swings open as you come to it, and is locked from outside out of hours (src/game/salon-door.ts)
+const salonDoor = new ShopDoor({ room: salonAt, door: SALON_DOOR, leaf: SALON_DOOR_LEAF, get isOpen() { return salonOpen(); }, you: player, get inCar() { return game.inCar; } });   // swings open as you come to it, and is locked from outside out of hours (src/game/shop-door.ts)
 buildings.addBarrier(salonDoor);
 const salonMeshes = new SalonMeshes({ scene, hemi, room: salonAt, player: player.mesh, nightLevel: () => dark, doorOpen: () => salonDoor.openShare, lightsOn: salonOpen });
-const pizzeriaMeshes = new PizzeriaMeshes({ scene, hemi, room: pizzeriaAt, frontBase: pizzeriaFrontBase(heightfield), nightLevel: () => dark, doc: document });
+const pizzeriaDoor = new ShopDoor({ room: pizzeriaAt, door: PIZZERIA_DOOR, leaf: PIZZERIA_DOOR_LEAF, isOpen: true, you: player, get inCar() { return game.inCar; } });   // the pizzeria's door swings as the salon's; it keeps no hours yet, so it is never locked
+buildings.addBarrier(pizzeriaDoor);
+const pizzeriaMeshes = new PizzeriaMeshes({ scene, hemi, room: pizzeriaAt, frontBase: pizzeriaFrontBase(heightfield), nightLevel: () => dark, doorOpen: () => pizzeriaDoor.openShare, doc: document });
 const skrotenMeshes = new SkrotenMeshes({ scene, heightAt: hAt, owner: () => yardOwner.owner, now: () => loop.drawnS, layout: yard, coarse, carModel: d => vehicleVisuals.template(d), nightLevel: () => dark, calmMotion });
 const priceTags = new PriceTags({ doc: document, cars, visibleModel: c => vehicleVisuals.visibleModel(c) });   // Plåt-Pelle's price in the windscreens and rear windows on his lot
 await step(LoadPartId.FURNITURE);
@@ -1792,7 +1794,7 @@ const canWalkOver = () => !game.inCar && !places.inside && !isDown(knockdown) &&
 loop.addStepUpdate(() => { keepDay(canField, canDayOf(dayClock.real)); if (!game.started || !canWalkOver()) return; const { result, spot } = pickUpCan(canField, items, game.inventory, player.x, player.z, player.y); if (result === CanPickup.TAKEN) { toast(PANT_LINES.picked(countOf(game.inventory, TOMBURK.id)), 1.5); inventoryChanged(TOMBURK.id); } else if (result === CanPickup.FULL && spot !== canFullAt) toast(PANT_LINES.full[spot % PANT_LINES.full.length]!, 2.5); canFullAt = result === CanPickup.FULL ? spot : -1; });
 loop.addStepUpdate(dt => pantmaskin.step(dt));
 loop.addStepUpdate(() => salon?.step(player.x, player.z));   // moved off the barber chair (a respawn, Gripen!): up, and the builder closed
-loop.addStepUpdate(dt => salonDoor.update(dt));   // the door is a barrier the steps collide with, so it swings with them, as Skroten's gate slides
+loop.addStepUpdate(dt => { salonDoor.update(dt); pizzeriaDoor.update(dt); });   // the salon's and the pizzeria's doors are barriers the steps collide with, so they swing with them, as Skroten's gate slides
 loop.addFrameUpdate(() => pantFace.show(pantmaskin.screen));
 loop.addOverlayUpdate(() => canProps.draw(canField, loop.drawnS, camera.quaternion), PerfSection.OTHER);   // after the camera has moved: each glimmer faces this frame's view
 // ---------- drops: what someone you knock out leaves, floating in its glow until you walk over it, and the ostkaka set out in the village (src/game/drops.ts, sim/drops.ts, render/drop-props.ts) ----------

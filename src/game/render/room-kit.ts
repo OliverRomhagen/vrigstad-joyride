@@ -1,10 +1,12 @@
 // What drawing a room you walk into takes (world/rooms.ts), shared by the hair salon (render/salon.ts) and the pizzeria
 // (render/pizzeria.ts): boxes and panes in the room's frame, the frame as a matrix, the warm glow its walls and lamps take
-// on as it gets dark, and the sky light it lends you while the camera is in it.
+// on as it gets dark, the sky light it lends you while the camera is in it, and its door's glazed leaf on its hinge.
 import * as THREE from 'three';
-import type { Room } from '#world/rooms';
+import type { DoorLeaf, Room } from '#world/rooms';
 import { col, LEGACY_LIGHT } from '#world/three-legacy';
+import { INK_FLAG } from './ink-flag';
 import type { boxGeo } from './models';
+import { smooth } from './pose-blend';
 
 /** the warm glow a room's walls and lamps take on, by day (its lights are on) and added at night (sRGB) */
 export const ROOM_GLOW = '#ffd9a0',
@@ -43,6 +45,55 @@ export function roomFrame(room: Room) {
 /** An upright pane across the frame's u from u0 to u1 and y0 to y1, at v, facing −v and +v alike (its material's side). */
 export function pane(u0: number, u1: number, y0: number, y1: number, v: number) {
   return new THREE.PlaneGeometry(u1 - u0, y1 - y0).translate((u0 + u1) / 2, (y0 + y1) / 2, v);
+}
+
+/** the leaf's frame, 0.12 m wide round its glass, with a handle each side 0.2 m in from its free end (sRGB colours) */
+export function leafBoxes(leaf: DoorLeaf, headM: number, paint: string, handle: string): Box[] {
+  const { lengthM: l, thickM: t } = leaf;
+  return [
+    span(-l, 0, 0.02, 0.4, -t / 2, t / 2, paint),
+    span(-l, 0, headM - 0.25, headM - 0.02, -t / 2, t / 2, paint),
+    span(-0.12, 0, 0.4, headM - 0.25, -t / 2, t / 2, paint),
+    span(-l, -l + 0.12, 0.4, headM - 0.25, -t / 2, t / 2, paint),
+    span(-l + 0.2, -l + 0.26, 1.02, 1.06, t / 2, t / 2 + 0.05, handle), // on the room's side
+    span(-l + 0.2, -l + 0.26, 1.02, 1.06, -t / 2 - 0.05, -t / 2, handle), // and outside
+  ];
+}
+
+/** the leaf's glass, in its frame: one pane, drawn from both sides */
+export function leafGlassPane(leaf: DoorLeaf, headM: number) {
+  return pane(-leaf.lengthM + 0.12, -0.12, 0.4, headM - 0.25, 0);
+}
+
+/**
+ * Hangs a leaf's frame and glass (in the leaf's own frame, the hinge at its origin) under `parent` at its hinge in the
+ * room whose frame is `frame`, and gives back the group that turns: `swingLeaf` turns it.
+ */
+export function hangLeaf(
+  parent: THREE.Object3D,
+  frame: THREE.Matrix4,
+  leaf: DoorLeaf,
+  paint: THREE.Mesh,
+  glass: THREE.Mesh,
+) {
+  // the hinge placed once (the scene updates no matrix that isn't marked); the leaf turns in it
+  const at = new THREE.Group();
+  at.matrixAutoUpdate = false;
+  at.matrix.copy(frame).multiply(new THREE.Matrix4().makeTranslation(leaf.hingeU, 0, leaf.v));
+  at.matrixWorldNeedsUpdate = true;
+  const turning = new THREE.Group(),
+    inked = new THREE.Group();
+  inked.userData[INK_FLAG] = true;
+  inked.add(paint);
+  turning.add(inked, glass);
+  at.add(turning);
+  parent.add(at);
+  return turning;
+}
+
+/** Turns a hung leaf (hangLeaf) `openShare` of the way open, 0 shut to 1 (game/shop-door.ts): its free end from −u round to +v. */
+export function swingLeaf(turning: THREE.Object3D, openShare: number) {
+  turning.rotation.y = (Math.PI / 2) * smooth(openShare);
 }
 
 /**
