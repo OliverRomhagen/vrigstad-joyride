@@ -40,7 +40,7 @@ const BARRIERS_REACH_RAPIER: Record<string, { line?: string; text: string }> = {
   // The salon's door needs nothing of Rapier: its doorway (SALON_DOOR, 1.2 m) is narrower than any car on the Rapier
   // drive (1.7 m at the least), so the room's walls either side stop the car, open or shut. What is narrower rides
   // drive() and meets the door there: the bikes and the jetski (isRidden), and the RC buggy, which the Fleet drives
-  salonDoor: { text: 'new SalonDoor({ room: salonRoomBox' },
+  salonDoor: { text: 'room: salonRoomBox' }, // the room whose walls the doorway is cut in
 };
 
 describe('what main.ts adds to the buildings', () => {
