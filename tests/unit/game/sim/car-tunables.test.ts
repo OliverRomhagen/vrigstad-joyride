@@ -20,7 +20,7 @@ describe('registerCarTunables', () => {
     expect(keys.filter(k => k.startsWith('airtime.'))).toHaveLength(Object.keys(AIRTIME).length);
     expect(keys.filter(k => k.startsWith('boating.'))).toHaveLength(Object.keys(BOATING).length);
     expect(keys.filter(k => k.startsWith('steering.'))).toEqual(['steering.lock-fade-speed', 'steering.max-lock']);
-    // five each, and a type with its own drift (the motocross bike, #299) its two drift numbers too; a toy (lab rc) none
+    // five each, and a type with its own drift (the motocross bike, #299) its two drift numbers too; a toy none
     for (const [type, spec] of Object.entries(VEHICLE_SPECS))
       expect(keys.filter(k => k.startsWith(`vehicle.${type}.`))).toHaveLength(spec.toy ? 0 : spec.drift ? 7 : 5);
     expect(t.get('vehicle.crosser.drift-yaw')).toBe(VEHICLE_SPECS.crosser.drift!.yaw);

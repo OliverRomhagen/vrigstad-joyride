@@ -231,6 +231,13 @@ export class SunStreaks {
       up = _axis.set(0, 1, 0).applyQuaternion(q).dot(d),
       forward = -_axis.set(0, 0, 1).applyQuaternion(q).dot(d);
     sunSource(right, up, forward, Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), s);
+    // a view shifted on the canvas (a setup's stage, setViewOffset) moves the sun on screen with it: the source is in
+    // units of the frame's height, up positive, and the offset in px from its top left
+    const view = camera.view;
+    if (view?.enabled) {
+      s.x -= view.offsetX / view.fullHeight;
+      s.y += view.offsetY / view.fullHeight;
+    }
     const u = this.uniforms,
       shade = 1 - cloudCover,
       k = this.light * this.strength * shade,

@@ -50,7 +50,7 @@ const HULL_SPAN_M = 1.4; // half a jetski's length (m): how far apart its tilt s
 const _wn = new THREE.Vector3(); // waterNormal writes here
 const SADDLE_BLOB_W_M = 1.3, // the cargo moped's, for its load bed and its length
   SADDLE_BLOB_L_M = 2.4;
-const RC_BLOB_W_M = 0.4, // a radio-controlled toy's (lab rc): a little over its 0.3 × 0.46 m
+const RC_BLOB_W_M = 0.4, // a radio-controlled toy's: a little over its 0.3 × 0.46 m
   RC_BLOB_L_M = 0.6;
 const IDENTITY = new THREE.Matrix4(); // the procedural shell is already in the body's frame
 

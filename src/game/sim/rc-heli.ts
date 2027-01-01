@@ -1,10 +1,10 @@
-// A radio-controlled toy helicopter (#703, lab rc): a coaxial toy about 0.4 m long, flown from where you stand. An
+// A radio-controlled toy helicopter (#703): a coaxial toy about 0.4 m long, flown from where you stand. An
 // arcade hover model rather than a rotor's aerodynamics: the collective sets how hard the rotor pulls against the toy's
 // weight, trimmed so a centred stick holds its height; tilting the rotor pushes it along the tilt, as g·tan(tilt); and
 // with the stick let go it tilts back against its own drift until it holds a spot. Plain data and functions: no
 // three.js, no DOM.
 import { clamp, wrap } from '#world/math';
-import type { PlaneWorld } from './rc-plane';
+import { climbLeft, type PlaneWorld } from './rc-plane';
 
 /**
  * The helicopter's numbers, in one object as RC_PLANE is, so a tunable can reach them later. The coaxial toy's own: a
@@ -131,11 +131,8 @@ export function stepHeli(c: RcHeli, stick: HeliStick, w: PlaneWorld, dt: number,
     return HeliEvent.TOOK_OFF;
   }
   const height = c.y - heliFloorAt(w, c.x, c.z),
-    // the collective's share: above the hover share climbs, below it sinks; the climb fades out towards the ceiling
-    share =
-      lift >= 0
-        ? hover + lift * (1 - hover) * clamp(1 - height / H.CEILING_M, 0, 1)
-        : hover * (1 + lift * H.SINK_SHARE);
+    // the collective's share: above the hover share climbs, below it sinks; the climb fades out just under the ceiling
+    share = lift >= 0 ? hover + lift * (1 - hover) * climbLeft(height, H.CEILING_M) : hover * (1 + lift * H.SINK_SHARE);
   // trimmed so a tilt costs no height, arcade style: the rotor's pull up against the weight, and the inflow's damping
   c.vy += (share * H.THRUST_MS2 - H.GRAVITY_MS2 - H.VERT_DAMP_PER_S * c.vy) * dt;
 

@@ -1,4 +1,4 @@
-// A course run with an RC toy (#2068, lab rc): the plane's rings, or the car's gates on the ground. While the course is
+// A course run with an RC toy (#2068): the plane's rings, or the car's gates on the ground. While the course is
 // on (its toy steered, whole, with its challenge picked) it is there to run, and the first ring is its start gate.
 // Passing it starts the clock; the last ring stops it, and the run's total is kept as a record (records-store.ts) beside
 // the course's par. A crash or the remote put down ends a run, and picking the course again starts the next fresh. The
