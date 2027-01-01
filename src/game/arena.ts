@@ -445,6 +445,7 @@ const ARENA_REFUSAL = {
   ROUND_RUNNING: 'round-running',
   BAD_SETUP: 'bad-setup',
   SCREEN_BUSY: 'screen-busy',
+  EXERCISE_ON: 'exercise-on',
 } as const;
 
 /** what the gun club says as it lends you the pickadoll for Halmgubben, and when he goes down */
@@ -522,6 +523,8 @@ export interface ArenaDeps {
   toast(msg: string, secs?: number): void;
   /** ?lab=multiplayer: emptying the village for one player would leave the others' out of step */
   readonly inRoom: boolean;
+  /** whether the sniper exercise (Prickskytt) is on, which has the village to itself already */
+  readonly sniperOn: boolean;
   /**
    * the arena is over, however it ended: its gateway's mode ends with it. `wasAsked`: you left it (`arena off`, from its
    * Leave or a round's screen), so the gateway sees you out beside it; else you walked off, or Gripen! or a knock-out
@@ -1116,6 +1119,8 @@ export class Arena {
         if (!g.game.started) return refuse(ARENA_REFUSAL.NOT_STARTED, 'Press Start first.');
         if (g.inRoom) return refuse(ARENA_REFUSAL.IN_ROOM, 'The arena is for one player, not in a room.');
         if (g.wanted.stars > 0 && !this.isOn) return refuse(ARENA_REFUSAL.WANTED, 'Lose the police first.');
+        // the exercise took the village's cars, which only it puts back
+        if (g.sniperOn) return refuse(ARENA_REFUSAL.EXERCISE_ON, 'Leave the exercise first: prickskytt off.');
         if (word === ARENA_TRACK) return words.length > 1 ? this.playTrack(words.slice(1)) : this.openTrackSetup();
         if (word === ARENA_SETUP && this.inTrainingRoom) return this.openTrackSetup();
         if (word === ARENA_SETUP) {
