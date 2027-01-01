@@ -141,12 +141,14 @@ const BATHER_LINES: Readonly<Record<BatherKind, readonly Line[]>> = {
   [BatherKind.COURT]: BATHER_COURT_LINES,
 };
 const BATHE_ASTRAY_M = 0.6;
-// on their way back, someone in swimwear who gets less than PROGRESS_M in STUCK_S (s) is held up: they step aside for
-// ASIDE_S (s), and after more than STUCK_TRIES of those they give up until you look away (Crowd.headBack)
+// on their way back, someone in swimwear whose way there gets no PROGRESS_M shorter than it has been in STUCK_S (s) is
+// held up: they step aside for ASIDE_S (s), and after more than STUCK_TRIES of those they stand, and try again after
+// RETRY_S (s), or are put on their place once you look away (Crowd.headBack)
 const STUCK_S = 2,
   PROGRESS_M = 0.5,
   ASIDE_S = 1.2,
-  STUCK_TRIES = 3;
+  STUCK_TRIES = 3,
+  RETRY_S = 20;
 // going home, through the gap in the fence once this near its middle (m): someone standing in it doesn't stop them
 const THROUGH_M = 1.5; // a bather shoved this far off their spot walks back to it
 const BATHER_SEED = 2602; // their looks have a stream of their own
@@ -192,9 +194,10 @@ export interface Npc extends Point {
   swimwear?: boolean; // dressed for the beach: drawn in trunks or a swimsuit (render/person-body.ts's SWIMMER), still on their way home
   towel?: string; // the colour of the towel they lie on at their spot, which they carry when they're off it
   leaving?: boolean; // a bather done for the day, on their way out through the gap in the fence to the road
-  // in swimwear, running back to their place (Crowd.headBack): where they were STUCK_S ago and how long since, how many
-  // times they've been held up on the way, and how long they still step aside for
-  way?: { x: number; z: number; s: number; tries: number; asideS: number };
+  // in swimwear, running back to their place (Crowd.headBack): the shortest their way there has been and how long since
+  // it was, how many times they've been held up on the way, how long they still step aside for, and how long they've
+  // stood, given up; and the crowd's update they last ran back in
+  way?: { best: number; s: number; tries: number; asideS: number; restS: number; step: number };
   hasRolledDrop?: boolean; // they have rolled for a drop (sim/drops.ts) the first time you knocked them out, whether or not it gave one: once each
   // where they stood after their last wall check, which the next one checks the move from (BuildingIndex.collide): made the
   // first time and reused after; the ragdolls set it where they get up (ragdolls.ts standUp)
@@ -242,8 +245,11 @@ export interface CrowdDeps {
   waterDepthAt(x: number, z: number): number;
   /** keeps someone just moved from (x0, z0) off a jetty they can't step up onto from there, wading beside it (Decks.keepOff) */
   offDeck?(o: Point, x0: number, z0: number): boolean;
-  /** where to head next from `from` towards `to`, over a jetty's planks by its shore end where one is in the way (Decks.wayOver) */
-  wayOver?(from: Point, to: Point, out: Point): Point;
+  /**
+   * where to head next from `from` towards `to` (into `out`), over a jetty's planks by its shore end or round them where
+   * one is in the way; returns how long the whole way is (m) (Decks.wayOver)
+   */
+  wayOver?(from: Point, to: Point, out: Point): number;
   rnd(): number; // the game's seeded stream, so the rolls stay in the order they were
   pick<T>(a: readonly T[]): T;
   /** moves a walker on to the next segment at a junction of `graph` */
@@ -293,6 +299,7 @@ export class Crowd {
   private readonly batherRnd = makeRnd(BATHER_SEED); // own stream: the bathers' looks don't shift the game's rolls
   private shoutT = 0; // s until someone knocked down can shout again
   private passT = 0; // s until someone you pass can make a remark again
+  private steps = 0; // updates so far: whether someone running back to their place did so the update before (headBack)
   private nextId = 1; // the id the next person to join the crowd gets
 
   constructor(g: CrowdDeps) {
@@ -882,39 +889,69 @@ export class Crowd {
    * A bather, or one in swimwear going home, runs back to their place (px, pz) one step (dt), the way they run into
    * `_dir`: round a jetty's planks or over them by its shore end, and out through the gap in the fence first when going
    * home. However long it takes: not put there while you watch. Whatever holds them up (you, a car, a fence), after
-   * STUCK_S without getting anywhere they step aside and try again; after STUCK_TRIES of those they stand still, and
-   * are put on their place once you're out of sight. True when put there so.
+   * STUCK_S without getting nearer they step aside and try again; after STUCK_TRIES of those they stand still, trying
+   * again now and then, and are put on their place once you're out of sight. True when put there so.
    */
   private headBack(n: Npc, px: number, pz: number, dt: number): boolean {
-    n.way ??= { x: n.x, z: n.z, s: 0, tries: 0, asideS: 0 }; // made once a way back
-    const way = n.way,
-      { player } = this.g,
+    n.way ??= { best: Infinity, s: 0, tries: 0, asideS: 0, restS: 0, step: 0 }; // made once a way back
+    const way = n.way;
+    if (way.step !== this.steps - 1) {
+      // a way back of its own, after a chase, a car's jump or a fall: how far they got on the last one counts for nothing
+      way.best = Infinity;
+      way.s = 0;
+      way.tries = 0;
+      way.asideS = 0;
+      way.restS = 0;
+    }
+    way.step = this.steps;
+    const { player } = this.g,
       unseen = Math.hypot(n.x - player.x, n.z - player.z) > BATHE_UNSEEN_M;
     _dir.x = 0;
     _dir.z = 0;
     n.lost = Math.max((n.lost ?? 0) - dt, dt); // on their way until there, as long as it takes
     // through the gap once near it, round anyone standing in it
-    if (n.leaving && Math.hypot(n.x - WAY_IN.x, n.z - WAY_IN.z) < THROUGH_M) n.leaving = undefined;
-    if (way.tries > STUCK_TRIES) {
-      n.phase *= 0.8; // given up: standing, waiting for you to look away
-      if (!unseen) return false;
-      this.backAt(n, px, pz);
+    if (n.leaving && Math.hypot(n.x - WAY_IN.x, n.z - WAY_IN.z) < THROUGH_M) {
+      n.leaving = undefined;
+      way.best = Infinity; // on to the road: a way of its own
+    }
+    if (unseen && way.tries > 0) {
+      this.backAt(n, px, pz); // held up where you can't see: there already
       return true;
     }
-    way.s += dt;
-    if (way.s >= STUCK_S) {
-      if (Math.hypot(n.x - way.x, n.z - way.z) < PROGRESS_M) {
-        way.tries++;
-        way.asideS = ASIDE_S;
+    if (way.tries > STUCK_TRIES) {
+      n.phase *= 0.8; // given up: standing, waiting for you to look away
+      way.restS += dt;
+      if (way.restS >= RETRY_S) {
+        // and now and then trying again: what was in the way may have gone
+        way.tries = 0;
+        way.best = Infinity;
+        way.restS = 0;
+        way.s = 0;
       }
-      way.s = 0;
-      way.x = n.x;
-      way.z = n.z;
+      return false;
     }
     _to.x = n.leaving ? WAY_IN.x : px;
     _to.z = n.leaving ? WAY_IN.z : pz;
-    const via = this.g.wayOver ? this.g.wayOver(n, _to, _via) : _to,
-      ex = via.x - n.x,
+    let via: Point = _to,
+      left = Math.hypot(_to.x - n.x, _to.z - n.z); // the way still to go
+    if (this.g.wayOver) {
+      left = this.g.wayOver(n, _to, _via);
+      via = _via;
+    }
+    // getting somewhere is the way still to go getting shorter than it ever was: not where they are, as someone
+    // pushed back off a jetty each time they reach the car on it gets about, but never nearer
+    if (left < way.best - PROGRESS_M) {
+      way.best = left;
+      way.s = 0;
+    } else {
+      way.s += dt;
+      if (way.s >= STUCK_S) {
+        way.s = 0;
+        way.tries++;
+        way.asideS = ASIDE_S;
+      }
+    }
+    const ex = via.x - n.x,
       ez = via.z - n.z,
       d = Math.hypot(ex, ez),
       s = n.speed * LOST_RUN * dt;
@@ -1150,6 +1187,7 @@ export class Crowd {
   /** Keeps a crowd around the player that matches how busy the area is, refilling everything after a teleport, and moves everyone; T is where the player (or their car) is. */
   update(T: Point, dt: number) {
     const { npcs } = this;
+    this.steps++;
     this.npcT -= dt;
     this.shoutT -= dt;
     this.passT -= dt;

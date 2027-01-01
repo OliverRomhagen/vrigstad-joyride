@@ -67,6 +67,8 @@ const ON_PLANK_M = 0.05;
 const ROUND_M = 0.8;
 /** and how far off its planks the way round keeps, between those corners (m): outside the poles, 0.25 m off (slattsjon.ts) */
 const CLEAR_M = 0.45;
+const _m = { x: 0, z: 0 }, // meetings of planks along a deck (Decks.chainOn)
+  _m2 = { x: 0, z: 0 };
 const _grown: Plank = { u0: 0, u1: 0, v0: 0, v1: 0 }; // a plank and CLEAR_M round it
 
 // whether (u, v) is within CLEAR_M of plank k
@@ -208,12 +210,14 @@ export class Decks {
   /**
    * Where someone at `from` heads next for `to` (into `out`), as people walk a jetty: on at its shore end and along its
    * planks, one into the next in their order, and off the same way; straight to `to` when no deck is between them. The
-   * planks of each deck are a chain, each overlapping the next (the bathing jetty's: shore end, stem, arm).
+   * planks of each deck are a chain, each overlapping the next (the bathing jetty's: shore end, stem, arm). Returns how
+   * long the whole way to `to` is from `from` (m).
    */
-  wayOver(from: { x: number; z: number }, to: { x: number; z: number }, out: { x: number; z: number }) {
+  wayOver(from: { x: number; z: number }, to: { x: number; z: number }, out: { x: number; z: number }): number {
     out.x = to.x;
     out.z = to.z;
-    let on: Placed | null = null; // the deck whose planks they walk, or walk to
+    let on: Placed | null = null, // the deck whose planks they walk, or walk to
+      rest = 0; // the way on from `out` to `to`
     for (const p of this.placed) {
       const b = this.plankOf(p, to.x, to.z, -1, true);
       // the shore before the first plank walks as part of it on the way up, not for someone just passing by it
@@ -229,24 +233,45 @@ export class Decks {
       }
       if (a !== b) {
         on = p;
-        if (a >= 0) return out; // along the planks, which no other deck is in the way of
+        rest = this.chainOn(p.deck, a, b, out, to);
+        if (a >= 0) return Math.hypot(out.x - from.x, out.z - from.z) + rest; // along the planks: no deck in the way
         break;
       }
     }
     // in the water, or on the shore: round every deck between them and where they head, not through it
-    for (const p of this.placed) if (this.plankOf(p, from.x, from.z, -1, p === on) < 0) this.round(p, from, out);
-    return out;
+    let len = -1;
+    for (const p of this.placed)
+      if (this.plankOf(p, from.x, from.z, -1, p === on) < 0) {
+        const round = this.round(p, from, out);
+        if (len < 0) len = round; // the first deck in the way: the way round another one is a little longer, if ever
+      }
+    return (len < 0 ? Math.hypot(out.x - from.x, out.z - from.z) : len) + rest;
+  }
+
+  // the way along deck's planks from the meeting `at` (plank a's with the next towards b) through the others to `to`
+  private chainOn(deck: Deck, a: number, b: number, at: { x: number; z: number }, to: { x: number; z: number }) {
+    let len = 0;
+    _m.x = at.x;
+    _m.z = at.z;
+    for (let i = a + (b > a ? 1 : -1); i !== b; i += b > a ? 1 : -1) {
+      this.meeting(deck, Math.min(i, i + (b > a ? 1 : -1)), _m2);
+      len += Math.hypot(_m2.x - _m.x, _m2.z - _m.z);
+      _m.x = _m2.x;
+      _m.z = _m2.z;
+    }
+    return len + Math.hypot(to.x - _m.x, to.z - _m.z);
   }
 
   /**
    * Where someone at `from`, off p's planks, heads next on the shortest way to `goal` (changed in place) that keeps
-   * ROUND_M off them, round one end or the other: `goal` itself when the planks aren't in the way.
+   * ROUND_M off them, round one end or the other: `goal` itself when the planks aren't in the way. Returns how long the
+   * way to `goal` is.
    */
-  private round(p: Placed, from: { x: number; z: number }, goal: { x: number; z: number }) {
+  private round(p: Placed, from: { x: number; z: number }, goal: { x: number; z: number }): number {
     const { deck, round } = p,
       { u: fu, v: fv } = inFrame(deck, from.x, from.z, _at),
       { u: gu, v: gv } = inFrame(deck, goal.x, goal.z, _at2);
-    if (this.clear(deck, fu, fv, gu, gv)) return;
+    if (this.clear(deck, fu, fv, gu, gv)) return Math.hypot(gu - fu, gv - fv);
     const n = 2 + round.length / 2,
       { wayLen: len, wayBack: back, waySet: set, wayEnds: ends } = this;
     ends[0] = fu;
@@ -279,7 +304,7 @@ export class Decks {
         }
       }
     }
-    if (back[1] < 0) return; // no way round (can't be, with the corners outside every plank): straight on
+    if (back[1] < 0) return Math.hypot(gu - fu, gv - fv); // no way round (can't be, with the corners outside every plank): straight on
     // the first corner on the way that isn't where they stand already
     let i = 1,
       first = 1;
@@ -288,6 +313,7 @@ export class Decks {
       i = back[i];
     }
     if (first !== 1) fromFrame(deck, uOf(round, ends, first), vOf(round, ends, first), goal);
+    return len[1];
   }
 
   private static uOf(round: Float64Array, ends: Float64Array, i: number) {

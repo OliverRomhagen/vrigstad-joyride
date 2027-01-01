@@ -116,11 +116,59 @@ describe('Decks', () => {
         );
       expect(Math.min(...way.slice(0, shore).map(off)), `from ${x}, ${z}`).toBeGreaterThan(0.44);
     }
+  });
+
+  it('tells how long the way is from where you are, which gets shorter with each step along it', () => {
+    const out = { x: 0, z: 0 },
+      arm = { x: 5, z: -9 };
+    for (const [x, z] of [
+      [6.5, -11],
+      [-2, -6],
+      [4, -6],
+      [3, 3],
+      [0, -5],
+    ]) {
+      const at = { x, z },
+        first = decks.wayOver(at, arm, out);
+      let walked = 0,
+        last = first;
+      for (let i = 0; i < 2000 && Math.hypot(at.x - arm.x, at.z - arm.z) > 0.05; i++) {
+        const len = decks.wayOver(at, arm, out);
+        expect(len, `from ${x}, ${z}, step ${i}`).toBeLessThan(last + 0.01);
+        last = len;
+        const d = Math.hypot(out.x - at.x, out.z - at.z),
+          s = Math.min(0.1, d);
+        at.x += ((out.x - at.x) / d) * s;
+        at.z += ((out.z - at.z) / d) * s;
+        walked += s;
+      }
+      // no shorter than the way walked, and not much longer: the walk cuts the odd corner it passes near
+      expect(first, `from ${x}, ${z}`).toBeGreaterThan(walked - 0.1);
+      expect(first, `from ${x}, ${z}`).toBeLessThan(walked * 1.15);
+    }
+  });
+
+  it('leads round the arm by its nearer end', () => {
+    const out = { x: 0, z: 0 },
+      arm = [5, -9] as const,
+      walk = (x: number, z: number) => {
+        const at = { x, z },
+          way: { x: number; z: number }[] = [];
+        for (let i = 0; i < 2000 && Math.hypot(at.x - arm[0], at.z - arm[1]) > 0.05; i++) {
+          decks.wayOver(at, { x: arm[0], z: arm[1] }, out);
+          const d = Math.hypot(out.x - at.x, out.z - at.z),
+            s = Math.min(0.1, d);
+          at.x += ((out.x - at.x) / d) * s;
+          at.z += ((out.z - at.z) / d) * s;
+          way.push({ ...at });
+        }
+        return way;
+      };
     // the shortest way: round the arm's end from near it, round the stem from near that
-    expect(Math.max(...walk(6.5, -11, ...arm).map(p => p.x))).toBeGreaterThan(7);
+    expect(Math.max(...walk(6.5, -11).map(p => p.x))).toBeGreaterThan(7);
     expect(
       Math.max(
-        ...walk(1.5, -11, ...arm)
+        ...walk(1.5, -11)
           .slice(0, 30)
           .map(p => p.x),
       ),

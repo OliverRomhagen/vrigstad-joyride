@@ -91,10 +91,10 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
     jetty = {
       keepOff: (_o: { x: number; z: number }, _x0: number, _z0: number) => false,
       // the way over the planks (Decks.wayOver): straight there unless a test sets a jetty
-      wayOver: (_from: { x: number; z: number }, to: { x: number; z: number }, out: { x: number; z: number }) => {
+      wayOver: (from: { x: number; z: number }, to: { x: number; z: number }, out: { x: number; z: number }) => {
         out.x = to.x;
         out.z = to.z;
-        return out;
+        return Math.hypot(to.x - from.x, to.z - from.z);
       },
     };
   const player = { x: 0, z: 0 },
@@ -1539,6 +1539,7 @@ describe('bathers at Slättsjöbadet, on the real lake and jetties (#2602)', () 
         const p = roundJetties[(i + k) % roundJetties.length];
         n.x = p.x;
         n.z = p.z;
+        n.way = undefined; // put there halfway home, as nothing in the game does: their way so far counts for nothing
       });
       const t = until(w, BACK_S, () => going.every(n => !w.c.npcs.includes(n) || !n.leaving));
       expect(t, `from point ${i}`).toBeLessThan(BACK_S);
@@ -1559,6 +1560,54 @@ describe('bathers at Slättsjöbadet, on the real lake and jetties (#2602)', () 
     expect(t).toBeLessThan(90);
   });
 
+  it('wait, not go round and round, while a car stands on the arm in their way, and get back once it has gone', () => {
+    const w = atBeach(13),
+      n = jettyBather(w),
+      pool = landmarkPoint(BATHING_JETTY, -10, 8),
+      on = landmarkPoint(BATHING_JETTY, -4, 11); // between the stem and their spot
+    n.x = pool.x;
+    n.z = pool.z;
+    w.cars.push({ ...car(on.x, on.z, 0, 2.208), T: { lengthM: 4.4, widthM: 1.8 } }); // along the arm
+    let falls = 0, // off the planks into the water
+      moving = 0,
+      steps = 0,
+      was = false;
+    for (let t = 0; t < 120; t += STEP_S) {
+      const x = n.x,
+        z = n.z;
+      w.c.update(w.player, STEP_S);
+      const deck = decks.onDeck(n.x, n.z);
+      if (was && !deck) falls++;
+      was = deck;
+      if (Math.hypot(n.x - x, n.z - z) > 0.01) moving++;
+      steps++;
+    }
+    expect(falls).toBeLessThanOrEqual(3);
+    expect(moving / steps).toBeLessThan(0.6); // standing more than running
+    w.cars.length = 0; // driven off
+    expect(until(w, BACK_S, () => atSpot(n))).toBeLessThan(BACK_S);
+  });
+
+  it('start their way back afresh after jumping from a car, not taken as held up for how much longer it got', () => {
+    const w = atBeach(13),
+      n = jettyBather(w),
+      pool = landmarkPoint(BATHING_JETTY, -10, 8);
+    n.x = pool.x;
+    n.z = pool.z;
+    w.run(4); // most of the way round to the shore end
+    const far = landmarkPoint(BATHING_JETTY, -14, 14); // a car's jump put them out past the arm, far behind where they got
+    n.x = far.x;
+    n.z = far.z;
+    n.dodge = { s: 0.5, dashS: 0, vx: 0, vz: 0 };
+    let tries = 0;
+    for (let t = 0; t < 10; t += STEP_S) {
+      w.c.update(w.player, STEP_S);
+      tries = Math.max(tries, n.way?.tries ?? 0);
+    }
+    expect(tries).toBe(0);
+    expect(until(w, BACK_S, () => atSpot(n))).toBeLessThan(BACK_S);
+  });
+
   it("don't run on the spot for ever when something they can't pass is in the way: they stand, and are put right unseen", () => {
     const w = atBeach(13),
       n = jettyBather(w),
@@ -1571,15 +1620,20 @@ describe('bathers at Slättsjöbadet, on the real lake and jetties (#2602)', () 
     const off = landmarkPoint(BATHING_JETTY, -10, 13);
     n.x = off.x;
     n.z = off.z;
-    w.run(30);
-    const phase = n.phase;
-    w.run(5);
-    expect(n.phase - phase).toBeLessThan(0.1); // standing, not running on the spot
+    let moving = 0,
+      steps = 0;
+    for (let t = 0; t < 60; t += STEP_S) {
+      const phase = n.phase;
+      w.c.update(w.player, STEP_S);
+      if (n.phase - phase > 0.01) moving++;
+      steps++;
+    }
+    expect(moving / steps).toBeLessThan(0.5); // standing, trying again now and then, more than running on the spot
     expect(Math.hypot(n.x - off.x, n.z - off.z)).toBeLessThan(0.5); // and not put on their spot while you watch
     // you walk off along the shore, out of sight, still near the beach
     w.player.x = BEACH_LABEL.x - 95;
     w.player.z = BEACH_LABEL.z;
-    w.run(1);
+    w.run(3);
     expect(n.bathe).toBeDefined();
     expect(Math.hypot(n.x - s.x, n.z - s.z)).toBeLessThan(0.1);
   });
