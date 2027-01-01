@@ -274,7 +274,7 @@ import { SalonMeshes } from './render/salon';
 import { Salon, salonGoTarget } from './salon';
 import { SalonDoor } from './salon-door';
 import { PriceTags } from './render/price-tags';
-import { GO_REFUSAL, KIOSK, kioskBaseY, kioskPoint, onMaps, type Place, Places, SAFEHOUSES } from './places';
+import { GO_REFUSAL, KIOSK, KIOSK_MARK, kioskBaseY, kioskPoint, onMaps, type Place, Places, SAFEHOUSES } from './places';
 import { flipLimiter, flipNeon, topSpeedOf } from './sim/upgrades';
 import { BassBoxMode, flipBassBox, turnBassBox } from './sim/parts/bass-box';
 import { MoveMeter } from './move-meter';
@@ -338,7 +338,7 @@ import { BackHatchSound } from './audio/back-hatch-sound';
 import { HornSound } from './audio/horn-sound';
 import { PART_SLOTS } from './sim/car-part-types';
 import { LAB_KEYS } from './weapon-keys';
-import { KioskKeeperId, kioskSideAt } from './cast/kiosk-keeper';
+import { KioskKeeperId, KioskSide, kioskSideAt } from './cast/kiosk-keeper';
 import { KioskBackHatch } from './kiosk-back-hatch';
 import { KioskShutter } from './kiosk-shutter';
 import { RagdollMeshes } from './render/ragdoll-meshes';
@@ -1724,7 +1724,7 @@ function hurtPlayer(n: number) { if (!canHurt(health, n)) return false; const wa
 
 // ---------- the E prompt and the speed plate (src/game/prompt.ts) ----------
 const prompt = new ActionPrompt({ bassBoxSeat, get remote() { return rc; }, $, game, places, wanted, interactions: actions.interactions, coarse, carName, esc, showWho });   // the E prompt draws the first offer E would run (interactions.ts, #534)
-const markMeshes = new MarkMeshes({ scene, marks: [...places.marks, ...gateways.marks, ...pantmaskin.marks], groundAt, floorAt: pavilionFloorAt, paintMat, mergeGeo, lit: () => prompt.offer, viewer: () => (game.ride ?? player), calm: () => calmMotion.matches, shown: gateways.markShown });   // the rings where E does something, lit where it would act (render/mark-meshes.ts); Gunnar's goes home with him
+const markMeshes = new MarkMeshes({ scene, marks: [...places.marks, ...gateways.marks, ...pantmaskin.marks], groundAt, floorAt: pavilionFloorAt, paintMat, mergeGeo, lit: () => prompt.offer, viewer: () => (game.ride ?? player), calm: () => calmMotion.matches, shown: gateways.markShown, iconShown: id => id !== KIOSK_MARK || kioskFront() === KioskSide.DAY });   // the rings where E does something, lit where it would act (render/mark-meshes.ts); Gunnar's goes home with him, and the kiosk's coin goes while its front hatch is shut
 // who a named character is (#1476): their wiki page in a new tab, on B beside them or the prompt's chip on touch; the game pauses as the tab hides
 function showWho(who: NamedCharacter) { window.open(wikiHref(who), '_blank', 'noopener'); }
 input.addControl({ codes: [SECOND_KEY.CODE], press: () => { if (prompt.who) showWho(prompt.who); else if (prompt.offersBuild) rc?.openWorkshop(); } });   // a control: not with a menu or the console open. B: who's this, or at an RC toy its build mode

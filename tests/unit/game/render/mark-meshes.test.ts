@@ -12,7 +12,7 @@ const KIOSK: Mark = { id: 'place:Kiosken', purpose: MarkPurpose.SHOP, x: 0, z: 0
 
 function setUp() {
   const scene = new THREE.Scene(),
-    state = { lit: null as Pick<Offer, 'mark' | 'noKey'> | null, you: { x: 0, z: 0 }, calm: false },
+    state = { lit: null as Pick<Offer, 'mark' | 'noKey'> | null, you: { x: 0, z: 0 }, calm: false, iconOff: '' },
     marks = new MarkMeshes({
       scene,
       marks: [KIOSK, GATE],
@@ -22,6 +22,7 @@ function setUp() {
       lit: () => state.lit,
       viewer: () => state.you,
       calm: () => state.calm,
+      iconShown: id => id !== state.iconOff,
     });
   // in the order they're added: the kiosk's ring, fill and icon, then the gateway's ring and fill (no icon)
   const [ring, fill, icon, gateRing] = scene.children as THREE.Mesh[];
@@ -65,6 +66,17 @@ describe('marks: the ring E would act on lights up', () => {
     t.state.you = { x: 0, z: 40 };
     t.marks.update(0.016);
     expect(t.ring.visible).toBe(false);
+    expect(t.icon.visible).toBe(true);
+  });
+
+  it("hides an icon that is not shown now, such as the shut kiosk's coin, and keeps its ring", () => {
+    const t = setUp();
+    t.state.iconOff = KIOSK.id;
+    t.marks.update(0.016);
+    expect(t.icon.visible).toBe(false);
+    expect(t.ring.visible).toBe(true); // the ring stays, for the word that it's closed
+    t.state.iconOff = '';
+    t.marks.update(0.016);
     expect(t.icon.visible).toBe(true);
   });
 

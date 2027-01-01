@@ -60,6 +60,9 @@ export interface MarkMeshesDeps {
   calm(): boolean;
   /** whether a mark shows now, by its id: a gateway's goes while its host is away (Galne Gunnar at night). Every one does, without it */
   shown?(id: string): boolean;
+  /** whether a mark's icon floats over it now, by its id: the kiosk's coin goes while its front hatch is shut, its ring
+   * staying for the word that it's closed. Every icon does, without it */
+  iconShown?(id: string): boolean;
 }
 
 interface Drawn {
@@ -157,6 +160,8 @@ export class MarkMeshes {
       d.fillMat.opacity = fill;
       d.fill.visible = fill > 0;
       if (!d.icon) continue;
+      d.icon.visible = g.iconShown?.(d.mark.id) !== false;
+      if (!d.icon.visible) continue;
       // the icon turns and bobs, and stops while lit, facing you, so its shape reads and not only its colour (edge-on, a
       // coin is a sliver); with less motion it only ever faces you, which follows your own steps, not motion of its own
       if (calm || d.litT > 0) {
