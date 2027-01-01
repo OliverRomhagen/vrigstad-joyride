@@ -78,8 +78,8 @@ export interface MassLook {
   boards?: boolean;
   /** walls left out, for an open shed */
   open?: readonly WallSide[];
-  /** hatches cut in the walls: from `s0` to `s1` along one, `y0` to `y1` over the base (m) */
-  hatches?: readonly { side: WallSide; s0: number; s1: number; y0: number; y1: number }[];
+  /** hatches cut in the walls: from `s0` to `s1` along one, `y0` to `y1` over the base (m); a `doorway` also cuts the plinth under it */
+  hatches?: readonly { side: WallSide; s0: number; s1: number; y0: number; y1: number; doorway?: true }[];
 }
 
 const UP: Corner = [0, 1, 0];
@@ -103,7 +103,7 @@ export class LandmarkModel {
 
   constructor(
     readonly landmark: Landmark,
-    private readonly heightfield: { heightAt(x: number, z: number): number },
+    readonly heightfield: { heightAt(x: number, z: number): number },
     private readonly lights: { litWindows: Pick<LitWindows, 'add'>; windowSpill: Pick<WindowSpill, 'add'> },
   ) {
     this.cos = Math.cos(landmark.angle);
@@ -256,15 +256,26 @@ export class LandmarkModel {
         isGable = roof?.kind === RoofKind.GABLE && (alongU ? u1 - u0 < v1 - v0 : u1 - u0 >= v1 - v0),
         ridge = eave + (roof?.riseM ?? 0),
         mid = (s0 + s1) / 2;
-      // round a hatch the wall is a grid of three by three without its middle: the pieces share their corners, so the
-      // ink draws no line between them
-      const h = look.hatches?.find(o => o.side === side),
-        ss = h ? [s0, h.s0, h.s1, s1] : [s0, s1],
-        ys = h ? [foot, base + h.y0, base + h.y1, eave] : [foot, eave],
+      // round its hatches the wall is a grid cut at every hatch's edges, without the cells inside one: the pieces share
+      // their corners, so the ink draws no line between them. A cut stays within the wall's ends: a hatch reaching below its
+      // foot (a doorway through the plinth) or past its eave adds no row out there
+      const hs = look.hatches?.filter(o => o.side === side) ?? [],
+        cuts = ([lo, hi]: [number, number], inner: number[]) =>
+          [...new Set([lo, hi, ...inner.map(c => Math.min(hi, Math.max(lo, c)))])].sort((a, b) => a - b),
+        ss = cuts(
+          [s0, s1],
+          hs.flatMap(h => [h.s0, h.s1]),
+        ),
+        ys = cuts(
+          [foot, eave],
+          hs.flatMap(h => [base + h.y0, base + h.y1]),
+        ),
+        cut = (a: number, b: number, c: number, d: number) =>
+          hs.some(h => h.s0 <= a && b <= h.s1 && base + h.y0 <= c && d <= base + h.y1),
         pieces = ss
           .slice(1)
-          .flatMap((b, i) => ys.slice(1).map((d, j) => [ss[i], b, ys[j], d, i === 1 && j === 1] as const))
-          .filter(p => !p[4]);
+          .flatMap((b, i) => ys.slice(1).map((d, j) => [ss[i], b, ys[j], d] as const))
+          .filter(([a, b, c, d]) => !cut(a, b, c, d));
       for (const [a, b, c, d] of pieces)
         this.quad(look.wall, w.normal, w.at(a, c, 0), w.at(b, c, 0), w.at(b, d, 0), w.at(a, d, 0));
       if (isGable)
@@ -276,7 +287,14 @@ export class LandmarkModel {
           w.at(mid, ridge, 0),
           w.at(mid, ridge, 0),
         );
-      if (look.plinth !== null) this.board(look.plinth ?? HOUSE_PLINTH, w, s0, s1, foot, base + PLINTH_M, PLINTH_OUT_M);
+      // the plinth runs along the wall but under a doorway
+      if (look.plinth !== null)
+        for (const [a, b] of wallRuns(
+          s0,
+          s1,
+          hs.filter(h => h.doorway),
+        ))
+          this.board(look.plinth ?? HOUSE_PLINTH, w, a, b, foot, base + PLINTH_M, PLINTH_OUT_M);
       if (look.boards) {
         const top = eave - 0.1,
           low = base + PLINTH_M;
@@ -566,6 +584,17 @@ export class LandmarkModel {
 }
 
 type Pt = [number, number];
+/** The runs from `s0` to `s1` that the gaps from each `g.s0` to `g.s1` leave. */
+const wallRuns = (s0: number, s1: number, gaps: readonly { s0: number; s1: number }[]) => {
+  const runs: Pt[] = [];
+  let at = s0;
+  for (const g of [...gaps].sort((a, b) => a.s0 - b.s0)) {
+    if (g.s0 > at) runs.push([at, g.s0]);
+    at = Math.max(at, g.s1);
+  }
+  if (s1 > at) runs.push([at, s1]);
+  return runs;
+};
 const at2 = (u: number, v: number): Pt => [u, v];
 const lift = ([u, y, v]: Corner): Corner => [u, y + ROOF_M, v];
 /** The same wall, `by` m further out. */
