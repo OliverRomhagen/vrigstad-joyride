@@ -49,6 +49,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
   # Software WebGL is CPU-bound, so more workers on one runner gain little: split the suite over runners instead (#276).
+  # Six shards since the suite reached 81 minutes of test time (2027-01): four ran into their 15 minutes with the tests still going.
   # Playwright's own --shard cuts the tests in file order into slices of equal count, which put the slow ones together on one
   # runner, near its 15 minutes, while another took 6: tools/e2e-shard.ts deals them out longest first instead, by the times
   # in tests/e2e/timings.json, as a test list. Its header says how to refresh the times when the runners drift apart.
@@ -63,10 +64,12 @@ jobs:
       fail-fast: false # a red shard still lets the others finish, so one run shows every failing test
       matrix:
         include:
-          - { part: shard 1/4, id: 1, shard: 1/4, tests: --test-list=shard-tests.txt }
-          - { part: shard 2/4, id: 2, shard: 2/4, tests: --test-list=shard-tests.txt }
-          - { part: shard 3/4, id: 3, shard: 3/4, tests: --test-list=shard-tests.txt }
-          - { part: shard 4/4, id: 4, shard: 4/4, tests: --test-list=shard-tests.txt }
+          - { part: shard 1/6, id: 1, shard: 1/6, tests: --test-list=shard-tests.txt }
+          - { part: shard 2/6, id: 2, shard: 2/6, tests: --test-list=shard-tests.txt }
+          - { part: shard 3/6, id: 3, shard: 3/6, tests: --test-list=shard-tests.txt }
+          - { part: shard 4/6, id: 4, shard: 4/6, tests: --test-list=shard-tests.txt }
+          - { part: shard 5/6, id: 5, shard: 5/6, tests: --test-list=shard-tests.txt }
+          - { part: shard 6/6, id: 6, shard: 6/6, tests: --test-list=shard-tests.txt }
           - { part: multiplayer, id: multiplayer, tests: tests/e2e/multiplayer.spec.js }
     container:
       image: mcr.microsoft.com/playwright:v${{ needs.playwright.outputs.version }}-noble
