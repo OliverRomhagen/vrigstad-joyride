@@ -23,7 +23,10 @@ export type FurnitureKind =
   | 'rail-post'
   | 'tennis-net'
   | 'court-fence'
-  | 'ad-board';
+  | 'ad-board'
+  // at the bus stops (#3057)
+  | 'bus-shelter'
+  | 'bus-stop-sign';
 /** every model src/world/mesh/street-furniture.ts can build, so a misspelt id is a compile error */
 export type FurnitureModelId =
   | 'lamp-arm'
@@ -57,7 +60,9 @@ export type FurnitureModelId =
   | 'chain-link'
   | 'ad-board-red'
   | 'ad-board-blue'
-  | 'ad-board-green';
+  | 'ad-board-green'
+  | 'bus-shelter'
+  | 'bus-stop-sign';
 /** where a road or place is, for what furniture it gets; see context.ts */
 export type FurnitureContext = 'torget' | 'centre' | 'main' | 'residential' | 'outer' | 'path';
 /** osm: drawn where OpenStreetMap maps it; override: local knowledge in overrides.ts; procedural: a rule placed it */
@@ -159,6 +164,10 @@ const panel = (widthM: number, heightM: number, depthM: number) => ({
 /** the length of a panel of the rail, the fences and the boards (m) */
 export const PITCH_PANEL_M = 3;
 export const SHELTER = { widthM: 5, depthM: 1.4, heightM: 2.1, wallM: 0.08 } as const;
+/** a busskur: its footprint is its roof's, which reaches `roofOverM` past the glass back and ends over its open front, +z (m) */
+export const BUS_SHELTER = { widthM: 4.2, depthM: 1.6, heightM: 2.5, roofOverM: 0.35, frameM: 0.07 } as const;
+/** a stop's sign: its pole, the disc's middle up it and the disc's radius (m) */
+export const BUS_STOP_SIGN = { heightM: 2.9, discY: 2.55, discR: 0.3 } as const;
 /** what a pitch's furniture is checked by; it is hand-placed (tallasen.ts), so it only keeps generated things off itself */
 const PITCH_SIDE = {
   clearanceM: 0.2,
@@ -367,6 +376,53 @@ export const FURNITURE: Readonly<Record<FurnitureKind, FurnitureDefinition>> = {
   'tennis-net': { kind: 'tennis-net', modelId: 'tennis-net', ...PITCH_SIDE, ...panel(12.8, 1.07, 0.08) },
   'court-fence': { kind: 'court-fence', modelId: 'court-fence', ...PITCH_SIDE, ...panel(PITCH_PANEL_M, 2.4, 0.08) },
   'ad-board': { kind: 'ad-board', modelId: 'ad-board-red', ...PITCH_SIDE, ...panel(PITCH_PANEL_M, 0.8, 0.1) },
+  // #3057: a mapped shelter stands where OSM has it; a car is stopped by its back and ends, and can drive in at the front
+  'bus-shelter': {
+    kind: 'bus-shelter',
+    modelId: 'bus-shelter',
+    widthM: BUS_SHELTER.widthM,
+    depthM: BUS_SHELTER.depthM,
+    heightM: BUS_SHELTER.heightM,
+    clearanceM: 0.6,
+    carriagewayClearanceM: 1,
+    treeClearanceM: 1.5,
+    dedupeRadiusM: 6,
+    junctionKeepM: 0,
+    maxSlopeDeg: 10,
+    solids: [
+      ...[-1, 1].map(side => ({
+        x: (side * (BUS_SHELTER.widthM - BUS_SHELTER.frameM)) / 2,
+        y: BUS_SHELTER.heightM / 2,
+        z: -BUS_SHELTER.roofOverM / 2,
+        widthM: BUS_SHELTER.frameM,
+        heightM: BUS_SHELTER.heightM,
+        depthM: BUS_SHELTER.depthM - BUS_SHELTER.roofOverM,
+      })),
+      {
+        x: 0,
+        y: BUS_SHELTER.heightM / 2,
+        z: (BUS_SHELTER.frameM - BUS_SHELTER.depthM) / 2,
+        widthM: BUS_SHELTER.widthM,
+        heightM: BUS_SHELTER.heightM,
+        depthM: BUS_SHELTER.frameM,
+      },
+    ],
+  },
+  // its disc faces along the road, +z, for a bus coming either way
+  'bus-stop-sign': {
+    kind: 'bus-stop-sign',
+    modelId: 'bus-stop-sign',
+    widthM: 2 * BUS_STOP_SIGN.discR,
+    depthM: 0.1,
+    heightM: BUS_STOP_SIGN.heightM,
+    clearanceM: 0.4,
+    carriagewayClearanceM: 0.4,
+    treeClearanceM: 1,
+    dedupeRadiusM: 3,
+    junctionKeepM: 0,
+    maxSlopeDeg: 20,
+    solids: [{ x: 0, y: BUS_STOP_SIGN.heightM / 2, z: 0, widthM: 0.08, heightM: BUS_STOP_SIGN.heightM, depthM: 0.08 }], // the pole
+  },
 };
 /** where a utility pole's three wires hang (m, model space): over the crossarm's ends and the pole's top */
 export const POLE_WIRES: readonly { y: number; z: number }[] = [

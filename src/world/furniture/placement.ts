@@ -7,6 +7,7 @@
 import { FurnitureCode, RoadClass } from '#world/data';
 import { placeBales } from './bales';
 import { placeBins, TORGET_BINS } from './bins';
+import { busStopSignCandidates, shelterFacing } from './bus-stops';
 import type { TorgetArea } from './context';
 import { FURNITURE, type FurnitureKind, SHORT_LAMP_EMITTER, SHORT_LAMP_MODEL } from './definitions';
 import { placeHomeItems } from './homes';
@@ -43,6 +44,7 @@ const MAPPED_KIND: Partial<Record<FurnitureCode, FurnitureKind>> = {
   [FurnitureCode.BENCH]: 'bench',
   [FurnitureCode.WASTE_BASKET]: 'waste-bin',
   [FurnitureCode.STREET_CABINET]: 'street-cabinet',
+  [FurnitureCode.BUS_SHELTER]: 'bus-shelter',
 };
 /** a mapped object without a direction faces the nearest road (a lamp) or road or path (a bench or bin) within this (m) */
 const MAPPED_FACE_REACH_M = 30;
@@ -60,6 +62,7 @@ export function placeFurniture(input: FurnitureInput): FurnitureLayout {
   placeMapped(placer);
   for (const o of input.overrides ?? []) if (o.op === FurnitureOp.ADD) placer.placeAuthoritative(overrideAddition(o));
   for (const p of tallasenFurniture(input.data)) placer.placeAuthoritative(p);
+  for (const c of busStopSignCandidates(placer)) placer.tryPlace(c); // before the lamps, so the kerb by each stop is its sign's
   for (const c of lampCandidates(placer).sort(byOrder)) placer.tryPlace(c);
   const { torgetBenches, busBins } = placeBenches(placer);
   placeBins(placer, torgetBenches, busBins);
@@ -86,12 +89,10 @@ function placeMapped(placer: Placer) {
       modelId: FURNITURE[kind].modelId,
       x: f.x,
       z: f.z,
-      rotationY: mappedFacing(
-        placer,
-        f,
-        kind === 'street-lamp' ? RoadClass.TRACK : RoadClass.PATH,
-        MAPPED_FACE_REACH_M,
-      ),
+      rotationY:
+        kind === 'bus-shelter'
+          ? shelterFacing(placer, f)
+          : mappedFacing(placer, f, kind === 'street-lamp' ? RoadClass.TRACK : RoadClass.PATH, MAPPED_FACE_REACH_M),
       scale: 1,
       source: 'osm',
     });

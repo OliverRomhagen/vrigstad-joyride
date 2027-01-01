@@ -737,6 +737,8 @@ export const FURNITURE_IMPACT: Readonly<Record<FurnitureKind, ImpactMember>> = {
   'tennis-net': IMPACT.SOFT,
   'court-fence': IMPACT.TIN,
   'ad-board': IMPACT.WOOD,
+  'bus-shelter': IMPACT.TIN,
+  'bus-stop-sign': IMPACT.POLE,
 };
 
 /** What a fence panel knocked off its posts sounds like; a hedge and a wall don't come off. */

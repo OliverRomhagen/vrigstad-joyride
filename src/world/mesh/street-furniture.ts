@@ -2,6 +2,8 @@ import '#world/three-legacy';
 import * as THREE from 'three';
 import { placementFeet } from '#world/furniture/bales';
 import {
+  BUS_SHELTER,
+  BUS_STOP_SIGN,
   FURNITURE,
   type FurnitureModelId,
   type FurnitureSource,
@@ -470,6 +472,63 @@ function wires(placements: readonly FurniturePlacement[], groundAt: (x: number, 
   return mesh;
 }
 
+// #3057: at the bus stops. The sign's yellow disc with its green rim and H is a guess at the look, until a photo from Vrigstad
+const BUS_GLASS = 0xb9cdd3,
+  BUS_FRAME = 0x3a4042,
+  BUS_ROOF = 0x5d6467,
+  SIGN_YELLOW = 0xf0c419,
+  SIGN_GREEN = 0x1f6e3c,
+  SIGN_WHITE = 0xf2f2ee,
+  TIMETABLE = 0x2b2f31;
+
+/** A busskur: a glass back and ends in a dark frame, a flat roof reaching out past them over the open front (+z), a bench along the back. */
+function busShelter(): FurnitureModel {
+  const { widthM: w, depthM: d, heightM: h, roofOverM: over, frameM: t } = BUS_SHELTER,
+    back = -d / 2 + t / 2,
+    front = d / 2 - over - t / 2, // the front posts, under the roof
+    walls = d - over - t, // from the back post's middle to the front one's
+    roof = 0.09,
+    parts: Part[] = [
+      [box(w, roof, d, 0, h - roof / 2, 0), BUS_ROOF],
+      [box(w, 0.14, 0.04, 0, h - 0.07, d / 2 - 0.02), BUS_FRAME], // the fascia along the roof's front edge
+      [box(w - 2 * t, h - 0.25 - roof, 0.02, 0, 0.1 + (h - 0.25 - roof) / 2, back), BUS_GLASS],
+      [box(w - 0.5, 0.05, 0.38, 0, 0.45, back + 0.24), WOOD],
+      [box(w - 0.5, 0.2, 0.03, 0, 0.75, back + 0.06), WOOD],
+      [box(0.5, 0.7, 0.03, w / 2 - 0.45, 1.5, back + 0.03), TIMETABLE], // the timetable's frame on the back wall
+    ];
+  for (const x of steps(-w / 2 + t / 2, w / 2 - t / 2, 2))
+    parts.push([box(t, h - roof, t, x, (h - roof) / 2, back), BUS_FRAME]);
+  for (const x of steps(-w / 2 + 0.7, w / 2 - 0.7, 2))
+    parts.push([box(0.05, 0.43, 0.3, x, 0.215, back + 0.24), BUS_FRAME]);
+  for (const side of [-1, 1]) {
+    const x = (side * (w - t)) / 2;
+    parts.push([box(t, h - roof, t, x, (h - roof) / 2, front), BUS_FRAME]);
+    parts.push([box(0.02, h - 0.25 - roof, walls - t, x, 0.1 + (h - 0.25 - roof) / 2, (back + front) / 2), BUS_GLASS]);
+  }
+  return { body: merge(parts) };
+}
+
+/** A stop's sign: a grey pole with a round yellow disc, a green rim and a green H on both faces, a name plate and a timetable. */
+function busStopSign(): FurnitureModel {
+  const { heightM: h, discY: y, discR: r } = BUS_STOP_SIGN,
+    disc = (radius: number, depth: number) =>
+      new THREE.CylinderGeometry(radius, radius, depth, 20).rotateX(Math.PI / 2).translate(0, y, 0),
+    letter = 0.05, // the H's strokes: how thick, and how far each face's stands off the disc's middle
+    parts: Part[] = [
+      [cylinder(0.04, 0.04, h, 8, 0), POLE],
+      [disc(r, 0.03), SIGN_GREEN],
+      [disc(r - 0.045, 0.045), SIGN_YELLOW],
+      [box(0.56, 0.14, 0.03, 0, y - r - 0.13, 0), SIGN_WHITE], // the stop's name, blank for now
+      [box(0.26, 0.36, 0.06, 0, 1.45, 0), TIMETABLE], // round the pole
+    ];
+  for (const z of [-0.025, 0.025]) {
+    parts.push([box(letter, 0.3, 0.004, -0.09, y, z), SIGN_GREEN]);
+    parts.push([box(letter, 0.3, 0.004, 0.09, y, z), SIGN_GREEN]);
+    parts.push([box(0.18, letter, 0.004, 0, y, z), SIGN_GREEN]);
+  }
+  return { body: merge(parts) };
+}
+
 /** Every model by id; the registry is the seam where a GLB-backed model could later stand in (#59). */
 export const FURNITURE_MODELS: Readonly<Record<FurnitureModelId, () => FurnitureModel>> = {
   'lamp-arm': () => lamp(6.5, 1.25, 1),
@@ -504,6 +563,8 @@ export const FURNITURE_MODELS: Readonly<Record<FurnitureModelId, () => Furniture
   'ad-board-red': () => adBoard(0xb5322b),
   'ad-board-blue': () => adBoard(0x2d5aa0),
   'ad-board-green': () => adBoard(0x2f7a4a),
+  'bus-shelter': busShelter,
+  'bus-stop-sign': busStopSign,
 };
 
 export interface StreetFurnitureOptions {

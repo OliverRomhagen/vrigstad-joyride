@@ -3,6 +3,7 @@
 import { FurnitureCode, LandUse, ROAD_WIDTH_M, RoadClass, torgetDistance } from '#world/data';
 import { pointInPolygon, vertexCentre } from '#world/polygon';
 import { fnv1a, hash01 } from '#world/random';
+import { BUS_ROAD_CLASS, BUS_ROAD_REACH_M, stopShelter, stopSide } from './bus-stops';
 import { FURNITURE } from './definitions';
 import {
   byOrder,
@@ -25,8 +26,6 @@ const TORGET_STEP_M = 3;
 /** bus stops: the bench this far back from the kerb, the bin this far along from the bench's end (m) */
 const BUS_BENCH_BACK_M = 2;
 const BUS_BIN_M = 1;
-/** a bus stop finds its road within this (m) */
-const BUS_ROAD_REACH_M = 30;
 /** parks within this of Torget get benches (m), at most this many each, set back this far from the edge (m) */
 const PARK_REACH_M = 300;
 const PARK_BENCHES = 2;
@@ -108,23 +107,19 @@ function torgetBenchCandidates(placer: Placer): Candidate[] {
 
 /**
  * Bus stops: a bench back from the kerb facing the road, and its bin beside it, by the bench's id (for bins.ts to place
- * once the bench stands). A stop
- * mapped on the road itself, as highway=bus_stop often is, goes on a side chosen by hash, across the road's direction.
+ * once the bench stands), on the stop's side (bus-stops.ts). A stop with a mapped shelter has its bench in the shelter.
  */
 function busStopCandidates(placer: Placer) {
   const benches: Candidate[] = [];
   const binByBench = new Map<string, Candidate>();
   for (const f of placer.data.fu ?? []) {
     if (f.k !== FurnitureCode.BUS_STOP) continue;
+    if (stopShelter(placer.data, f)) continue;
     const key = osmKey(f);
-    const nearest = placer.nearestRoadPoint(f.x, f.z, RoadClass.STREET, BUS_ROAD_REACH_M);
+    const nearest = placer.nearestRoadPoint(f.x, f.z, BUS_ROAD_CLASS, BUS_ROAD_REACH_M);
     if (!nearest) continue;
     const road = placer.input.roads.lines[nearest.ri];
-    const side = hash01(key, 'bus side') < 0.5 ? -1 : 1;
-    const [ux, uz] =
-      nearest.d > 0.01
-        ? [(f.x - nearest.px) / nearest.d, (f.z - nearest.pz) / nearest.d]
-        : [-nearest.tz * side, nearest.tx * side]; // on the road: its normal, not a fixed compass direction
+    const [ux, uz] = stopSide(placer, f, nearest);
     const back = ROAD_WIDTH_M[road.c] / 2 + BUS_BENCH_BACK_M + FURNITURE.bench.depthM / 2;
     const bench = benchCandidate(
       `gen:bench:bus:${key}`,

@@ -39,6 +39,7 @@ const PROP_MASS_KG: Partial<Record<FurnitureKind, number>> = {
   'tennis-net': 45,
   'court-fence': 35,
   'ad-board': 18,
+  'bus-stop-sign': 25, // a steel pole in a foot cast in the ground
 };
 /** a fence's panel between two posts, by its kind (kg): pickets on two rails, close boards, or chain-link and its top rail */
 const PANEL_MASS_KG: Partial<Record<BoundaryKind, number>> = {
