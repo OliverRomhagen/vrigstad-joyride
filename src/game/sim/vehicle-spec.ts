@@ -2,7 +2,17 @@
 // render/vehicle-registry.ts can override parts of it. Pure data and functions, no three.js.
 import type { Handling } from './handling';
 
-export type CarType = 'volvo' | 'saab' | 'epa' | 'traktor' | 'polis' | 'crosser' | 'flakmoped' | 'jetski' | 'rc';
+export type CarType =
+  | 'volvo'
+  | 'saab'
+  | 'epa'
+  | 'traktor'
+  | 'polis'
+  | 'crosser'
+  | 'flakmoped'
+  | 'jetski'
+  | 'buss'
+  | 'rc';
 
 /** How a vehicle type moves (#2786): on its wheels over the ground, or floating on a lake (sim/water-drive.ts). */
 export const Locomotion = { GROUND: 'ground', WATER: 'water' } as const;
@@ -352,6 +362,31 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
       maxPitchRad: 0.03,
       heavePerAcc: 0.006,
       maxHeaveM: 0.08,
+    },
+  },
+  // Länstrafiken's regional coach, three axles and 15 m. It only stands at its stop (#194): nobody drives it, so its speeds are untuned
+  buss: {
+    name: 'JLT-buss',
+    max: 27.8, // 100 km/h, what a coach may do
+    acc: 2.6,
+    off: 0.35,
+    cols: ['#ecebe2'],
+    lengthM: 14.85,
+    widthM: 2.55,
+    deckM: 3.4, // one flat top from end to end: no bonnet or boot to climb up by
+    roofM: 3.4,
+    roofRearM: -7.3,
+    roofFrontM: 6.9,
+    handling: { wheelbaseM: 7.26, rearAxleM: 2.72, steerResponseS: 0.3, throttleResponseS: 0.5 },
+    suspension: {
+      freqHz: 0.9,
+      damping: 0.6,
+      rollPerAcc: 0.006,
+      maxRollRad: 0.06,
+      pitchPerAcc: 0.0015,
+      maxPitchRad: 0.015, // at 15 m a small pitch already moves the nose 10 cm
+      heavePerAcc: 0.004,
+      maxHeaveM: 0.06,
     },
   },
   polis: {

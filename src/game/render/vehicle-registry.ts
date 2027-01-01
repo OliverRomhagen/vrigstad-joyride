@@ -509,6 +509,31 @@ export const VEHICLES = [
     rakeDeg: 25, // its column leans back towards the rider
     police: false,
   },
+  {
+    // Länstrafiken's regional coach from Somewhere (#194, tools/vehicles/jlt_coach.py), on the line through Vrigstad
+    id: 'jlt-coach',
+    spokenName: 'bussen',
+    name: 'JLT regionbuss',
+    archetype: 'buss',
+    url: 'media/vehicles/jlt-coach.glb',
+    radius: 0.51,
+    wheelbase: 7.26, // to the driven axle, the front one of the rear pair
+    rearAxle: 2.72,
+    length: 15.058, // with its mirrors, which reach out ahead of the windscreen
+    bodyAhead: 0.06,
+    width: 2.55,
+    height: 3.4,
+    roofRear: -7.3,
+    roofFront: 6.9,
+    bakedPaint: true, // Länstrafiken's livery, modelled
+    lamps: {
+      head: ['lamp_head'],
+      rear: ['lamp_rear_red'],
+      reverse: ['lamp_reverse'],
+      hazard: ['lamp_indicator'],
+    },
+    police: false,
+  },
 ] as const satisfies readonly (Record<string, unknown> & { archetype: CarType })[];
 export type VehicleId = (typeof VEHICLES)[number]['id'];
 export const vehicleDefinition = (id: string | null) => VEHICLES.find(v => v.id === id);
@@ -517,9 +542,9 @@ export const kitOf = (definition: object): VehicleKit | undefined => (definition
 /** The kind of car each civilian model is, by id, and `traktor`, the tractor by its type, which picks its model: what Skroten buys and sells and the `car` command parks. */
 // not the jetski (#2786): it floats, so neither Skroten's lot nor the `car` command, which park on land, can have it
 export const CIVILIAN_CAR_TYPES: ReadonlyMap<string, CarType> = new Map<string, CarType>([
-  ...VEHICLES.filter(v => !v.police && specFor(v.archetype).locomotion !== Locomotion.WATER).map(
-    v => [v.id, v.archetype] as const,
-  ),
+  ...VEHICLES.filter(
+    v => !v.police && v.archetype !== 'buss' && specFor(v.archetype).locomotion !== Locomotion.WATER,
+  ).map(v => [v.id, v.archetype] as const),
   ['traktor', 'traktor'],
 ]);
 // The models each simulation type can wear, with relative weights; every model is in the world.
@@ -539,6 +564,7 @@ export const VEHICLE_VARIANTS: Readonly<Partial<Record<CarType, readonly (readon
   crosser: [['husqvarna-250cr', 1]],
   flakmoped: [['mcb-1189', 1]],
   jetski: [['jetski', 1]],
+  buss: [['jlt-coach', 1]],
 };
 // roll is in [0, 1); a type without a model would get none and keep the procedural mesh.
 export function pickVariant(type: CarType, roll: number): VehicleId | undefined {

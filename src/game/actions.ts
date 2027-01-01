@@ -131,8 +131,8 @@ const notPlaying = (game: GameState): Outcome | undefined =>
 
 // a car you can get straight back into: one you got out of, while it still drives
 const enterable = (c: Car) => c.mode === CarMode.IDLE && !wrecked(c);
-// a car with a seat: not a radio-controlled toy, whose remote E takes instead
-const hasSeat = (c: Car) => !c.T.toy;
+// a car with a seat for you: not a radio-controlled toy, whose remote E takes instead, nor the bus, which isn't yours to drive (#194)
+const hasSeat = (c: Car) => !c.T.toy && c.type !== 'buss';
 
 /** What E does, and putting you back on your feet. */
 export class Actions {
