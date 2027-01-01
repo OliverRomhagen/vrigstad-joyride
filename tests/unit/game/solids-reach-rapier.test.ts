@@ -37,6 +37,10 @@ const BARRIERS_REACH_RAPIER: Record<string, { line?: string; text: string }> = {
   'arena.obstacles': ARENA_PHYSICS,
   'arena.fixtures': ARENA_PHYSICS,
   trunks: { text: 'get trunks() { return treeTrunks; }' }, // as the gate, through the drive
+  // The pizzeria's door needs nothing of Rapier: its doorway (PIZZERIA_DOOR, 1.5 m) is narrower than any car on the
+  // Rapier drive (1.7 m at the least), so the room's walls either side stop the car, open or shut. What is narrower
+  // rides drive() and meets the door there: the bikes and the jetski (isRidden), and the RC buggy, which the Fleet drives
+  pizzeriaDoor: { text: 'room: pizzeriaRoomBox' }, // the room whose walls the doorway is cut in
 };
 
 describe('what main.ts adds to the buildings', () => {
