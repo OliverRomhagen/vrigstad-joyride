@@ -221,7 +221,7 @@ export class ShootingGallery {
       help: 'shoot a round at the range with the gun in your hands, on foot (go range)',
       details:
         'Each gun on the range’s table has its round: Pistolserien for the handguns, Långhållet for the long guns and ' +
-        'Närkampen for the minigun and the hagelbössa, each with a best of its own. With no gun from the table in your ' +
+        'Korthållet for the minigun and the hagelbössa, each with a best of its own. With no gun from the table in your ' +
         'hands, the range lends you the pickadoll for Pistolserien. gallery algstudsare borrows that gun from the table first.',
       examples: ['gallery', 'gallery algstudsare'],
       run: words => {

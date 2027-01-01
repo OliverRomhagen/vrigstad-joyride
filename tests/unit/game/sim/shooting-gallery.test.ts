@@ -337,7 +337,7 @@ const PROGRAM_1_ORDER: readonly (readonly [number, number, number])[] = [
 
 describe('each gun’s round (#2303)', () => {
   const LANGHALLET = PROGRAMS[GalleryProgramId.LANGHALLET],
-    NARKAMPEN = PROGRAMS[GalleryProgramId.NARKAMPEN];
+    KORTHALLET = PROGRAMS[GalleryProgramId.KORTHALLET];
   /** a round of `program`, shot with the first gun of its group, moved on to just after Eld! */
   const shooting = (program: typeof PISTOLSERIEN) => {
     const weapon = TABLE_WEAPONS.find(w => GUN_GROUP_BY_WEAPON[w] === program.group) ?? WeaponId.PICKADOLL,
@@ -366,18 +366,18 @@ describe('each gun’s round (#2303)', () => {
       [WeaponId.MINIGUN, GunGroup.CLOSE_UP],
     ]);
     expect(programFor(WeaponId.ALGSTUDSARE)).toBe(LANGHALLET);
-    expect(programFor(WeaponId.HAGELBOSSA)).toBe(NARKAMPEN);
+    expect(programFor(WeaponId.HAGELBOSSA)).toBe(KORTHALLET);
     expect(programFor(WeaponId.KPISTEN)).toBe(PISTOLSERIEN);
     expect(programFor(WeaponId.TYSTA_TORA)).toBe(PISTOLSERIEN); // not on the table
     for (const p of Object.values(PROGRAMS))
       expect(newRound(TABLE_WEAPONS.find(w => programFor(w) === p)!).program).toBe(p);
   });
 
-  it('puts the far boards and the moose in Långhållet, and the near boards and the sliders in Närkampen', () => {
+  it('puts the far boards and the moose in Långhållet, and the near boards and the sliders in Korthållet', () => {
     const distanceOf = (k: number) =>
       k < TARGET_DISTANCES_M.length ? TARGET_DISTANCES_M[k] : MOVING_TARGETS[k - TARGET_DISTANCES_M.length].distanceM;
     expect(LANGHALLET.boards.map(distanceOf).sort((a, b) => a - b)).toEqual([92, 95, 115, 135, 150]);
-    expect(NARKAMPEN.boards.map(distanceOf).sort((a, b) => a - b)).toEqual([20, 27, 45, 52]);
+    expect(KORTHALLET.boards.map(distanceOf).sort((a, b) => a - b)).toEqual([20, 27, 45, 52]);
   });
 
   it.each(Object.values(PROGRAMS))('deals only $name’s boards, each at least once, within its round', program => {
@@ -393,7 +393,7 @@ describe('each gun’s round (#2303)', () => {
       for (const b of seq.slice(i + 1)) if (a.board === b.board) expect(b.fromS).toBeGreaterThanOrEqual(a.toS);
   });
 
-  it('runs Närkampen 30 s, with short lightings', () => {
+  it('runs Korthållet 30 s, with short lightings', () => {
     const r = newRound(WeaponId.MINIGUN);
     expect(timeLeftS(r)).toBe(30);
     for (const l of r.lightings) expect(l.toS - l.fromS).toBeLessThanOrEqual(2);
@@ -407,14 +407,14 @@ describe('each gun’s round (#2303)', () => {
     expect(hitBoard(r, 6, 10, 45, OTHER_GUN)).toBe(0); // the 45 m one, and another gun's miss there keeps the best
     expect(r.hasOtherGunScored).toBe(false);
     expect(hitBoard(r, 5, 10, 150, IS_FOR_BEST)).toBe(70); // the 150 m board counts
-    const near = shooting(NARKAMPEN);
+    const near = shooting(KORTHALLET);
     expect(hitBoard(near, 5, 10, 150, IS_FOR_BEST)).toBe(0);
     expect(near.score).toBe(0);
   });
 
-  it('scores every hit in Närkampen ×1, however far it was fired from, and a lit one ×3', () => {
-    const r = shooting(NARKAMPEN),
-      dark = NARKAMPEN.boards.find(k => !isLit(r, k))!;
+  it('scores every hit in Korthållet ×1, however far it was fired from, and a lit one ×3', () => {
+    const r = shooting(KORTHALLET),
+      dark = KORTHALLET.boards.find(k => !isLit(r, k))!;
     expect(hitBoard(r, dark, 10, 20, IS_FOR_BEST)).toBe(10);
     expect(hitBoard(r, dark, 10, 52, IS_FOR_BEST)).toBe(10);
     const [first] = r.lightings;
@@ -473,8 +473,8 @@ describe('each gun’s round (#2303)', () => {
   });
 
   it('says how a round went by its own program’s scores', () => {
-    expect(verdictOf(NARKAMPEN, NARKAMPEN.poorBelow - 1, false)).toBe(GalleryVerdict.POOR);
-    expect(verdictOf(NARKAMPEN, NARKAMPEN.goodFrom, false)).toBe(GalleryVerdict.GOOD);
+    expect(verdictOf(KORTHALLET, KORTHALLET.poorBelow - 1, false)).toBe(GalleryVerdict.POOR);
+    expect(verdictOf(KORTHALLET, KORTHALLET.goodFrom, false)).toBe(GalleryVerdict.GOOD);
     expect(verdictOf(LANGHALLET, LANGHALLET.poorBelow, false)).toBe(GalleryVerdict.DECENT);
   });
 

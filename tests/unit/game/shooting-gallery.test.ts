@@ -498,7 +498,7 @@ describe('the shooting gallery', () => {
 
 describe('each gun’s round at the range (#2303)', () => {
   const LANGHALLET = PROGRAMS[GalleryProgramId.LANGHALLET],
-    NARKAMPEN = PROGRAMS[GalleryProgramId.NARKAMPEN];
+    KORTHALLET = PROGRAMS[GalleryProgramId.KORTHALLET];
 
   it('offers Pistolserien with the pickadoll lent when no gun from the table is in your hands, as before', () => {
     const { g, commands, lent } = gallery();
@@ -526,8 +526,8 @@ describe('each gun’s round at the range (#2303)', () => {
     expect(g.state.running).toBe(false);
     expect(commands.execute('gallery minigun').ok).toBe(true);
     expect(lent).toEqual(['borrow minigun']);
-    expect(g.state.program).toBe(GalleryProgramId.NARKAMPEN);
-    expect(g.state.timeLeftS).toBe(NARKAMPEN.roundS);
+    expect(g.state.program).toBe(GalleryProgramId.KORTHALLET);
+    expect(g.state.timeLeftS).toBe(KORTHALLET.roundS);
   });
 
   it('knocks down a board the round doesn’t count, but scores nothing on it', () => {
@@ -542,7 +542,7 @@ describe('each gun’s round at the range (#2303)', () => {
 
   it('marks a lit board with the round’s own multiplier', () => {
     gallery().commands.run('gallery minigun');
-    // each mark's label, written as the round starts: Närkampen's lit boards count three times
+    // each mark's label, written as the round starts: Korthållet's lit boards count three times
     expect(made.filter(el => el.textContent === '×3')).toHaveLength(BOARD_COUNT);
   });
 

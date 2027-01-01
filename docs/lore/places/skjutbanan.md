@@ -24,6 +24,6 @@ Which round you shoot depends on the gun in your hands:
 
 - **Pistolserien**, for the handguns: the Ärtpuffra, the Pickadoll, the Kpisten and the Guldärtpuffran. Every board counts, and the further away, the more it's worth. With no gun from the table in your hands, the range lends you the Pickadoll for this one.
 - **Långhållet**, for the long guns: the Repan, the Luftgevär and the Älgstudsare. Only the far boards count.
-- **Närkampen**, for the Minigun and the Hagelbössa: a shorter round at the near boards, where the distance doesn't matter.
+- **Korthållet**, for the Minigun and the Hagelbössa: a shorter round at the near boards, where the distance doesn't matter.
 
 Each gun keeps a best of its own, and only a round shot with that gun as it comes from the table sets it: a gun you have rebuilt at the gun bench, or one you swap to halfway through, still scores, but sets no best. Walk off the firing line or get into a car and the round is void.

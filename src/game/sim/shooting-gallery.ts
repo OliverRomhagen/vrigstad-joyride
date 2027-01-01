@@ -79,7 +79,7 @@ export const GUN_GROUP_BY_WEAPON: Readonly<Record<TableWeapon, GunGroup>> = {
 export const GalleryProgramId = {
   PISTOLSERIEN: 'pistolserien',
   LANGHALLET: 'langhallet',
-  NARKAMPEN: 'narkampen',
+  KORTHALLET: 'korthallet',
 } as const;
 export type GalleryProgramId = (typeof GalleryProgramId)[keyof typeof GalleryProgramId];
 
@@ -131,7 +131,7 @@ const standingBoards = (keep: (distanceM: number) => boolean) =>
  * The rounds. Pistolserien is the range's first program, as it was before the guns had rounds of their own, so its
  * order and its bests stand. The other two's numbers are first guesses, not yet played: a decent shooter should land
  * between poor and good, as in Pistolserien, where one hits a board about every 2.5 s, 18 in a round, at about 3 for the
- * ring times 4 for the range, some 200 a round. Långhållet has fewer, harder hits at ×4 to ×7, Närkampen more, easier
+ * ring times 4 for the range, some 200 a round. Långhållet has fewer, harder hits at ×4 to ×7, Korthållet more, easier
  * ones at ×1
  */
 export const PROGRAMS: Readonly<Record<GalleryProgramId, GalleryProgram>> = {
@@ -167,9 +167,9 @@ export const PROGRAMS: Readonly<Record<GalleryProgramId, GalleryProgram>> = {
     goodFrom: 260,
     rulesLine: '”Bara tavlorna bortom nittio meter räknas, å älgen.”',
   },
-  [GalleryProgramId.NARKAMPEN]: {
-    id: GalleryProgramId.NARKAMPEN,
-    name: 'Närkampen',
+  [GalleryProgramId.KORTHALLET]: {
+    id: GalleryProgramId.KORTHALLET,
+    name: 'Korthållet',
     group: GunGroup.CLOSE_UP,
     seed: 2045,
     boards: [...standingBoards(d => d <= CLOSE_TO_M), NEAR_SLIDER_BOARD, FAR_SLIDER_BOARD],
