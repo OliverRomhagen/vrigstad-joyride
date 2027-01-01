@@ -73,7 +73,7 @@ import { DivingTower } from '#world/diving-tower';
 import { BUILDING_CELL_M, BuildingIndex, type StandingSolid } from '#world/buildings';
 import { type RoofEdge, Roofs } from '#world/roofs';
 import { inRoom, openRoom, type Room, roomAt, roomFloorAt } from '#world/rooms';
-import { salonRoom, salonSign, salonSolids } from '#world/salon';
+import { salonRoom, salonSolids, withSalonSign } from '#world/salon';
 import { raceTrackMesh } from '#world/mesh/race-track-mesh';
 import { groundStripMesh } from '#world/mesh/tallasen-ground';
 import { A_PLAN } from '#world/tallasen';
@@ -709,7 +709,7 @@ addLandmarks(scene, { heightfield, litWindows, windowSpill, boardSeams: celShade
 freeChurchModels = null;   // their triangles are in the landmarks' mesh: the parsed models needn't stay for the visit
 const houses = addBuildings(scene, D, heightfield, { rnd, pick, maxAnisotropy, addedKeys, skip: [SKROT_HALL, ...LANDMARKS.flatMap(l => l.at)], shopfronts: shopfrontByBuilding, noDoorAt: SAFEHOUSES.map(([, x, z]) => ({ x, z })), roads, outbuildingDoorsAt, houseStyleAt, flatWalls: celShaded, boardSeams: celShaded, toonWindows: celShaded, windowFramesM: celShaded ? (coarse ? WINDOW_FRAMES_COARSE_M : WINDOW_FRAMES_M) : 0, litWindows, windowSpill });   // rolls rnd() for the house colours, before any tree spot
 let shopfrontMeshes = addShopfronts(scene, shopfrontsAtLoad, hAt);
-const signsOn = (d: WorldData) => [...withLandmarkSigns(planSigns(d, heightfield, roads, outbuildingDoorsAt, houseStyleAt), d.b, heightfield), salonSign(salonAt)];   // the landmarks have their own (src/world/landmark-signs.ts); the salon's over its window
+const signsOn = (d: WorldData) => withSalonSign(withLandmarkSigns(planSigns(d, heightfield, roads, outbuildingDoorsAt, houseStyleAt), d.b, heightfield), d.poi, salonAt);   // the landmarks have their own (src/world/landmark-signs.ts); the salon's over its window, in place of the one planned for the real salon
 let signMeshes = addSigns(scene, signsOn(D), maxAnisotropy);   // generic shop signs (#798) on the buildings the POIs in D.poi say are shops, from the data only: no rnd()
 const stationMeshes = addPetrolStations({ scene, stations: petrolStations, osmId: s => D.poi![s.poi].i, heightAt: hAt, maxAnisotropy });
 const signedBuildings = new Set((D.poi ?? []).flatMap(p => (p.b === undefined ? [] : [p.b])));   // the buildings a sign can be on: buildingsChanged plans the signs again only when one of them changed

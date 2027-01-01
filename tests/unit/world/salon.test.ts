@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { TORGET_9 } from '#world/landmarks';
+import type { WorldData } from '#world/data';
+import { Heightfield } from '#world/heightfield';
+import { landmarksByBuilding, TORGET_9 } from '#world/landmarks';
 import { inFrame, pointInPolygon } from '#world/polygon';
+import { RoadNetwork } from '#world/roads';
 import { inRoom, ROOM_WALL_M, roomWalls } from '#world/rooms';
 import {
   BARBER_CHAIR,
@@ -14,7 +17,10 @@ import {
   salonRoom,
   salonSolids,
   seatFloorAt,
+  withSalonSign,
 } from '#world/salon';
+import { planSigns, type Sign } from '#world/signage';
+import raw from '../../../data/vrigstad.json';
 
 // a slope rising 1 m in 100 m to the east: the floor stands over the room's highest corner
 const SLOPE = { heightAt: (x: number) => 10 + x / 100 };
@@ -63,5 +69,19 @@ describe('the salon', () => {
       side = salonPoint(CHAIR_SIDE.u, CHAIR_SIDE.v);
     expect(seatFloorAt(room, chair.x, chair.z)).toBe(room.floorY + SEAT_FLOOR_M);
     expect(seatFloorAt(room, side.x, side.z)).toBeNull();
+  });
+
+  it("hangs its own sign in place of the one planned for the real salon, so its house has one hairdresser's", () => {
+    const data = raw as unknown as WorldData,
+      heightfield = new Heightfield(data),
+      house = [...landmarksByBuilding(data.b)].find(([, l]) => l === TORGET_9)![0],
+      hairdressers = (signs: readonly Sign[]) =>
+        signs.filter(s => s.building === house && data.poi?.[s.poi]?.s === 'hairdresser'),
+      planned = planSigns(data, heightfield, new RoadNetwork(data, heightfield)),
+      signs = withSalonSign(planned, data.poi, room);
+    expect(hairdressers(planned)).toHaveLength(1); // the map data puts the real salon in this house
+    expect(hairdressers(signs)).toEqual([]);
+    expect(signs.length).toBe(planned.length);
+    expect(signs.at(-1)!.text).toBe('Frisör');
   });
 });
