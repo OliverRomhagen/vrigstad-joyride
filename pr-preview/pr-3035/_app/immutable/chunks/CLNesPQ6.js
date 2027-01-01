@@ -1,0 +1,1 @@
+var e=`linked-from`,t=`main`,n=`wiki-drawer`;export{e as n,t as r,n as t};
