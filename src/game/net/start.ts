@@ -8,6 +8,7 @@ import type { MenuTab } from '#game/menu-tab';
 import { RemotePlayers, type RemotePlayersDeps } from '#game/render/remote-players';
 import type { AmmoId } from '#game/sim/ammo';
 import type { GameEvents } from '#game/sim/events';
+import type { WeaponId } from '#game/sim/shots';
 import type { GameState } from '#game/state';
 import { JOIN_NOTICE_ID, joinLine, NetParam } from './connector-names';
 import { type BeforeJoin, connect } from './connectors';
@@ -15,6 +16,7 @@ import { type Friends, NetPhase } from './friends.svelte';
 import { friendsToasts, showInvitePanel } from './invite-panel';
 import { RoomEvents } from './room-events';
 import { registerRoomCommands, rulesFromUrl } from './room-rules';
+import { type DrawFriendShot, FriendShots, ShotVolleys } from './room-shots';
 import { Session, type ToyRoom } from './session';
 import type { Pose } from './shared-cars';
 import type { CarLook } from './snapshots';
@@ -130,7 +132,9 @@ export interface MultiplayerDeps {
   /** the tab the menu shows, null while it's closed: the room's toasts are dropped once it shows the Friends tab, which says the same (friendsToasts) */
   menuTab: () => MenuTab | null;
   /** the game's events (sim/events.ts): those that reach the room go to the others, and theirs come in (net/room-events.ts) */
-  events: Pick<GameEvents, 'on' | 'receive' | 'pending'>;
+  events: Pick<GameEvents, 'on' | 'receive' | 'pending' | 'emit'>;
+  /** draws a pull of a friend's trigger, harming nothing (Pickadoll.fireFriends) */
+  friendShot: DrawFriendShot;
 }
 
 /** This player in a room, as the game's loop sees it. */
@@ -153,6 +157,8 @@ export interface Multiplayer {
    * with this player's own plane shot down
    */
   toyHit(to: string, ammo: AmmoId): boolean;
+  /** this player fired a pull of `weapon`'s trigger from (x, y, z) along yaw and pitch (rad): the others draw it (net/room-shots.ts) */
+  shotFired(weapon: WeaponId, ammo: AmmoId, x: number, y: number, z: number, yaw: number, pitch: number): void;
 }
 
 /** Joins the room, and shows it in the menu's Friends tab. */
@@ -184,6 +190,9 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
   };
   const remotes = new RemotePlayers(g.remotes);
   const roomEvents = new RoomEvents(g.events, line => console.warn(line));
+  const clock = () => performance.now(); // never set back or forward, as the computer's own clock can be
+  const volleys = new ShotVolleys(g.events),
+    friendShots = new FriendShots(g.events, g.friendShot, clock);
   const session = new Session({
     clock: () => performance.now(), // never set back or forward, as the computer's own clock can be
     transport,
@@ -268,11 +277,13 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
   function update() {
     lastFrame = performance.now();
     step();
+    if (running) friendShots.step(lastFrame); // drawn with the frames: a hidden tab's timer fires none
   }
   function step() {
     if (!running) return;
     lastUpdate = performance.now();
     try {
+      volleys.step(lastUpdate); // a stretch of shots that is due is raised, and goes with a snapshot once the bus delivers it
       session.update();
     } catch (err) {
       stop(err);
@@ -290,6 +301,7 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     running = false;
     clearInterval(backup);
     roomEvents.stop();
+    friendShots.stop();
     console.warn('Lab: multiplayer stopped', err);
     try {
       session.leave();
@@ -319,5 +331,8 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     },
     isVillageCar: c => running && session.isVillageCar(c),
     toyHit: (to, ammo) => running && session.toyHit(to, ammo),
+    shotFired: (weapon, ammo, x, y, z, yaw, pitch) => {
+      if (running) volleys.fired(weapon, ammo, x, y, z, yaw, pitch, clock());
+    },
   };
 }

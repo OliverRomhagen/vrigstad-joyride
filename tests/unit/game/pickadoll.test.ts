@@ -245,7 +245,7 @@ describe('a shot that lands on someone lying on the ground', () => {
 
   // a pickadoll's gegga, which knocks and splats, landing on the crowd's first person: Halmgubben, at full health.
   // What it paints on a body lying down is counted; everything else it draws does nothing
-  function landOn(down: boolean) {
+  function landOn(down: boolean, isFriends = false) {
     const fighter = newFighter(Team.TARGETS, FIGHTER.DUMMY_HP),
       halmgubbe = { x: 0, z: -10, scale: 1, down, fighter },
       paintedOnBody = vi.fn(),
@@ -277,6 +277,7 @@ describe('a shot that lands on someone lying on the ground', () => {
         fromToy: false,
         hitsPlanes: false,
         isTracer: false,
+        isFriends,
       },
       hit = {
         kind: HitKind.PERSON,
@@ -305,6 +306,10 @@ describe('a shot that lands on someone lying on the ground', () => {
 
   it('paints the body where it met it', () => {
     expect(landOn(true).painted).toBe(1);
+  });
+
+  it('takes no health from anyone when it is a friend’s in a room (#1305): each game’s people are its own', () => {
+    expect(landOn(false, true).hp).toBe(FIGHTER.DUMMY_HP);
   });
 });
 
@@ -422,6 +427,39 @@ describe('your body and your shots on foot', () => {
     pull();
     steps(1);
     expect(recoilBody).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.closeTo(Math.PI / 2));
+  });
+
+  it('tells the room each pull of the trigger, with the weapon, the ammo and the aim (lab multiplayer, #1305)', () => {
+    const firedShot = vi.fn(),
+      { p, pull, letGo, steps } = shooting({ firedShot });
+    p.borrow(WeaponId.ALGSTUDSARE);
+    steps(2);
+    pull();
+    steps(1);
+    letGo();
+    expect(firedShot).toHaveBeenCalledExactlyOnceWith(
+      WeaponId.ALGSTUDSARE,
+      expect.any(String),
+      expect.any(Number),
+      expect.any(Number),
+      expect.any(Number),
+      expect.closeTo(Math.PI / 2), // east, where the sight line looks
+      expect.any(Number),
+    );
+    expect(Object.values(AmmoId)).toContain(firedShot.mock.calls[0][1]);
+  });
+
+  it('fires a friend’s shot with its sound, as none of yours: it counts for nothing here', () => {
+    const fired = vi.fn(),
+      sounds = new Proxy({ fired }, { get: (t, key) => (key === 'fired' ? t.fired : anything) }),
+      { p, steps } = shooting({ sounds: sounds as unknown as PickadollDeps['sounds'] });
+    steps(2);
+    p.fireFriends(WeaponId.HAGELBOSSA, AmmoId.GEGGA, 0, 1.4, 0, 0, 0);
+    expect(fired).toHaveBeenCalledExactlyOnceWith(WeaponId.HAGELBOSSA, 0, 1.4, 0);
+    p.fireFriends(WeaponId.ENTRAHAKEN, AmmoId.GEGGA, 0, 1.4, 0, 0, 0); // a hook's line is its own player's to draw
+    expect(fired).toHaveBeenCalledOnce();
+    steps(120);
+    expect(p.state.fired).toBe(0);
   });
 
   it('leaves your body be for a throw and for a shot from a car', () => {

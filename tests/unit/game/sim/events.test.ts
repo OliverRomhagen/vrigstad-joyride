@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AmmoId } from '#game/sim/ammo';
 import {
   EVENT_MAX_BYTES,
   EventOrigin,
@@ -8,8 +9,12 @@ import {
   GameEvents,
   MAX_FLUSH_EVENTS,
   Reach,
+  SHOT_SPAN_MAX_MS,
+  SHOTS_PER_EVENT_MAX,
+  type ShotFired,
 } from '#game/sim/events';
 import { RadioEvent } from '#game/sim/police-radio';
+import { WeaponId } from '#game/sim/shots';
 
 /**
  * A payload of each event, as full as it gets: a new event doesn't typecheck until it has one here, so its reach is
@@ -25,10 +30,49 @@ const SAMPLES: { [K in GameEventName]: GameEventPayloads[K][] } = {
     },
   ],
   caught: [{ stars: 3, fineKr: 12_500, x: -1100, z: 1250 }],
+  'shot-fired': [
+    {
+      weapon: WeaponId.PICKADOLL,
+      ammo: AmmoId.GEGGA,
+      shots: 1,
+      spanMs: 0,
+      x: 12.3,
+      y: 1.4,
+      z: -40.5,
+      yaw: 1.571,
+      pitch: 0.05,
+      endX: 12.3,
+      endY: 1.4,
+      endZ: -40.5,
+      endYaw: 1.571,
+      endPitch: 0.05,
+    },
+    // a minigun's stretch at its longest, every number at its longest too
+    {
+      weapon: WeaponId.GULDARTPUFFRA,
+      ammo: AmmoId.FOTANGLAR,
+      shots: SHOTS_PER_EVENT_MAX,
+      spanMs: SHOT_SPAN_MAX_MS,
+      x: -1099.9,
+      y: -123.4,
+      z: -1099.9,
+      yaw: -3.1,
+      pitch: -1.571,
+      endX: -1499.9,
+      endY: -123.4,
+      endZ: -1249.9,
+      endYaw: -Math.round(Math.PI * 1000) / 1000, // -π to a milliradian, past -π itself
+      endPitch: -1.571,
+    },
+  ],
 };
 
 /** The values a payload's string may take when it is an id: every id map a payload uses. */
-const IDS: ReadonlySet<unknown> = new Set<unknown>([...Object.values(RadioEvent)]);
+const IDS: ReadonlySet<unknown> = new Set<unknown>([
+  ...Object.values(RadioEvent),
+  ...Object.values(WeaponId),
+  ...Object.values(AmmoId),
+]);
 
 const allNumbersFinite = (v: unknown): boolean =>
   typeof v === 'number'
@@ -162,6 +206,44 @@ describe('GAME_EVENTS', () => {
         }
       }
     }
+  });
+});
+
+describe('shot-fired', () => {
+  const read = GAME_EVENTS['shot-fired'].read,
+    shot: ShotFired = SAMPLES['shot-fired'][0],
+    // the shot with one field changed, as a peer's JSON would bring it
+    with_ = (field: string, value: unknown) => read({ ...shot, [field]: value });
+
+  it('reads a real shot back', () => {
+    expect(read({ ...shot })).toStrictEqual(shot);
+    expect(with_('weapon', WeaponId.MINIGUN)?.weapon).toBe(WeaponId.MINIGUN);
+  });
+
+  it('refuses a weapon or ammo this build has none of', () => {
+    expect(with_('weapon', 'raketgevar')).toBeNull();
+    expect(with_('weapon', 7)).toBeNull();
+    expect(with_('ammo', 'glitter')).toBeNull();
+  });
+
+  it('refuses numbers out of range, not whole where they must be, or not numbers', () => {
+    expect(with_('shots', 0)).toBeNull();
+    expect(with_('shots', SHOTS_PER_EVENT_MAX + 1)).toBeNull();
+    expect(with_('shots', 1.5)).toBeNull();
+    expect(with_('spanMs', -1)).toBeNull();
+    expect(with_('spanMs', SHOT_SPAN_MAX_MS + 1)).toBeNull();
+    expect(with_('x', 5001)).toBeNull();
+    expect(with_('endZ', -5001)).toBeNull();
+    expect(with_('y', Number.NaN)).toBeNull();
+    expect(with_('y', null)).toBeNull(); // what JSON makes of an Infinity
+    expect(with_('x', '12')).toBeNull();
+    expect(with_('yaw', 3.2)).toBeNull();
+    expect(with_('endPitch', 1.6)).toBeNull();
+  });
+
+  it('builds the payload again from its own fields only', () => {
+    const sent = JSON.parse(`{"__proto__":{"hurts":true},"damage":100,${JSON.stringify(shot).slice(1)}`);
+    expect(read(sent)).toStrictEqual(shot);
   });
 });
 
