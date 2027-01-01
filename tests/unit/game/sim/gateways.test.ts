@@ -9,10 +9,11 @@ import {
   GATEWAY_REACH_M,
   GATEWAYS,
   GatewayId,
+  GatewayKind,
   gatewayById,
   hagabananSite,
+  hasMode,
   INDOOR_GATEWAY_REACH_M,
-  isMode,
   RC_HOST_AT,
   RC_STAND_SPOT,
   rcStandSite,
@@ -58,7 +59,7 @@ describe('the gateways', () => {
           return macro ? expand(macro.lines) : [l];
         });
     for (const g of GATEWAYS)
-      for (const line of expand(`${g.lines};${(isMode(g) && g.leaveLines) || ''}`))
+      for (const line of expand(`${'lines' in g ? g.lines : ''};${(hasMode(g) && g.leaveLines) || ''}`))
         expect(['time', 'settings'], `${g.id}: ${line}`).not.toContain(line.split(/\s+/)[0]);
   });
 
@@ -67,8 +68,13 @@ describe('the gateways', () => {
     for (const g of GATEWAYS) if (g.lab) expect(labs).toContain(g.lab);
   });
 
-  it('each into a mode has something to say on the way in, out and when its mode ends', () => {
-    for (const g of GATEWAYS.filter(isMode)) {
+  it('each into a mode has something to say on the way in, out and when its mode ends, and a try gateway once its lab is on', () => {
+    for (const g of GATEWAYS) {
+      if (g.kind === GatewayKind.TRY) {
+        expect(g.says).not.toBe('');
+        continue;
+      }
+      if (!hasMode(g)) continue; // a panel says nothing of its own: it opens
       expect(g.saysIn.length).toBeGreaterThan(0);
       expect(g.saysOut.length).toBeGreaterThan(0);
       expect(g.saysEnded).not.toBe('');
@@ -77,7 +83,7 @@ describe('the gateways', () => {
 
   it('the salon’s closet opens the character picker, a lab panel', () => {
     const s = closetSite();
-    expect(isMode(s.gateway)).toBe(false);
+    expect(hasMode(s.gateway)).toBe(false);
     expect(s.gateway).toMatchObject({ lines: 'look characters', lab: 'characters' });
   });
 

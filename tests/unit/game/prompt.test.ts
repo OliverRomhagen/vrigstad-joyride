@@ -12,7 +12,7 @@ function setup(top: Offer | null, { coarse = false } = {}) {
   };
   const deps: ActionPromptDeps = {
     $,
-    game: { inCar: false, pcar: null },
+    game: { inCar: false, pcar: null, ride: null },
     places: { inside: null },
     wanted: { stars: 0, hideLeft: 0 },
     interactions: { top },

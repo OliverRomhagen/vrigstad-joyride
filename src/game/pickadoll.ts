@@ -422,9 +422,9 @@ export interface PickadollDeps {
    * drawn at: he is smaller on foot, his shots leave his own barrel, and a small body is thrown about more by a kick
    */
   readonly bodySizeK: number;
-  game: Pick<GameState, 'started' | 'paused' | 'inCar' | 'pcar' | 'titleCardT'>;
+  game: Pick<GameState, 'started' | 'paused' | 'inCar' | 'pcar' | 'ride' | 'titleCardT'>;
   readonly steeringToy?: boolean; // you steer a toy by remote: both hands are on the remote, so no aim and no shot
-  readonly handsBusy?: boolean; // swimming in deep water (#92) or on a ladder (#2603): both hands are taken, so no aim, no shot and no swing, and the weapon out isn't drawn
+  readonly handsBusy?: boolean; // swimming in deep water (#92), on a ladder or diving (#2603): both hands are taken, so no aim, no shot and no swing, and the weapon out isn't drawn
   readonly onHandlebar?: boolean; // up on a bass box you man (lab crews, #2140): both hands on its handlebar, the trigger its own
   switchOnHandlebar?(): void; // Q, or the weapon button, up there: the box's music and firing modes in place of the wheel
   readonly toyGunsInHand?: boolean; // the toy you steer has guns, which the trigger fires: Fire shows for them on touch
@@ -679,7 +679,7 @@ export class Pickadoll {
   // as well as a weapon (main.ts, sim/inventory.ts handsLine), and runs `holster` only before anything was put away.
   // Whether a weapon is out is the inventory's (holstered)
   private heldSeen: string | null = null; // what was in your hands when syncHands last looked
-  private inCarSeen = false; // whether you were in a car when the HUD was last drawn: melee's buttons show on foot only
+  private ridingSeen = false; // whether you were riding when the HUD was last drawn: melee's buttons show on foot only
   private lent: Loadout | null = null; // what you held before a round at the range lent you the pickadoll, to give back
   private isLoaned = false; // the round gave you the pickadoll, which you didn't own: it goes back with the round
   private lentHeld: string | null = null; // what else was in your hands as the round began (the shovel), back in them after
@@ -1088,7 +1088,7 @@ export class Pickadoll {
     const { items, inventory } = this.g;
     // on foot it's back in your hands (refused, and left in your pocket, if it went in the meantime); a loan that
     // ended as you got into a car leaves it put away, as getting in does, for H to take out once you're out
-    if (was !== null && !this.g.game.inCar) hold(items, inventory, was);
+    if (was !== null && !this.g.game.ride) hold(items, inventory, was);
     else if (was !== null && countOf(inventory, was) > 0) inventory.lastHeld = was;
     // empty hands as it began: putting the lent weapon away and taking it back wiped what H takes out, so it's back
     else if (inventory.held === null && last !== null && countOf(inventory, last) > 0) inventory.lastHeld = last;
@@ -1272,7 +1272,7 @@ export class Pickadoll {
 
   // on Hands, on foot, with nothing else taking the press: the wheel open picks from it instead, as it keeps a pull from firing
   private get canSwing() {
-    return !!this.g.melee && this.holstered && this.ready && !this.g.game.inCar && !this.wheel.open;
+    return !!this.g.melee && this.holstered && this.ready && !this.g.game.ride && !this.wheel.open;
   }
 
   // C and the Aim button: aiming with a weapon out, a kick on Hands; in a car the aim command still says
@@ -1284,10 +1284,10 @@ export class Pickadoll {
 
   private drawHud() {
     // nothing to take out, no weapon plates; Fire and Aim on Hands shove and kick, so those two show,
-    // on foot only: a swing never runs from a car. None of them show while your hands are busy (#92, #2603)
-    this.inCarSeen = this.g.game.inCar;
+    // on foot only: a swing never runs while you ride. None of them show while your hands are busy (#92, #2603)
+    this.ridingSeen = !!this.g.game.ride;
     const isShown = this.ownsWeapon && !this.handsHidden,
-      hasMelee = !!this.g.melee && !this.inCarSeen && !this.handsHidden;
+      hasMelee = !!this.g.melee && !this.ridingSeen && !this.handsHidden;
     // a finger still on Fire or the weapon button as it goes never lets go there, so it is let go here
     if (!isShown && !hasMelee && (this.hud.isShown || this.hud.isMeleeShown)) this.trigger.dropAll();
     if (!isShown && this.hud.isShown) this.wheelHold.dropAll();
@@ -1564,7 +1564,7 @@ export class Pickadoll {
   /** Every frame, after the crowd has moved: fires, moves the shots, lands the hits and draws them. */
   update(dt: number) {
     this.syncHands(); // what is in your hands may have changed from outside since the last step
-    if (this.g.game.inCar !== this.inCarSeen) this.drawHud(); // getting in or out may change nothing you hold
+    if (!!this.g.game.ride !== this.ridingSeen) this.drawHud(); // getting in or out may change nothing you hold
     const { game, view, player, fx, coarse } = this.g,
       weapon = gunAt(this.weapon),
       car = game.inCar ? (game.pcar as RenderedCar | null) : null,
@@ -1577,7 +1577,7 @@ export class Pickadoll {
       this.g.toast(
         coarse
           ? 'Weapons: tap Hands at the top to take one out, or hold it for the wheel; Fire fires, Aim aims, tap the ammo to change it.'
-          : `Weapons: Q takes one out, Shift+Q steps back, hold Q for the wheel${game.inCar ? '' : ', H puts away what you hold and takes it out again'}; click or X fires, right button or C aims, G changes the ammo.`,
+          : `Weapons: Q takes one out, Shift+Q steps back, hold Q for the wheel${game.ride ? '' : ', H puts away what you hold and takes it out again'}; click or X fires, right button or C aims, G changes the ammo.`,
         6,
       );
     }
@@ -1861,7 +1861,7 @@ export class Pickadoll {
       const s = this.shots[i],
         { x, y, z } = s; // where it was when the frame began
       this.world.passCar = s.from;
-      this.world.you = !s.isMine && s.hurtsYouHp && !this.g.game.inCar ? this.youBody() : null;
+      this.world.you = !s.isMine && s.hurtsYouHp && !this.g.game.ride ? this.youBody() : null;
       const step = stepShot(s, dt, this.world, this.hit);
       this.world.you = null; // for this shot alone: a throw's aim arc steps through the same world
       // an RC toy's missile's motor, heard while it burns; a bounce cuts it for good, as the motor tumbles
@@ -2178,8 +2178,8 @@ export class Pickadoll {
   // on foot only: from a car you aim with the car's own camera. Up on a bass box you man (lab crews) the camera stays
   // over your shoulder, so the box's shots fly down the middle of the view, clear of you
   private get aiming() {
-    if (this.g.onHandlebar) return this.startedFrames > 1 && !this.g.menuOpen && !this.g.game.inCar;
-    return this.ready && !this.holstered && !this.g.game.inCar && (this.aimHold.held || this.aimKept);
+    if (this.g.onHandlebar) return this.startedFrames > 1 && !this.g.menuOpen && !this.g.game.ride;
+    return this.ready && !this.holstered && !this.g.game.ride && (this.aimHold.held || this.aimKept);
   }
 
   // the held weapon's scope, or 0 for none: none up on a bass box, whose handlebar takes both hands
@@ -2232,7 +2232,7 @@ export class Pickadoll {
       this.scope.classList.toggle('on', isScoped);
       // through the scope you see from your own eye, so you are not in the picture; first person keeps your body out
       // of it its own way, leaving your shadow (first-person.ts)
-      player.mesh.visible = !isScoped && !game.inCar && !this.g.inside;
+      player.mesh.visible = !isScoped && !game.ride && !this.g.inside;
     }
     if (this.aimK <= 0) {
       fx.aimCamera(0, 0, 0, 0, 0, 0, 0, 1);
@@ -2623,7 +2623,7 @@ export class Pickadoll {
   private get liveLook(): RecoilLook {
     const { game, calmMotion, steeringToy, onHandlebar } = this.g;
     // steering a toy or up on a bass box, the camera is theirs (rc-lab.ts, crews-lab.ts)
-    if (game.inCar || calmMotion.matches || steeringToy || onHandlebar) return RecoilLook.NONE;
+    if (game.ride || calmMotion.matches || steeringToy || onHandlebar) return RecoilLook.NONE;
     if (this.aiming) return RecoilLook.AIM;
     return this.g.firstPerson.on ? RecoilLook.FIRST_PERSON : RecoilLook.HIP;
   }
@@ -2961,7 +2961,7 @@ export class Pickadoll {
       if (holdS > 0) this.g.holdPicture(holdS);
     }
     if (!weapon.blastM) return;
-    const near = this.g.game.inCar && this.g.game.pcar ? this.g.game.pcar : this.g.player,
+    const near = this.g.game.ride ?? this.g.player,
       shake = blastShake(Math.hypot(hit.x - near.x, hit.z - near.z));
     if (shake > 0) this.g.shake(shake);
     const { push, hips } = this;
@@ -3184,7 +3184,7 @@ export class Pickadoll {
       { spikes, limping, spikeWorld } = this;
     this.spikeHurtS -= dt;
     // you, on foot and on the ground: a jump clears them
-    spikeWorld.walker = !game.inCar && player.y <= 0 ? player : null;
+    spikeWorld.walker = !game.ride && player.y <= 0 ? player : null;
     const step = stepSpikes(spikes, dt, spikeWorld, this.spikeStep);
     // a car that rolls over one gets a flat tyre, the police's and your own too; one flat per car
     for (let n = 0; n < step.cars.length; n++) this.burst(cars[step.cars[n]], step.wheels[n]);

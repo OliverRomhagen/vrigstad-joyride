@@ -376,6 +376,7 @@ describe('built-in macros', () => {
         hagabanan: { x: 0, z: 0, h: 0, name: "Hagabanan's start gate" }, // main.ts adds it from the track data
         tallasen: { x: 0, z: 0, h: 0, name: 'the centre spot at Tallåsen' }, // and this one from the A-plan
         slattsjon: { x: 0, z: 0, h: 0, name: "Slättsjön's south shore" }, // and Slättsjön's shore, for swimming
+        busstation: { x: 0, z: 0, h: 0, name: 'Vrigstad busstation' }, // and the spot beside the bus's front door
         vattenskoter: { x: 0, z: 0, h: 0, name: "the camping's jetski" }, // and the hire jetski's bank, from JETSKI_MOORING
         vaxjovagen: { x: 0, z: 0, h: 0, name: 'Växjövägen, heading out of the village' }, // and the road out, for roadblocks
         pastorn: { x: 0, z: 0, h: 0, name: 'Pastorn, by the church tower' }, // and wherever Pastorn strolls
@@ -427,7 +428,7 @@ describe('built-in macros', () => {
       knockdown: { t: Infinity, slideX: 0, slideZ: 0 },
       fireAtYou: () => {},
       aimed: () => {},
-      game: { started: true, titleCardT: 0, inCar: false },
+      game: { started: true, titleCardT: 0, ride: null },
       cars: [],
       removeCar: () => {},
       spawnTraffic: () => {},
@@ -482,7 +483,7 @@ describe('built-in macros', () => {
     // `weapon`, which needs the weapons whole, as a stand-in that knows their ids
     const items = new Items();
     for (const w of WEAPONS) items.register(weaponItem(w));
-    registerInventoryCommands(commands, items, { inCar: false, inventory: newInventory() }, () => {});
+    registerInventoryCommands(commands, items, { ride: null, inventory: newInventory() }, () => {});
     commands.register(
       'weapon',
       command({
@@ -551,7 +552,7 @@ describe('built-in macros', () => {
       openRename: () => {},
       esc: t => t,
       caller: { x: 0, z: 0 },
-      inCar: false,
+      riding: false,
       showHeart: () => {},
     }).registerCommands(commands);
     registerBuilderCommands(commands, {

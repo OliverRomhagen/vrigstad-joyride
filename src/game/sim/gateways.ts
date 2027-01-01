@@ -1,8 +1,9 @@
 // Gateways (#2211): places and people in the village where E switches you into a mode, as open-world games have, such
 // as Lillebror lending you his RC toys by the car park south of Torget. Each gateway is plain data: what the prompt says, the
-// console lines it runs on the way in, the lab experiment it needs, if any, and who stands at it. Where it stands is
-// fixed (Lillebror's spot) or worked out from the world (a raceway's start) by the site functions below. The page module that runs them is
-// src/game/gateways.ts. A feat PR that adds a mode places its gateway here too, where a place for one makes sense.
+// console lines it runs on the way in, the lab experiment it needs, if any, and who stands at it. Most switch you into a mode; a try
+// gateway has none, and only switches its experiment on. Where it stands is fixed (Lillebror's spot) or worked out from the world (a
+// raceway's start) by the site functions below. The page module that runs them is src/game/gateways.ts. A feat PR that
+// adds a mode places its gateway here too, where a place for one makes sense.
 
 import { TALLASEN_LINES, WITNESS_LINES } from '#game/built-in-macros';
 import { CROUCH_KEY } from '#game/car-keys';
@@ -13,6 +14,7 @@ import { CLOSET_FRONT, SALON_FACING_FRONT, salonPoint } from '#world/salon';
 import { A_PLAN, pitchPoint } from '#world/tallasen';
 import { DONUT_RAGGARE } from './donuts';
 import { NoteId } from './notes';
+import { PADDOCK_GATEWAY_AT } from './paddock';
 import { ACROSS_HEADING, GUN_BENCH, PAVILION, RANGE_HEADING, rangeAt } from './shooting-range';
 
 /** The gateways, by id: kebab-case, as people read them in a link (`?gateway=`) and the test hook. */
@@ -27,6 +29,7 @@ export const GatewayId = {
   DONUTS: 'donuts',
   TALLASEN: 'tallasen',
   CLOSET: 'closet',
+  PADDOCK: 'paddock',
   VATTENSKOTER: 'vattenskoter',
   PRICKSKYTT: 'prickskytt',
   WITNESS: 'witness',
@@ -38,34 +41,32 @@ export const GatewayHost = { LILLEBROR: 'lillebror', GUNNAR: 'gunnar', RAGGARE: 
 type GatewayHost = (typeof GatewayHost)[keyof typeof GatewayHost];
 
 /**
- * What a gateway's way in does: switch you into a mode, with a Leave and its plate, or open a panel over the game (the
- * character picker at the salon's closet, #2925), which is all it does: no Leave, no plate, and nothing said but a
- * toast while its code downloads.
+ * The kinds of gateway: one that switches you into a mode, with a Leave and its plate; one that opens a panel over the
+ * game (the character picker at the salon's closet, #2925), which is all it does: no Leave, no plate, and nothing said but
+ * a toast while its code downloads; and one with no mode, for a lab experiment that adds something to try at a place.
  */
-const GatewayKind = { MODE: 'mode', PANEL: 'panel' } as const;
+export const GatewayKind = { MODE: 'mode', PANEL: 'panel', TRY: 'try' } as const;
+type GatewayKind = (typeof GatewayKind)[keyof typeof GatewayKind];
 
-/** What every gateway has, whatever its way in does. */
-interface GatewayCommon {
+/** What every gateway has: its name, what E offers, and who stands at it. */
+interface GatewayBase {
+  readonly kind: GatewayKind;
   readonly id: GatewayId;
-  /** the mode's or the panel's name, as the HUD, the menu and the lab notice show it */
+  /** the mode's, the panel's or the experiment's name, as the HUD, the menu and the lab notice show it */
   readonly name: string;
   /** what the E prompt offers on the way in, after the key */
   readonly enter: string;
-  /** console lines run on the way in, as a key press: a showcase macro for a mode (`macro hagabanan`), or its own lines; a panel's open it */
-  readonly lines: string;
-  /** the lab experiment it needs (an id in LAB_EXPERIMENTS): a notice first, and a reload when it's off */
-  readonly lab?: string;
   readonly host?: GatewayHost;
-  /** the note pinned up at it (sim/notes.ts): E opens it to read first, and its button is the way in */
-  readonly note?: NoteId;
   /** the toast while E waits for its code to download (a mode's or a panel's), and when that download failed; a plain line by its name without them */
   readonly saysLoading?: string;
   readonly saysFailed?: string;
 }
 
-/** A gateway into a mode: E there, or the Play tab's Leave, takes you out again. Every gateway was one before panels. */
-export interface ModeGateway extends GatewayCommon {
-  readonly kind?: typeof GatewayKind.MODE;
+/** A gateway that switches you into a mode: E there again, or the Play tab's Leave, takes you out. */
+export interface ModeGateway extends GatewayBase {
+  readonly kind: typeof GatewayKind.MODE;
+  /** console lines run on the way in, as a key press: a showcase macro for a mode (`macro hagabanan`), or its own lines */
+  readonly lines: string;
   /**
    * the other modes (showcase macros, by name) that are its mode, beside the one named as its id: `?mode=` or the
    * console's `macro` for one of them shows its plate, and Leave puts you back beside it
@@ -77,6 +78,10 @@ export interface ModeGateway extends GatewayCommon {
   readonly leave: string;
   /** console lines that tidy up the mode's own things on the way out (the RC remote put down), before you're put back beside it */
   readonly leaveLines?: string;
+  /** the lab experiment its mode needs (an id in LAB_EXPERIMENTS): a notice first, and a reload when it's off */
+  readonly lab?: string;
+  /** the note pinned up at it (sim/notes.ts): E opens it to read first, and its button is the way in */
+  readonly note?: NoteId;
   /** what the host says, or the toast says, on the way in and on the way out, in turn, a line each time */
   readonly saysIn: readonly string[];
   readonly saysOut: readonly string[];
@@ -87,15 +92,32 @@ export interface ModeGateway extends GatewayCommon {
 }
 
 /** A gateway that opens a panel: its lines open it, and closing the panel is all the way out there is. */
-export interface PanelGateway extends GatewayCommon {
+export interface PanelGateway extends GatewayBase {
   readonly kind: typeof GatewayKind.PANEL;
+  /** console lines run on the way in, as a key press: they open the panel */
+  readonly lines: string;
+  /** the lab experiment its panel needs (an id in LAB_EXPERIMENTS): a notice first, and a reload when it's off */
+  readonly lab?: string;
+}
+
+/**
+ * A try gateway: one with no mode, for a lab experiment that adds something to try at a place rather than a mode to be in (the
+ * horses in their paddock, #97): its notice, then a reload with the lab on, and its line once the lab's code is in. It
+ * shows only while its lab is off, as there is nothing to go into once it's on.
+ */
+export interface TryGateway extends GatewayBase {
+  readonly kind: typeof GatewayKind.TRY;
+  /** the lab experiment it switches on (an id in LAB_EXPERIMENTS) */
+  readonly lab: string;
+  /** what the toast says once the lab is on: what there is to try, and where */
+  readonly says: string;
 }
 
 /** One gateway: what it offers and what it runs. Where it stands is its site's. */
-export type Gateway = ModeGateway | PanelGateway;
+export type Gateway = ModeGateway | PanelGateway | TryGateway;
 
-/** Whether a gateway switches you into a mode, rather than opening a panel. */
-export const isMode = (g: Gateway): g is ModeGateway => g.kind !== GatewayKind.PANEL;
+/** Whether a gateway switches you into a mode, rather than opening a panel or only switching its lab on. */
+export const hasMode = (g: Gateway): g is ModeGateway => g.kind === GatewayKind.MODE;
 
 /** A gateway where it stands: the spot E is pressed at, and the way it faces (radians: 0 north, π/2 east). */
 export interface GatewaySite {
@@ -134,6 +156,7 @@ export const ARENA_GATEWAYS: readonly GatewayId[] = [GatewayId.ARENA, GatewayId.
 export const GATEWAYS: readonly Gateway[] = [
   {
     id: GatewayId.RC_STAND,
+    kind: GatewayKind.MODE,
     name: 'RC toys',
     enter: "Borrow Lillebror's RC toys",
     leave: 'Give the RC toys back',
@@ -156,6 +179,7 @@ export const GATEWAYS: readonly Gateway[] = [
   },
   {
     id: GatewayId.HAGABANAN,
+    kind: GatewayKind.MODE,
     name: "Hagabanan's motocross",
     enter: 'Ride the motocross',
     leave: 'Leave the motocross',
@@ -166,6 +190,7 @@ export const GATEWAYS: readonly Gateway[] = [
   },
   {
     id: GatewayId.SKJUTBANAN,
+    kind: GatewayKind.MODE,
     name: 'Skjutbanan',
     enter: 'Borrow a weapon at the range',
     leave: 'Give the weapon back',
@@ -177,6 +202,7 @@ export const GATEWAYS: readonly Gateway[] = [
   },
   {
     id: GatewayId.ARENA,
+    kind: GatewayKind.MODE,
     name: 'The arena',
     enter: 'Join the guild: into the arena',
     leave: 'Leave the arena',
@@ -200,6 +226,7 @@ export const GATEWAYS: readonly Gateway[] = [
     saysAway: { out: ["You've left the arena. Gunnar is off duty."], ended: "You're out of the arena." },
   },
   {
+    kind: GatewayKind.MODE,
     id: GatewayId.GILLET_NOTICE,
     name: 'The arena',
     enter: "Go to the guild's arena",
@@ -213,6 +240,7 @@ export const GATEWAYS: readonly Gateway[] = [
     saysEnded: "You're out of the arena.",
   },
   {
+    kind: GatewayKind.MODE,
     id: GatewayId.TRAINING,
     name: 'The training room',
     enter: 'Into the training room',
@@ -228,6 +256,7 @@ export const GATEWAYS: readonly Gateway[] = [
   },
   {
     id: GatewayId.BOSSMAKARN,
+    kind: GatewayKind.MODE,
     name: 'Bössmakarn',
     enter: 'Build a gun at the bench',
     leave: 'Leave the gun bench',
@@ -238,6 +267,7 @@ export const GATEWAYS: readonly Gateway[] = [
     saysEnded: 'You’re away from the gun bench.',
   },
   {
+    kind: GatewayKind.MODE,
     id: GatewayId.DONUTS,
     name: 'Donut challenge',
     enter: 'Take on the donut challenge',
@@ -254,6 +284,7 @@ export const GATEWAYS: readonly Gateway[] = [
   },
   {
     id: GatewayId.TALLASEN,
+    kind: GatewayKind.MODE,
     name: 'Tallåsen',
     enter: 'Drive onto the pitch',
     leave: 'Leave the pitch',
@@ -272,7 +303,16 @@ export const GATEWAYS: readonly Gateway[] = [
     saysLoading: 'Fetching the characters…',
   },
   {
+    kind: GatewayKind.TRY,
+    id: GatewayId.PADDOCK,
+    name: 'The horse paddock',
+    enter: 'Visit the horses',
+    lab: 'horses', // a gate of lab horses, beside its lab.on('horses') checks: the gateway shows its notice and reloads with it on
+    says: 'Walk up to the fence and a horse comes over. Press E to pet it.',
+  },
+  {
     id: GatewayId.VATTENSKOTER,
+    kind: GatewayKind.MODE,
     name: 'Jetski on Slättsjön',
     enter: 'Hire the jetski',
     leave: 'Hand the jetski back',
@@ -284,6 +324,7 @@ export const GATEWAYS: readonly Gateway[] = [
   },
   {
     id: GatewayId.PRICKSKYTT,
+    kind: GatewayKind.MODE,
     name: 'Prickskytt',
     enter: "Up the scaffold for the gun club's exercise",
     leave: 'Leave the exercise',
@@ -297,6 +338,7 @@ export const GATEWAYS: readonly Gateway[] = [
   },
   {
     id: GatewayId.WITNESS,
+    kind: GatewayKind.MODE,
     name: 'Bakgården',
     enter: 'Try taking a car unseen',
     leave: 'Stop trying',
@@ -540,6 +582,11 @@ export const closetSite = (): GatewaySite => ({
   h: SALON_FACING_FRONT,
   reachM: INDOOR_GATEWAY_REACH_M, // the ring stays inside the salon, clear of its side wall
 });
+
+/** The horse paddock's gateway (lab horses): outside its gate, by the track, facing it (sim/paddock.ts). */
+export function paddockSite(): GatewaySite {
+  return { gateway: gatewayById(GatewayId.PADDOCK)!, ...PADDOCK_GATEWAY_AT };
+}
 
 /** The raggare on the car park, who offers the donut challenge. */
 export const donutSite = (): GatewaySite => ({ gateway: gatewayById(GatewayId.DONUTS)!, ...DONUT_RAGGARE });
