@@ -1,4 +1,4 @@
-// Hits on an RC plane from another player's toy guns (#703, lab rc with lab multiplayer): a dogfight, as in Toy
+// Hits on an RC plane from another player's toy guns (#703, lab multiplayer): a dogfight, as in Toy
 // Commander. What a hit does comes from its ammo's effects (./ammo.ts): paint splats on it, a knock or a throw wobbles
 // it, and damage wears it. Worn past half, its drag rises and its motor sputters; worn through, it is shot down: the
 // motor dies, the stick answers a little, it spirals down and breaks at the first touch, and is back at its stand mended.

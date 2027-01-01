@@ -1,4 +1,4 @@
-// An RC toy drawn from its parts (#2079, lab rc): each part a piece of its own, bolted on at its chassis's fitting point
+// An RC toy drawn from its parts (#2079): each part a piece of its own, bolted on at its chassis's fitting point
 // for its slot (sim/toy-fits.ts), with one galvanised clamp wherever a part meets the body and each part in its own paint,
 // so a part taken from another toy looks borrowed. The plane, the helicopter and the RC car's motor hold one of these.
 // What turns (a propeller, a rotor) turns here, with the motor's power. Reads the build, never writes it.

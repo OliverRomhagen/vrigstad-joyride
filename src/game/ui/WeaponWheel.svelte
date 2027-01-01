@@ -1,9 +1,11 @@
 <script lang="ts">
 // The weapon wheel (#526): a ring of slices round the middle while Q or the weapon button is held. The slice pointed at
-// turns gold, the one you hold is outlined, and the disc in the middle names the one pointed at, or what you hold.
+// turns gold, the one you hold is outlined, and the disc in the middle names the one pointed at, or what you hold. Each
+// slot shows its weapon's picture over its name.
 // Held on a slice, its ammo fans out just beyond the ring. What it shows is in ./weapon-wheel.svelte.ts, which the
 // weapons (../pickadoll.ts) drive.
 import { FAN_ITEM_TURN } from '#game/sim/loadout';
+import WeaponTile from './WeaponTile.svelte';
 import type { WeaponWheel, WheelSlot } from './weapon-wheel.svelte';
 
 const { wheel }: { wheel: WeaponWheel } = $props();
@@ -44,7 +46,7 @@ const fanAmmo = $derived(wheel.fan[wheel.fanPointed]);
 const centre = $derived.by((): WheelSlot | null => {
   if (wheel.fanOpen) {
     const slot = wheel.slots[wheel.fanSlot];
-    return fanAmmo ? { name: slot.name, ammo: fanAmmo.name, icon: fanAmmo.icon } : slot;
+    return fanAmmo ? { ...slot, ammo: fanAmmo.name, icon: fanAmmo.icon } : slot;
   }
   return wheel.slots[wheel.pointed] ?? wheel.holding;
 });
@@ -75,6 +77,7 @@ const hint = $derived(
   <div class="labels" aria-hidden="true">
     {#each wheel.slots as slot, i (i)}
       <div class={['slot', { held: i === wheel.held, pointed: i === wheel.pointed }]} style:--turn="{i / n}turn">
+        <WeaponTile look={slot.look} />
         {@render describe(slot)}
       </div>
     {/each}

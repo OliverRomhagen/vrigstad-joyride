@@ -57,7 +57,9 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
     shoves: { dx: number; dz: number }[] = [],
     rolls = { n: 0 }, // how often the game's stream is rolled
     // a house wall the crowd collides with: none unless a test sets one (pushes o out and says so, as BuildingIndex.collide)
-    walls = { collide: (_o: { x: number; z: number }, _r: number) => false },
+    walls = {
+      collide: (_o: { x: number; z: number }, _r: number, _from?: { x: number; z: number }) => false,
+    },
     // no water unless a test puts some in; wet ground is 1 m deep unless a test says how deep
     lake = {
       isWet: (_x: number, _z: number) => false,
@@ -84,7 +86,8 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
     roads: town?.roads ?? { lines: [path], forEachCell: () => {} },
     // only what the pedestrians touch; a real index needs the map data
     buildings: {
-      collide: (o: { x: number; z: number }, r: number) => walls.collide(o, r),
+      collide: (o: { x: number; z: number }, r: number, _over?: unknown, from?: { x: number; z: number }) =>
+        walls.collide(o, r, from),
       footprints: town?.footprints ?? [],
     } as unknown as BuildingIndex,
     labels: town?.labels ?? [],
@@ -252,6 +255,22 @@ describe('pedestrians you drive into', () => {
     expect(w.shoves[0].dx).toBeLessThan(0); // pushed away from them: they came from the east
     expect(Math.hypot(w.player.x, w.player.z)).toBeGreaterThan(0.5);
     expect(w.toasts.length).toBeGreaterThan(0);
+  });
+
+  it('check the walls from where they stood after the last check, past a move made in between', () => {
+    // a step back from a shot (pickadoll.ts) moves them without a wall check: the next one must start from before it,
+    // or a room's thin wall would let it through
+    const w = crowd(),
+      froms: { x: number; z: number }[] = [];
+    w.walls.collide = (_o, _r, from) => {
+      if (from) froms.push({ ...from });
+      return false;
+    };
+    w.c.update(w.player, 0.05);
+    const x = w.n.x;
+    w.n.x += 0.5;
+    w.c.update(w.player, 0.05);
+    expect(froms.at(-1)).toEqual({ x, z: w.n.z });
   });
 
   it("wading after the player, stop at a jetty's side rather than step up onto it (#2602)", () => {
@@ -580,6 +599,40 @@ describe('pedestrians and a car coming at them', () => {
     parked.cars.push(car(parked.n.x - 3, 0));
     drive(parked, parked.cars[0], 1);
     expect(parked.n.dodge).toBeUndefined();
+  });
+
+  it('run back to their path after a car pushes them aside, rather than glide there', () => {
+    const w = crowd();
+    w.cars.push(car(w.n.x - 1, 0, 1, Math.PI / 2)); // moving, 1 m off: inside the 1.3 m of body and person
+    w.run(0.05);
+    expect(w.n.lost).toBeGreaterThan(0);
+    expect(w.n.phase).toBeGreaterThan(0); // legs going as they're shoved
+    w.cars.length = 0;
+    w.run(3);
+    expect(w.n.lost).toBe(0);
+    expect(w.n.x).toBeCloseTo(30, 5); // back on their place on the path
+  });
+
+  it('settle beside a car parked over their spot, rather than run into it again and again', () => {
+    const w = crowd();
+    w.cars.push(car(w.n.x, 0.2));
+    w.run(1);
+    const { phase } = w.n;
+    w.run(10); // past the 8 s after which someone lost is put on their spot
+    expect(w.n.lost ?? 0).toBe(0);
+    expect(w.n.phase).toBe(phase); // standing, not marching against it
+  });
+
+  it('step round an RC toy steered at them, where a car on the same line makes them jump', () => {
+    const w = crowd(),
+      c = aimed(w, 8);
+    const toy = { ...c, T: { ...c.T, toy: true } };
+    w.cars[w.cars.indexOf(c)] = toy;
+    drive(w, toy, 1.3);
+    expect(w.n.dodge).toBeUndefined();
+    const real = crowd();
+    drive(real, aimed(real, 8), 1.3);
+    expect(real.n.dodge).toBeDefined();
   });
 
   it("don't jump from traffic, which keeps to its lane", () => {

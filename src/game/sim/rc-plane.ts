@@ -1,4 +1,4 @@
-// A radio-controlled toy plane (#703, lab rc): a high-wing trainer about a metre across, thrown from the hand and flown
+// A radio-controlled toy plane (#703): a high-wing trainer about a metre across, thrown from the hand and flown
 // from where you stand. An arcade flight model rather than an aerodynamic one: the plane flies where its nose points at
 // its airspeed, banking turns it, climbing trades speed for height and diving gives it back, and too slow it stalls and
 // drops its nose. Plain data and functions: no three.js, no DOM.
@@ -55,6 +55,16 @@ export const RC_PLANE = {
   /** m above the ground where the motor runs out of pull, so it can't climb out of sight */
   CEILING_M: 120,
 };
+/**
+ * The share of the ceiling over which a toy's climb fades out, just under it, the plane's and the helicopter's
+ * (./rc-heli.ts): full climb up to the rest, so a build climbs to near the ceiling it shows. Faded from the ground up, a
+ * plane that needs half its pull to stay flying levelled off at half its ceiling. The gauges go amber here.
+ */
+export const CEILING_FADE_SHARE = 0.2;
+
+/** How much of a toy's climb is left at `height` (m above the ground) under `ceiling`: 1 below the fade, 0 at the top. */
+export const climbLeft = (height: number, ceiling: number) =>
+  clamp((ceiling - height) / (ceiling * CEILING_FADE_SHARE), 0, 1);
 /** A plane's numbers: the trainer's (RC_PLANE), or a build's (./toy-parts.ts). */
 export type PlaneSpec = typeof RC_PLANE;
 
@@ -193,7 +203,7 @@ export function stepPlane(
   const ground = w.groundAt(p.x, p.z),
     lift = liftShare(p.v, P),
     height = p.y - ground,
-    pull = p.thr * P.THRUST_MS2 * clamp(1 - height / P.CEILING_M, 0, 1);
+    pull = p.thr * P.THRUST_MS2 * climbLeft(height, P.CEILING_M);
   if (p.onGround) {
     // rolling: the wings stay level, the nose can only come up, and it lifts off once it is fast enough and pulled up
     p.roll = easeTo(p.roll, 0, 0.1, dt);

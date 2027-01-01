@@ -1611,11 +1611,13 @@ interface GunModel {
 }
 // by weapon and build (modelKey): a player's own build of a gun (the gun bench) is a model of its own
 const madeModels = new Map<string, GunModel>();
-const modelKey = (weapon: WeaponId, build: GunBuild) => `${weapon}:${buildKey(build)}`;
+/** A model's key, by weapon and build: the HUD's pictures of it are keyed the same (weapon-icons.ts). */
+export const modelKey = (weapon: WeaponId, build: GunBuild) => `${weapon}:${buildKey(build)}`;
 // a gun's default build is kept for good; of a player's own builds only the last of each gun, since a refit replaces
 // the one before and nothing draws it again: the key of each gun's last own build, by weapon
 const fittedKeyByWeapon = new Map<WeaponId, string>();
-const isDefault = (weapon: WeaponId, build: GunBuild) => {
+/** Whether `build` is `weapon`'s default, kept for good, rather than a player's own (the gun bench). */
+export const isDefault = (weapon: WeaponId, build: GunBuild) => {
   const standard = GUN_BUILDS[weapon];
   return !!standard && buildKey(standard) === buildKey(build);
 };
