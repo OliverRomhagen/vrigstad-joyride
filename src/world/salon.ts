@@ -7,6 +7,7 @@ import type { Poi, WorldData } from './data';
 import type { Heightfield } from './heightfield';
 import { landmarkPoint, TORGET_9 } from './landmarks';
 import { type Room, RoomWall } from './rooms';
+import { TradeWord } from './sign-names';
 import { SIGN_DEPTH_M, type Sign, SignFace, SignLayout, TradeMark } from './signage';
 
 /**
@@ -119,13 +120,19 @@ const SALON_POI_ID = 619250561;
 // the real salon's POI: its node, as a way can carry the same id (`Poi.i` is unique only with `e`, which a node leaves out)
 const isRealSalon = (p: Poi | undefined) => p?.i === SALON_POI_ID && p.e === undefined;
 
-/** `planned` without the sign signage.ts plans for the real salon, and with the salon's own over its window. */
+/**
+ * `planned` without the sign signage.ts plans for the real salon, and with the salon's own over its window. The salon's
+ * keeps the name the planned one had (sign-names.ts), so no other hairdresser can have it too; with none planned, the
+ * trade's word.
+ */
 export function withSalonSign(planned: readonly Sign[], pois: WorldData['poi'], room: Pick<Room, 'floorY'>): Sign[] {
-  return [...planned.filter(s => !isRealSalon(pois?.[s.poi])), salonSign(room)];
+  const real = planned.find(s => isRealSalon(pois?.[s.poi])),
+    name = real ? { text: real.text, small: real.small } : { text: TradeWord.HAIRDRESSER, small: null };
+  return [...planned.filter(s => !isRealSalon(pois?.[s.poi])), salonSign(room, name)];
 }
 
-// the salon's sign over its window: the trade's word and the scissors, no business's own name
-function salonSign(room: Pick<Room, 'floorY'>): Sign {
+// the salon's sign over its window: the invented name its house has, and the scissors, never the real business's name
+function salonSign(room: Pick<Room, 'floorY'>, name: Pick<Sign, 'text' | 'small'>): Sign {
   const mid = (SALON_WINDOW.fromM + SALON_WINDOW.toM) / 2,
     at = salonPoint(mid, -SIGN_DEPTH_M),
     c = Math.cos(TORGET_9.angle),
@@ -133,8 +140,7 @@ function salonSign(room: Pick<Room, 'floorY'>): Sign {
   return {
     poi: -1,
     building: -1,
-    text: 'Frisör',
-    small: null,
+    ...name,
     look: {
       board: 0x2c6e78,
       text: 0xfff6e2,
