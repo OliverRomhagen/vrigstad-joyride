@@ -3,7 +3,7 @@
 // room's own frame (rooms.ts): u east along the shop front from its west wall, v south into the shop. The game opens it
 // (main.ts), render/salon.ts draws it and src/game/salon.ts seats you in its barber chair.
 import type { StandingSolid } from './buildings';
-import type { WorldData } from './data';
+import type { Poi, WorldData } from './data';
 import type { Heightfield } from './heightfield';
 import { landmarkPoint, TORGET_9 } from './landmarks';
 import { type Room, RoomWall } from './rooms';
@@ -113,12 +113,15 @@ export function seatFloorAt(room: Pick<Room, 'floorY'>, x: number, z: number): n
   return Math.hypot(x - c.x, z - c.z) <= SEAT_R_M ? room.floorY + SEAT_FLOOR_M : null;
 }
 
-/** The OSM id of the real salon at Torget 1 (rättSTiL), which the map data puts in this house: the room is its shop. */
+/** The OSM node id of the real salon at Torget 1 (rättSTiL), which the map data puts in this house: the room is its shop. */
 const SALON_POI_ID = 619250561;
+
+// the real salon's POI: its node, as a way can carry the same id (`Poi.i` is unique only with `e`, which a node leaves out)
+const isRealSalon = (p: Poi | undefined) => p?.i === SALON_POI_ID && p.e === undefined;
 
 /** `planned` without the sign signage.ts plans for the real salon, and with the salon's own over its window. */
 export function withSalonSign(planned: readonly Sign[], pois: WorldData['poi'], room: Pick<Room, 'floorY'>): Sign[] {
-  return [...planned.filter(s => pois?.[s.poi]?.i !== SALON_POI_ID), salonSign(room)];
+  return [...planned.filter(s => !isRealSalon(pois?.[s.poi])), salonSign(room)];
 }
 
 // the salon's sign over its window: the trade's word and the scissors, no business's own name
