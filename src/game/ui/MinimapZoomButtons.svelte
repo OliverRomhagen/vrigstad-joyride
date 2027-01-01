@@ -1,5 +1,5 @@
 <script lang="ts">
-// The minimap's zoom: + and − on its ring, round buttons as the Map layers button below them is, each half a step of the
+// The minimap's zoom: + and − on its ring, round buttons as the Map layers button above them is, each half a step of the
 // zoom (./minimap-zoom.svelte.ts), which its keys step too while you play. After each step the zoom shows beside −, off
 // the ring, for a moment, and a screen reader hears it. A button at the end of the range is greyed and only shows the
 // zoom, which says so; it keeps focus, which a disabled button would drop to the page.
@@ -43,7 +43,7 @@ function keepFocus(root: HTMLElement) {
     aria-disabled={zoom.atMax}
     onclick={() => zoom.step(1)}
   >
-    <Plus size="1em" aria-hidden="true" />
+    <Plus size="1em" stroke-width={2.5} aria-hidden="true" />
   </MinimapRimButton>
   <MinimapRimButton
     place={RimSlot.ZOOM_OUT}
@@ -53,7 +53,7 @@ function keepFocus(root: HTMLElement) {
     aria-disabled={zoom.atMin}
     onclick={() => zoom.step(-1)}
   >
-    <Minus size="1em" aria-hidden="true" />
+    <Minus size="1em" stroke-width={2.5} aria-hidden="true" />
     {#snippet popup()}
       <!-- written again at each step, so a screen reader hears each one, at the end of the range too, and none as the page loads -->
       <output class={['readout', { shown: zoom.readoutShown }]} aria-live="polite">
@@ -78,11 +78,11 @@ function keepFocus(root: HTMLElement) {
   border: 0;
   pointer-events: none; /* the buttons take their own (.rim) */
 }
-/* the zoom after a change, beside − off the ring, over the world, past its key cap */
+/* the zoom after a change, beside − off the ring, over the world */
 .readout {
   position: absolute;
   top: 50%;
-  left: calc(100% + 10px);
+  left: calc(100% + 6px);
   translate: 0 -50%;
   padding: 2px 6px 3px;
   border-radius: 4px;

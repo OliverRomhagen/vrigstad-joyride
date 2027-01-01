@@ -3,7 +3,7 @@
 
 /**
  * The zoom's keys, by their place on the keyboard: on a Swedish one the + and − keys beside 0 and right Shift, which an
- * English one has as - and /, and the number pad's + and − on every layout. `LABEL` is what the key cap shows where the
+ * English one has as - and /, and the number pad's + and − on every layout. `LABEL` is what the buttons' tooltips name where the
  * browser can't say what the key types.
  */
 export const MINIMAP_ZOOM_KEYS = {

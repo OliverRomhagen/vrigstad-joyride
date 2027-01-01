@@ -109,6 +109,7 @@ const markEarlyTap = (e: MouseEvent & { currentTarget: HTMLButtonElement }) => {
         <dt>Shove / kick</dt><dd>Click or X, right button or C, with nothing in your hands. On a phone, the Shove and Kick buttons.</dd>
         <dt>Look around</dt><dd>Move the mouse. On a phone, drag the view.</dd>
         <dt>Pause / settings</dt><dd>Esc, or the Menu button</dd>
+        <dt>Minimap</dt><dd>+ and − zoom it, O picks what it shows. Or the buttons on its ring.</dd>
         <dt>Lie low</dt><dd>Go inside a safehouse (green house on the minimap) for a minute</dd>
         <dt>Back to Torget</dt><dd>R</dd>
       </dl>

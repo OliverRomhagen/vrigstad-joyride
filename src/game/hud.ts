@@ -9,7 +9,7 @@ import { LOW_HP } from './health';
 import { type HurtFlash, NO_HURT_FLASH, nextHurtFlash } from './hurt-flash';
 import { MARK_COLOUR, MarkPurpose } from './interactions';
 import { carShown, type LayersShown, MinimapLayer, placeShown } from './minimap-layers';
-import { RIM_OUT_PX, type RimButtons, rimPinShare } from './minimap-rim';
+import { COARSE_POINTER, type RimButtons, rimPinShare, ringPxOfMap } from './minimap-rim';
 import { MapPlaceKind, PlaceKind } from './places';
 import { MAX_STARS } from './police';
 import type { RouteGuide } from './route-guide';
@@ -25,7 +25,6 @@ const _from: RoutePoint = [0, 0]; // scratch: where the player is, for the route
 const _wpOffset = { dx: 0, dz: 0, onRim: false }; // scratch: where the waypoint sits on the minimap
 const MINI_R = 210; // the minimap shows this far around the player (m), at zoom 1
 const PIN_SHARE = 0.88; // a mark past the minimap's rim is pinned this far out (a share of its radius), nearer in under the ring's buttons
-const MINI_BORDER_PX = 3; // the ring round the minimap (#mini's border in the game's page, CSS px): the rim's buttons sit just past its middle
 const SAFE_MARK_PX = 13.5; // a pinned mark's half size (canvas px, with its edge): the safehouse's roof, the largest
 const WAYPOINT_MARK_PX = 11.5; // the waypoint's diamond, with its edge
 const REACH_VIEW_K = 1.12; // steering a toy, it shows at least this much more than the remote's range, so at zoom 1 you stay in view
@@ -105,9 +104,10 @@ export class Hud {
   private readonly lastToy = { dx: 0, dz: 0 }; // where the toy was from you when last steered: the view eases back to you from there
   private readonly centre = { x: 0, z: 0 }; // the point the minimap is centred on now
   private viewAt = 0; // ms of the last minimap drawn, for the easing
-  private readonly rim: RimButtons = { ringShare: 1, pxShare: 0 }; // the ring's buttons, measured as the minimap resizes
+  private readonly rim: RimButtons = { ringShare: 1, pxShare: 0, forFinger: false }; // the ring's buttons, measured as the minimap resizes
   private fog: CanvasGradient | null = null; // the fog past a remote's range, made round (0, 0), and the radii (px) it was made for
   private readonly fogKey = [0, 0];
+  private fingerPointer: MediaQueryList | null = null; // a coarse pointer, for which the ring's buttons sit further apart
   private calmMotion: MediaQueryList | null = null; // prefers-reduced-motion: the view takes a new radius at once
   private readonly held: HeldToast[] = []; // raised while paused, shown in turn once the game runs
   private shownMsg: string | null = null; // the timed toast on screen, kept again if one raised while paused covers it
@@ -127,6 +127,8 @@ export class Hud {
     this.MW = mini.width;
     const win = mini.ownerDocument.defaultView;
     if (win?.ResizeObserver) new win.ResizeObserver(() => this.measureRim(mini)).observe(mini);
+    this.fingerPointer = win?.matchMedia(COARSE_POINTER) ?? null; // a tablet's pointer can change without a resize
+    this.fingerPointer?.addEventListener('change', () => this.measureRim(mini));
     this.drawKr();
     this.drawClock();
   }
@@ -136,8 +138,9 @@ export class Hud {
   private measureRim(mini: HTMLElement) {
     const r = mini.clientWidth / 2; // the map's radius on the page (CSS px), inside the ring
     if (!r) return;
-    this.rim.ringShare = (r + MINI_BORDER_PX / 2 + RIM_OUT_PX) / r;
+    this.rim.ringShare = ringPxOfMap(r) / r;
     this.rim.pxShare = 1 / r;
+    this.rim.forFinger = !!this.fingerPointer?.matches; // as MinimapRimButton.svelte places them
   }
 
   /** whether a toast is showing */

@@ -80,7 +80,7 @@ function flipByLabel(e: MouseEvent) {
     aria-controls={menu.isOpen ? LIST_ID : undefined}
     onclick={e => menu.toggle(e.detail === 0)}
   >
-    <Layers size="1em" aria-hidden="true" />
+    <Layers size="1em" stroke-width={2.5} aria-hidden="true" />
     {#snippet popup()}
       {#if menu.isOpen}
         <fieldset class="list" id={LIST_ID} {@attach focusFirst}>
