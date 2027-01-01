@@ -293,7 +293,7 @@ describe('drawing the pedestrians', () => {
             instanced: recorder(drawn.swimmers),
             parts: () => {
               made.push('swimwear');
-              return model();
+              return Object.assign(model(), { blob: new THREE.Object3D() });
             },
             poses: bathing,
           },
@@ -342,6 +342,11 @@ describe('drawing the pedestrians', () => {
         0.1,
       ]);
       expect(own.rotation.order).toBe('YZX');
+      expect(own.blob?.visible).toBe(false); // tipped with them, it would stand on end
+      lying.bathe = undefined; // up off the towel
+      meshes.meshOf(lying); // the splat still on them
+      draw();
+      expect(own.blob?.visible).toBe(true);
     });
   });
 });
