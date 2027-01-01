@@ -469,7 +469,8 @@ export interface PickadollDeps {
   blockMesh?(handle: number): Object3D | null;
   /**
    * a shot fired from the row at `weaponIndex` (gunAt) met range target i at (x, y, z), which the round asks whether it
-   * can set its best (countsForBest): true when it scored in a round, which knocks the board down
+   * can set its best (countsForBest): true when it scored in a round, or met a standing board the round doesn't count,
+   * which knocks the board down either way
    */
   hitTarget(i: number, x: number, y: number, z: number, weaponIndex: number): boolean;
   readonly god: boolean; // god mode: the car you drive takes no damage, as in a crash
