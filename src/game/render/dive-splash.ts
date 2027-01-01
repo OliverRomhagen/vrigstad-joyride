@@ -1,8 +1,9 @@
 // A dive's splash (#2603): white spray thrown up from where it went in, with the car smoke's puffs (puffs.ts). A clean
 // dive throws up a little, a magplask more, a bomben a fountain, all from a ring round the body; with reduced motion
 // it's foam on the water that fades where it lies, nothing thrown.
+
+import { DiveKind } from '#game/sim/dive';
 import { col } from '#world/three-legacy';
-import { DiveKind } from '../sim/dive';
 import type { PuffLook, PuffPool } from './puffs';
 
 /** puffs a splash makes, how fast its spray goes up and out (m/s) and how big a puff starts (m), by how it went in */
