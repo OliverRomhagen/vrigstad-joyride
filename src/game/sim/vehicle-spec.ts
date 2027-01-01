@@ -88,7 +88,7 @@ export type VehicleSpec = {
    * stand. The fleet never spawns one.
    */
   toy?: true;
-  /** It only stands in the village, as the bus at its stop (#194): nobody takes it, and it is in no list of cars to drive or work on. Read through canBeDriven. */
+  /** It only stands in the village, as the bus at its stop (#194): nobody takes it, so it never comes to Plåt-Pelle's workshop, and the lists of cars to drive leave it out. Read through canBeDriven. */
   standsOnly?: true;
   /**
    * Its rear never breaks loose: braking in a turn only slows it, and throwing its weight left and right doesn't start a
