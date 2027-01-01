@@ -1900,10 +1900,10 @@ let gunInHand: WeaponId | null = null;   // the weapon out in your hand, as the 
 const gunLook = (weapon: WeaponId | null, build?: GunBuild) => { gunInHand = weapon; if (ownRifle) { const held = weapon === ownRifle.weapon; ownRifle.look.model.visible = held; if (kaparen) kaparen.backRifle.visible = !held; if (held) return ownRifle.look; } return weapon ? gunsInHand.look(weapon, build) : null; };
 // ---------- bus shelters' glass (#3057) ----------
 // each shelter's back and ends are panes that your car, shots and swings break one at a time: gone in a burst of shards
-// and a crash of glass, and back PANE_BACK_S later. The record is sim/breakables.ts; the frame and roof stay standing
+// and a crash of glass, and back as a knocked prop comes back, once due and out of the player's sight. The record is sim/breakables.ts; the frame and roof stay standing
 const breakables = new Breakables(), glassShards = new GlassShards(scene, groundAt);
 const glass = new Glass({ breakables, nowS: () => game.clockS, groundAt, knockedPose: (id, out) => !!rapierLab?.furnitureKnocked(id, out), broke: (pane, at) => { furniture.draw.setPaneBroken(pane.placementId, pane.k, true); glassShards.burst(pane, at); }, mended: pane => { furniture.draw.setPaneBroken(pane.placementId, pane.k, false); glassShards.mend(pane.id); }, sounded: (x, y, z, hardness) => impactSound.paneBroke(x, y, z, hardness) }, panesOf(furniture.layout.placements, groundAt));
-loop.addStepUpdate(dt => { glass.step(); const c = game.inCar ? game.pcar : null; if (c && !c.T.toy) glass.drive(c, dt); glassShards.update(dt); });   // before Rapier's own step, which joins the loop once loaded: the pane breaks as the car meets the frame. The shards fly on the steps too, in game time
+loop.addStepUpdate(dt => { glass.step(game.pcar ?? player); const c = game.inCar ? game.pcar : null; if (c && !c.T.toy) glass.drive(c, dt); glassShards.update(dt); });   // before Rapier's own step, which joins the loop once loaded: the pane breaks as the car meets the frame. The shards fly on the steps too, in game time
 // ---------- melee (#2185) ----------
 // with nothing in your hands Fire shoves and Aim kicks (#616), with the shovel Fire swings it (#341); the weapons hand
 // the presses over, and the swing runs on the crowd's steps (updateNpcs)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Breakables, PANE_BACK_S } from '#game/sim/breakables';
+import { Breakables } from '#game/sim/breakables';
 import {
   CAR_BREAKS_GLASS_MS,
   type FootPose,
@@ -9,6 +9,7 @@ import {
   panesAtCar,
   panesOf,
 } from '#game/sim/glass-panes';
+import { PHYSICS } from '#game/sim/physics-tunables';
 import { GLASS_HARDNESS } from '#game/sim/sounds/impacts';
 import { BUS_SHELTER, BUS_SHELTER_PANES } from '#world/furniture/definitions';
 
@@ -192,15 +193,42 @@ describe('the glass', () => {
     expect(broke).toEqual(['osm:node/1:0']);
   });
 
-  it('puts a pane back once its time has come', () => {
-    const { glass, mended, breakables, y, at } = setup();
+  it('puts a pane back once its time has come and the player is far from it, as a knocked prop', () => {
+    const { glass, mended, breakables, y, at } = setup(),
+      near = { x: 10, z: 0 },
+      far = { x: 0, z: PHYSICS.PROP_RESPAWN_M + 1 };
     glass.shot(0, y, 3, 0, y, -3);
-    at(PANE_BACK_S - 1);
-    glass.step();
-    expect(mended).toEqual([]);
-    at(PANE_BACK_S);
-    glass.step();
+    at(PHYSICS.PROP_RESPAWN_S - 1);
+    glass.step(far);
+    expect(mended).toEqual([]); // not due yet
+    at(PHYSICS.PROP_RESPAWN_S);
+    glass.step(near);
+    expect(mended).toEqual([]); // due, but in sight
+    at(PHYSICS.PROP_RESPAWN_S + 0.5);
+    glass.step(far);
+    expect(mended).toEqual([]); // checked again only a second on
+    at(PHYSICS.PROP_RESPAWN_S + 1);
+    glass.step(far);
     expect(mended).toEqual(['osm:node/1:0']);
     expect(breakables.isBroken('osm:node/1:0')).toBe(false);
+  });
+
+  it("reads the props' time and distance at each check, so tuning them applies at once", () => {
+    const { S, M } = { S: PHYSICS.PROP_RESPAWN_S, M: PHYSICS.PROP_RESPAWN_M };
+    try {
+      const { glass, mended, y, at } = setup();
+      glass.shot(0, y, 3, 0, y, -3);
+      at(10);
+      glass.step({ x: 10, z: 0 });
+      expect(mended).toEqual([]);
+      PHYSICS.PROP_RESPAWN_S = 5;
+      PHYSICS.PROP_RESPAWN_M = 5;
+      at(11);
+      glass.step({ x: 10, z: 0 });
+      expect(mended).toEqual(['osm:node/1:0']);
+    } finally {
+      PHYSICS.PROP_RESPAWN_S = S;
+      PHYSICS.PROP_RESPAWN_M = M;
+    }
   });
 });

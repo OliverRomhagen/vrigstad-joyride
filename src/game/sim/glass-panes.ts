@@ -1,5 +1,6 @@
 // Glass that breaks (#3057): a bus shelter's back and ends are panes, each broken on its own by a car driven into it
-// fast enough, a shot or a swing, and back PANE_BACK_S later (breakables.ts). Each cause is settled where the game
+// fast enough, a shot or a swing, and back as a knocked prop goes back on its stand: PHYSICS.PROP_RESPAWN_S later, once
+// the player is PHYSICS.PROP_RESPAWN_M from it (breakables.ts). Each cause is settled where the game
 // settles the hit itself, by a pure test against the panes: a car's body this step, a shot's way this step, a swing's
 // reach. The frame stays: a pane stops nothing by itself, and a car is stopped, or knocks the whole shelter over, by
 // the frame's solids as before. Only your own car, shots and swings break one: in a room each player breaks what they
@@ -8,6 +9,7 @@
 import { FURNITURE, type FurnitureKind } from '#world/furniture/definitions';
 import { type Breakables, paneId } from './breakables';
 import { bodyRadius, type CarBody, spineAhead, spineHalf } from './car-body';
+import { PHYSICS } from './physics-tunables';
 import { GLASS_HARDNESS, propHardness } from './sounds/impacts';
 
 /** a car breaks a pane it drives into at this speed or more (m/s, 25 km/h): where a crash's damage begins too */
@@ -18,6 +20,8 @@ const CAR_GLASS_REACH_M = 0.15;
 const HIT_PAD_M = 0.05;
 /** how fast the shards fly off a pane a shot or a swing broke (m/s): a car's own speed throws them on a car's */
 const GLASS_SHARD_MS = { SHOT: 3, SWING: 2.5 } as const;
+/** how often the panes that are due back are checked (s, game time): as often as the knocked props are */
+const MEND_CHECK_S = 1;
 /** a swing's wall check stops this far short of the pane (m), clear of the frame the glass sits in */
 const SWING_SHORT_M = 0.2;
 /** a swing reaches at this height over your feet (m): a fist, a kick and a shovel all meet the glass around the waist */
@@ -348,6 +352,23 @@ export class Glass {
   private readonly frameOf: FrameOf = (p, out) =>
     this.g.knockedPose(p.placementId, this.foot) ? frameOnFoot(p, this.foot, out) : standingFrame(p, out);
   private readonly hitFrame: PaneFrame = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
+  private nextCheckS = -Infinity;
+  private viewerX = 0;
+  private viewerZ = 0;
+  private farM = 0;
+  /**
+   * a due pane may come back once the viewer is PHYSICS.PROP_RESPAWN_M from where it stood and from where it is now
+   * (on a knocked shelter, where that lies), as a knocked prop; one no longer in the village goes at once
+   */
+  private readonly outOfSight = (id: string) => {
+    const p = this.byId.get(id);
+    if (!p) return true;
+    const f = this.frameOf(p, this.hitFrame);
+    return (
+      Math.hypot(p.x - this.viewerX, p.z - this.viewerZ) >= this.farM &&
+      Math.hypot(f.x - this.viewerX, f.z - this.viewerZ) >= this.farM
+    );
+  };
 
   constructor(
     private readonly g: GlassDeps,
@@ -371,10 +392,20 @@ export class Glass {
     this.byId = new Map(panes.map(p => [p.id, p]));
   }
 
-  /** On each of the game's steps, after the cars have moved: the panes that are due come back. */
-  step() {
-    const { g } = this;
-    for (const id of g.breakables.step(g.nowS(), this.mendedIds)) {
+  /**
+   * On each of the game's steps: about once a second, the panes broken PHYSICS.PROP_RESPAWN_S ago come back, those the
+   * player (`viewer`: their car, or them on foot, as for the props) is PHYSICS.PROP_RESPAWN_M or more from. One still in
+   * sight waits for the next check. Both numbers are read at the check, so the console's `tune` changes them at once.
+   */
+  step(viewer: { readonly x: number; readonly z: number }) {
+    const { g } = this,
+      nowS = g.nowS();
+    if (nowS < this.nextCheckS) return;
+    this.nextCheckS = nowS + MEND_CHECK_S;
+    this.viewerX = viewer.x;
+    this.viewerZ = viewer.z;
+    this.farM = PHYSICS.PROP_RESPAWN_M;
+    for (const id of g.breakables.step(nowS, PHYSICS.PROP_RESPAWN_S, this.outOfSight, this.mendedIds)) {
       const pane = this.byId.get(id);
       if (pane) g.mended(pane);
     }
