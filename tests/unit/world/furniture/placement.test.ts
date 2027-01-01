@@ -363,12 +363,16 @@ describe('placeFurniture: Torget, bus stops and the church', () => {
     }).placements;
   const signPast = BUS_SHELTER.widthM / 2 + 0.8; // the sign stands this far along from the shelter's middle
 
-  it("puts a stop's mapped shelter where it is mapped, open towards the road, with no bench and its sign at one end", () => {
+  it("puts a stop's mapped shelter where it is mapped, open towards the road, with no bench, its bin and its sign at one end", () => {
     const placements = shelterStop();
     const shelter = placements.find(p => p.id === 'osm:w52')!;
     expect(shelter).toMatchObject({ kind: 'bus-shelter', x: 40, z: 8 });
     expect(facing(shelter.rotationY)[1]).toBeCloseTo(-1, 9); // open to the north, towards the street
     expect(kinds(placements, 'bench')).toEqual([]); // the shelter's own bench is enough
+    // its bin still stands where it would beside a bench: along the kerb past the bench's end, back from the kerb
+    const bin = placements.find(p => p.id === 'gen:waste-bin:bus:n51')!;
+    expect(bin.x).toBeCloseTo(40 + FURNITURE.bench.widthM / 2 + 1, 6);
+    expect(bin.z).toBeCloseTo(ROAD_WIDTH_M[RoadClass.STREET] / 2 + 2 + FURNITURE.bench.depthM / 2, 6);
     const signs = kinds(placements, 'bus-stop-sign');
     expect(signs.length).toBe(1);
     expect(signs[0].x).toBeCloseTo(40 - signPast, 6);
