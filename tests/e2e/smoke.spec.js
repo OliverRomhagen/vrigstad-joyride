@@ -310,6 +310,46 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test("?mode=prickskytt stands you on the church tower's scaffold in first person, the exercise calm (#2911)", async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    await page.goto('/play/?mode=prickskytt&clouds=off&sunrays=off&veg=low');
+    await expectWebGL(page);
+    await pressStart(page);
+    // the mode's `prickskytt again` stands you on the planks (src/game/sniper.ts) and looks from your own eyes
+    await expect.poll(async () => (await state(page)).sniper?.state, { timeout: 60000 }).toBe('calm');
+    await expect.poll(async () => (await state(page)).firstPerson).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  test('?mode=pastorn puts you by Pastorn at the church, and E talks with him: 1–3 answer, Esc says goodbye (#719)', async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    await page.goto('/play/?mode=pastorn&clouds=off&sunrays=off&veg=low');
+    await expectWebGL(page);
+    await pressStart(page);
+    // the mode's `go pastorn` stands you in his reach (PASTORN_REACH_M in src/game/pastorn.ts), wherever he strolls
+    await expect
+      .poll(async () => {
+        const { x, z, pastorn } = await state(page);
+        return Math.hypot(x - pastorn.x, z - pastorn.z);
+      })
+      .toBeLessThan(2.5);
+    await page.keyboard.press('KeyE');
+    await expect.poll(async () => (await state(page)).pastorn.node).toBe('greet.first');
+    await expect(page.locator('#kmenu')).toBeVisible();
+    await page.keyboard.press('Digit3'); // "Hej! Trevligt att träffas."
+    await expect.poll(async () => (await state(page)).pastorn.node).toBe('coffee');
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await state(page)).pastorn.node).toBeNull();
+    await expect(page.locator('#kmenu')).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
   test("?mode=hopptornet climbs the diving tower's ladder, walks off its top and falls into the lake (#2603)", async ({
     page,
   }) => {
@@ -577,15 +617,15 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('ragdolls, the cel-shaded style, Rapier and the weapons are on for everyone, and their old lab flags are ignored', async ({
+  test('ragdolls, the cel-shaded style, Rapier, the weapons and the witnesses are on for everyone, and their old lab flags are ignored', async ({
     page,
   }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable: CI is about 3x slower
     const fetched = [];
     page.on('request', r => fetched.push(new URL(r.url()).pathname));
-    // One page load for the five retired flags: none shows up as an experiment, nor switches its feature off.
-    await page.goto('/play/?lab=ragdoll,toon,rapier,pickadoll,rapier-drive');
+    // One page load for the six retired flags: none shows up as an experiment, nor switches its feature off.
+    await page.goto('/play/?lab=ragdoll,toon,rapier,pickadoll,rapier-drive,witnesses');
     await pressStart(page);
     // nobody knocked over yet, no lab without its flag, and the weapons there with none of them yours
     expect(await state(page)).toMatchObject({
@@ -594,6 +634,7 @@ test.describe('game (index.html)', () => {
       styled: true,
       pickadoll: { weapon: 'hands', holstered: true, owned: [] },
       heist: null,
+      witnesses: { deeds: 0, witnessing: 0, called: 0 }, // there from the first frame, with no crime yet (#34)
     });
     await expect(page.locator('.lab-weapon')).toHaveCount(0); // nothing to take out, so no weapon buttons
     await frames(page, 3); // the weapons wait a frame after Start

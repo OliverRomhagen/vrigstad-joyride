@@ -66,7 +66,7 @@ export const CHASSIS_GROUPS = (CHASSIS_GROUP << 16) | (0xffff & ~PERSON_GROUP & 
 /**
  * what only the externally driven car's chassis meets, as the game's own collide stops everything else at it already:
  * the trunks near it and Skroten's gate (driven-obstacles.ts), the landmarks' and the churchyard's solids
- * (`drivenSolids`), and the people cars stop at, Plåt-Pelle and Galne Gunnar (followSolidPerson). Shots and sight skip
+ * (`drivenSolids`), and the people cars stop at, Plåt-Pelle, Galne Gunnar and Pastorn (followSolidPerson). Shots and sight skip
  * it by their CAST_GROUPS and `shotsPass`, and props by PROP_GROUPS
  */
 export const DRIVEN_OBSTACLE_GROUPS = (DRIVEN_OBSTACLE_GROUP << 16) | CHASSIS_GROUP;

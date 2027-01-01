@@ -4,7 +4,7 @@ import { newWallet } from '#game/economy';
 import { HP_MAX, newHealth, OSTKAKA_HP } from '#game/health';
 import { INTERACTION_RANK, Interactions } from '#game/interactions';
 import type { Npc } from '#game/pedestrians';
-import { DROPS_MAX, DropKind, gunKeyOf, isLegendary, OSTKAKA_SPOTS, weaponDrop } from '#game/sim/drops';
+import { DROPS_MAX, DropKind, gunKeyOf, isLegendary, OSTKAKA_SPOTS, PASTORNS_BIBEL, weaponDrop } from '#game/sim/drops';
 import { damageFighter, FIGHTER, newFighter, stepFighter, Team } from '#game/sim/fighter';
 import { GUN_BUILDS, type GunBuild } from '#game/sim/gun-builds';
 import { WeaponId } from '#game/sim/weapon-id';
@@ -20,7 +20,7 @@ function setUp(rnd = always) {
     lent = new Set<string>(), // those of them only lent you
     benched = new Map<string, GunBuild>(), // a bench build kept for a gun you don't hold, as Pickadoll's fitted keeps it
     armed: { n: Npc | null; gun: WeaponId } = { n: null, gun: WeaponId.HAGELBOSSA },
-    bag = { ostkaka: 0, max: 2 },
+    bag = { ostkaka: 0, max: 2, lost: [] as string[] },
     round = { running: false, hearts: 0 };
   const g = {
     health: newHealth(),
@@ -53,6 +53,8 @@ function setUp(rnd = always) {
     },
     roomForOstkaka: () => bag.ostkaka < bag.max,
     bagOstkaka: () => bag.ostkaka++,
+    owns: (item: string) => bag.lost.includes(item),
+    bagLost: (item: string) => bag.lost.push(item),
     nameOf: (item: string) => item,
     weaponIds: [WeaponId.PICKADOLL, WeaponId.HAGELBOSSA],
   } satisfies DropsDeps;
@@ -165,6 +167,21 @@ describe('Drops: walking over them', () => {
     walkTo(drops.list[0].x, drops.list[0].z);
     expect(g.wallet.kr).toBe(before + 70);
     expect(drops.list).toHaveLength(0);
+  });
+
+  it('puts a lost thing in your bag, and leaves a second one lying while you carry it, saying so once', () => {
+    const { drops, bag, said, walkTo } = setUp();
+    drops.dropAhead('bibel');
+    expect(drops.list[0]).toMatchObject({ kind: DropKind.LOST, item: PASTORNS_BIBEL.id });
+    walkTo(drops.list[0].x, drops.list[0].z);
+    expect(bag.lost).toEqual([PASTORNS_BIBEL.id]);
+    expect(drops.list).toHaveLength(0);
+    drops.dropAhead('bibel');
+    walkTo(drops.list[0].x, drops.list[0].z);
+    walkTo(drops.list[0].x, drops.list[0].z);
+    expect(bag.lost).toHaveLength(1);
+    expect(drops.list).toHaveLength(1);
+    expect(said.filter(l => l.includes('already'))).toHaveLength(1);
   });
 
   it('gives you a gun, and leaves the exact same gun lying once you own it, saying so once', () => {

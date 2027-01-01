@@ -151,6 +151,7 @@ export class CameraRig {
   private shakeM = 0;
   private readonly joltNow = { x: 0, y: 0, z: 0 }; // m the shake moves the camera this frame: zero when still
   private rise = 0; // m the camera is lifted for what you stand on, easing after `floor`
+  private isRiseCut = false; // you were put somewhere new: the next frame lifts the camera to your height at once
   private groundBefore = 0; // the ground under T last frame (m), for T.steady
   private lowered = 0; // m the camera is held down under a roof you are under, easing
   private deckTilt = 0; // rad the camera is tilted up over a deck in the way, easing; 0 with none
@@ -169,6 +170,14 @@ export class CameraRig {
 
   constructor(g: CameraRigDeps) {
     this.g = g;
+  }
+
+  /**
+   * You were put somewhere at a new height (up the church tower's scaffold): the next frame lifts the camera there at
+   * once, as a cut, rather than easing it up as for a car's roof you stepped onto
+   */
+  cutRise() {
+    this.isRiseCut = true;
   }
 
   /**
@@ -279,6 +288,8 @@ export class CameraRig {
     const ground = groundAt(T.x, T.z);
     if (T.steady) this.rise += this.groundBefore - ground; // up on the diving tower its boards pass from over the planks to over the lake: the view stays level
     this.groundBefore = ground;
+    if (this.isRiseCut) this.rise = floor + hop;
+    this.isRiseCut = false;
     this.rise += (floor + hop - this.rise) * (1 - Math.exp(-RISE_K * dt));
     let dist: number,
       lookY = 1.5, // m over the ground the camera aims at

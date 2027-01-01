@@ -28,7 +28,7 @@ import { type Control, type Input, MouseButton } from './input';
 import { type Melee, MeleeButton } from './melee';
 import type { Npc } from './pedestrians';
 import { CROUCH_DROP_M, type PlayerState } from './player';
-import type { Ragdolls } from './ragdolls';
+import { JoltBy, type Ragdolls } from './ragdolls';
 import {
   CAM_PITCH_MAX_RAD,
   CAM_PITCH_MIN_RAD,
@@ -102,6 +102,7 @@ import {
   BURST_GAP_S,
   blastPush,
   CALIBRE_MM_BY_WEAPON,
+  downJoltMsOf,
   firesShot,
   fitWeapon,
   flightPath,
@@ -329,6 +330,10 @@ const SUPPORT_LOW_RAD = 0.1,
  * the barrel and the shot's first stretch is drawn over the gun
  */
 const MUZZLE_AHEAD_M = 0.03;
+// through a scope the gun before your eyes is hidden, and the arm's barrel is out to your right: a scoped shot leaves
+// from where the barrel lies under the scope instead, this far out along your line of sight and this far below it (m)
+const SCOPED_AHEAD_M = 0.5,
+  SCOPED_BELOW_M = 0.05;
 /** how thick a body lying on the ground is to a shot, about its middle line from head to feet (m): a person's chest */
 const LYING_RADIUS_M = 0.22;
 const PUFF_FROM_CAR_M = 2; // a shot from a car puffs this far out from the car's middle, clear of its body
@@ -378,6 +383,9 @@ type FlyingShot = Shot & {
   from: RenderedCar | null;
   sizeK: number;
   isMine: boolean;
+  // yours, fired where shooting is a crime (shootingIsCrime, asked as it left): a grenade thrown from the range's firing
+  // line is free wherever it goes off, and one thrown in the village isn't, wherever you stand by then
+  isCrime: boolean;
   flare?: Readonly<ShotFlare>; // a look and sound of its own, instead of its weapon's
   isShard?: boolean; // one of those shards: its landing is part of its shot's, so it doesn't count as a hit of its own
   fromToy: boolean;
@@ -438,7 +446,7 @@ export interface PickadollDeps {
   /** the model a pedestrian is drawn with (PedestrianMeshes.meshOf): the weapons pose it over the crowd's drawing */
   meshOf(n: Npc): PersonMesh | undefined;
   cars: readonly RenderedCar[];
-  ragdolls: Pick<Ragdolls, 'push'> & { readonly bodies?: Ragdolls['bodies'] };
+  ragdolls: Pick<Ragdolls, 'push' | 'nudge' | 'hipsOf' | 'knockedOutLying'> & { readonly bodies?: Ragdolls['bodies'] };
   /** the box of someone lying down nearest a point, for a shot's paint to stick to (RagdollMeshes.partNear) */
   lyingPartNear?(n: Npc, x: number, y: number, z: number, out: SplatBox): boolean;
   placeCar(c: RenderedCar): void;
@@ -492,8 +500,21 @@ export interface PickadollDeps {
   now(): number; // the game's time (s) as the frame draws it, for the limping and dancing hops: it stops while paused
   sounds: Pick<WeaponSound, 'fired' | 'firedOwn' | 'landed' | 'marked' | 'gun' | 'shattered' | 'missile' | 'relock'>; // what firing, landing and hitting sound like (#512)
   noises?: Pick<Noises, 'raise'>; // what NPCs hear (sim/senses.ts): your shots
-  /** you fired a gun's shot, a crime for whoever sees it, and for whoever hears it when `heard` (heardAsShot): the witnesses' deed (lab witnesses, #34) */
+  /** whether a shot of yours fired now is a crime: not on the range's firing line, nor in the arena (#34). Asked as it leaves */
+  shootingIsCrime?(): boolean;
+  /** you fired a gun's shot, a crime for whoever sees it, and for whoever hears it when `heard` (heardAsShot): the witnesses' deed (#34) */
   shotFired?(heard: boolean): void;
+  /**
+   * something you threw where it is a crime went off at (x, z) (m), thrown `thrownAgoS` ago (a grenade): a crime for
+   * whoever sees or hears it, as a shot (WitnessLab.blast, #34)
+   */
+  blastWentOff?(x: number, z: number, thrownAgoS: number): void;
+  /**
+   * your gun's shot, or a blast of yours, hit `n`, before it knocks them over: they report it when `isCrime` (as the shot
+   * was fired), and its knock-down is no crime of its own either way (WitnessLab.victim and shotHit, #34). `isBlast`:
+   * a blast hit them (told of by blastWentOff just before), not a gun's shot
+   */
+  shotPerson?(n: Npc, isCrime: boolean, isBlast: boolean): void;
   /** a shot landed at (x, y, z) (m) on a `kind` of surface: the night heist breaks a street lamp it hit (lab heist, #1722) */
   landed?(x: number, y: number, z: number, kind: HitKind): void;
   /** a shot of yours hit `car`: its crew turns on you (lab crews, #2136) */
@@ -534,6 +555,7 @@ export class Pickadoll {
   private readonly spikeWorld: { -readonly [K in keyof SpikeWorld]: SpikeWorld[K] };
   private readonly spikeStep = newSpikeStep();
   private readonly push = { dx: 0, dz: -1 };
+  private readonly hips = { x: 0, z: 0 }; // where someone lying in a blast lies
   private startedFrames = 0; // frames since Start, up to 2
   private readonly limping: { npc: Npc; leftS: number; speed: number }[] = [];
   private spikeHurtS = 0; // s until a fotangel can hurt you again
@@ -1174,7 +1196,7 @@ export class Pickadoll {
     // what you held went back: the first of the rest in your hands instead, so putting one back doesn't leave you empty-handed
     if (out === null && wasHolding && inventory.held === null) out = kit.find(id => countOf(inventory, id) > 0) ?? null;
     if (out !== null && countOf(inventory, out) > 0) {
-      const index = this.arsenal.find(i => WEAPONS[i].id === out);
+      const index = this.arsenal.find(i => gunAt(i).id === out); // gunAt: a gun built at the bench is past WEAPONS
       if (index !== undefined) this.pickWeapon(index);
       else hold(items, inventory, out);
     }
@@ -2058,6 +2080,7 @@ export class Pickadoll {
       from: null,
       sizeK,
       isMine,
+      isCrime: false,
       fromToy: true,
       hitsPlanes: false,
       isTracer: false,
@@ -2080,6 +2103,7 @@ export class Pickadoll {
     ); // a peer's word, which their build had checked: gegga if not
     s.sizeK = sizeK;
     s.isMine = isMine;
+    s.isCrime = false; // a toy's, a bass box's or another player's: no crime of yours
     s.flare = flare ?? undefined;
     s.homing = flight?.homing;
     s.burnS = flight?.burnS;
@@ -2439,7 +2463,7 @@ export class Pickadoll {
    */
   private barrelEnd(yaw: number) {
     const { muzzle, barrel, world, body, lastBody } = this;
-    this.isBarrelInView = this.g.firstPersonMuzzle(MUZZLE_AHEAD_M, barrel);
+    this.isBarrelInView = this.isScoped ? this.scopedBarrel(barrel) : this.g.firstPersonMuzzle(MUZZLE_AHEAD_M, barrel);
     if (this.isBarrelInView) {
       // placed with last frame's camera: on with you, or a shot on the run leaves from behind the barrel
       barrel.x += body.x - lastBody.x;
@@ -2471,6 +2495,19 @@ export class Pickadoll {
     return blocked ? muzzle : barrel;
   }
 
+  /**
+   * Where a scoped shot leaves: under the sight, out along the line of sight last drawn, from your eyes as last frame's
+   * camera had them, as firstPersonMuzzle places the gun before them (barrelEnd moves it on with you). Always true.
+   */
+  private scopedBarrel(out: { x: number; y: number; z: number }): boolean {
+    const { eye } = this.g,
+      l = this.line;
+    out.x = eye.x + l.dx * SCOPED_AHEAD_M;
+    out.y = eye.y + l.dy * SCOPED_AHEAD_M - SCOPED_BELOW_M;
+    out.z = eye.z + l.dz * SCOPED_AHEAD_M;
+    return true;
+  }
+
   private fire(car: RenderedCar | null, yaw: number, pitch: number) {
     const { rnd, player } = this.g,
       weapon = gunAt(this.weapon),
@@ -2481,7 +2518,8 @@ export class Pickadoll {
       cvz = this.carVz;
     const from = car || weapon.thrown ? this.muzzle : this.barrelEnd(this.g.view.camYaw),
       // from the gun drawn before your eyes, not your shoulder behind a wall
-      isTracer = from === this.barrel && this.isBarrelInView;
+      isTracer = from === this.barrel && this.isBarrelInView,
+      isCrime = this.g.shootingIsCrime?.() ?? true; // judged where you fire or throw it, not where it lands or goes off
     for (let i = 0; i < weapon.pellets && this.shots.length < SHOTS_MAX; i++) {
       // a shot that has landed is used again, so firing makes no garbage once the pool has grown
       const s = this.spareShots.pop() ?? {
@@ -2491,6 +2529,7 @@ export class Pickadoll {
         from: null,
         sizeK: 1,
         isMine: true,
+        isCrime: false,
         fromToy: false,
         hitsPlanes: false,
         isTracer: false,
@@ -2510,6 +2549,7 @@ export class Pickadoll {
       s.ammo = ammo;
       s.sizeK = 1;
       s.isMine = true;
+      s.isCrime = isCrime;
       s.fromToy = false;
       s.hitsPlanes = false;
       s.isTracer = isTracer;
@@ -2522,7 +2562,8 @@ export class Pickadoll {
       }
     }
     this.fired++;
-    this.g.sounds.fired(weapon.id, this.muzzle.x, this.muzzle.y, this.muzzle.z);
+    // a suppressor's shot makes no bang, for you as for anyone: its muffled thud waits on Tysta Tora's sound (#1769)
+    if (!('suppressed' in weapon)) this.g.sounds.fired(weapon.id, this.muzzle.x, this.muzzle.y, this.muzzle.z);
     if (firesShot(weapon)) {
       const heard = heardAsShot(weapon);
       if (heard)
@@ -2554,8 +2595,9 @@ export class Pickadoll {
       dz = -Math.cos(yaw) * cp,
       { muzzle } = this,
       at = car ? null : this.barrel;
-    // a suppressed weapon's shot leaves no puff, so nobody sees where it came from
-    if (!('suppressed' in weapon && weapon.suppressed))
+    // a suppressed weapon's shot leaves no puff, so nobody sees where it came from. Through the scope none either: its
+    // shot leaves half a metre before your eye (scopedBarrel), where a puff magnified twelve times would hide the hit
+    if (!('suppressed' in weapon && weapon.suppressed) && !this.isScoped)
       this.g.fx.puff(
         at ? at.x : muzzle.x + dx * PUFF_FROM_CAR_M,
         at ? at.y : muzzle.y + dy * PUFF_FROM_CAR_M,
@@ -2692,6 +2734,7 @@ export class Pickadoll {
           from: null,
           sizeK: 1,
           isMine: true,
+          isCrime: false,
           fromToy: false,
           hitsPlanes: false,
           isTracer: false,
@@ -2725,6 +2768,7 @@ export class Pickadoll {
       c.isTracer = false;
       c.sizeK = s.sizeK * SHARD_SIZE_K;
       c.isMine = s.isMine;
+      c.isCrime = s.isCrime;
       if (!c.isMine) this.othersInAir++;
       this.shots.push(c);
     }
@@ -2741,6 +2785,7 @@ export class Pickadoll {
         from: null,
         sizeK: 1,
         isMine: true,
+        isCrime: false,
         fromToy: false,
         hitsPlanes: false,
         isTracer: false,
@@ -2758,6 +2803,7 @@ export class Pickadoll {
       c.from = s.bounced ? null : s.from; // as their shot would: through the car it left, until it had bounced
       c.sizeK = s.sizeK;
       c.isMine = s.isMine;
+      c.isCrime = s.isCrime;
       c.fromToy = s.fromToy;
       c.hitsPlanes = s.hitsPlanes;
       c.isTracer = false;
@@ -2790,6 +2836,11 @@ export class Pickadoll {
         !!s.flare,
       );
     if (hit.fliesOn && weapon.fuseS) return; // a grenade only bounces and lies until its fuse runs out
+    // a crime to whoever it hits, or sees or hears it go off: your gun's shot, or your blast (a grenade). Not a toy's, nor
+    // another player's, nor a throw that doesn't go off (a fotangel)
+    const isYourCrime = s.isMine && !s.fromToy && (firesShot(weapon) || weapon.blastM > 0);
+    // a gun's shot was the crime as it was fired; a throw's is its going off, heard as far as a shot is
+    if (isYourCrime && s.isCrime && !firesShot(weapon)) this.g.blastWentOff?.(hit.x, hit.z, s.lifeS);
     if (hit.kind === HitKind.PERSON && hit.target === YOU_TARGET) {
       // a bot's shot on you: your health, a jolt, and its paint on you
       if (this.g.hurtPlayer(s.hurtsYouHp ?? 0)) this.g.shake(HIT_YOU_SHAKE);
@@ -2806,10 +2857,29 @@ export class Pickadoll {
       return;
     }
     const person = hit.kind === HitKind.PERSON ? crowd.npcs[hit.target] : null;
+    // a blast never lands here, so returning skips none: a grenade, the one weapon with a blast, has a fuse, and shots with
+    // one pass lying bodies (stepShot) and go off on the ground
     if (person?.down) {
-      // someone lying on the ground, out of the fight: the shot's paint on the body where it met it, and nothing else
+      // someone lying on the ground: the shot's paint on the body where it met it, a jolt along the shot's way from an
+      // ammo that knocks or throws (#2909), and a fighter's health, as standing, but for a headshot. No hit pause, and
+      // no crime but the shot's own (shotPerson)
+      this.hurtLying(
+        person,
+        ammo,
+        fighterHpLossOf(weapon.id, sized.pushNs * shareOf(s), shareOf(s) * s.sizeK ** 3),
+        s.isMine,
+      );
       if (splat?.onPeople && this.g.lyingPartNear?.(person, hit.x, hit.y, hit.z, this.lyingPart))
         fx.splatOnBox(this.lyingPart, hit, sized.splatM * splat.sizeK, colour, s.seed);
+      if (isYourCrime) this.g.shotPerson?.(person, s.isCrime, !firesShot(weapon));
+      this.joltLying(
+        person,
+        ammo,
+        hit.dx,
+        hit.dz,
+        sized.pushNs * shareOf(s),
+        isYourCrime ? JoltBy.YOUR_SHOT : JoltBy.OTHER,
+      );
       return;
     }
     const car = hit.kind === HitKind.CAR ? this.world.cars[hit.target] : null,
@@ -2824,6 +2894,7 @@ export class Pickadoll {
         person.scale,
       );
     let movedProp = false; // whether a prop hit is knocked (all but a range target standing, under its fall)
+    if (person && isYourCrime) this.g.shotPerson?.(person, s.isCrime, !firesShot(weapon));
     if (person)
       this.hitPerson(
         person,
@@ -2893,9 +2964,28 @@ export class Pickadoll {
     const near = this.g.game.inCar && this.g.game.pcar ? this.g.game.pcar : this.g.player,
       shake = blastShake(Math.hypot(hit.x - near.x, hit.z - near.z));
     if (shake > 0) this.g.shake(shake);
-    const { push } = this;
+    const { push, hips } = this;
     for (const n of crowd.npcs) {
-      if (n === person || n.down || !blastPush(hit.x, hit.z, weapon.blastM, n.x, n.z, push)) continue;
+      if (n === person) continue;
+      // someone lying in it is jolted away from its middle, from where the body lies: a victim of the blast, as anyone
+      // it hits
+      if (n.down) {
+        if (this.g.ragdolls.hipsOf(n, hips) && blastPush(hit.x, hit.z, weapon.blastM, hips.x, hips.z, push)) {
+          if (isYourCrime) this.g.shotPerson?.(n, s.isCrime, true);
+          this.hurtLying(n, ammo, hpLossOf(knockbackNs * BLAST_SHARE), s.isMine);
+          this.joltLying(
+            n,
+            ammo,
+            push.dx,
+            push.dz,
+            knockbackNs * BLAST_SHARE,
+            isYourCrime ? JoltBy.YOUR_SHOT : JoltBy.OTHER,
+          );
+        }
+        continue;
+      }
+      if (!blastPush(hit.x, hit.z, weapon.blastM, n.x, n.z, push)) continue;
+      if (isYourCrime) this.g.shotPerson?.(n, s.isCrime, true);
       this.hitPerson(
         n,
         s.isMine,
@@ -2980,6 +3070,21 @@ export class Pickadoll {
       }
     lying.length = k;
     this.world.lying = k ? lying : undefined;
+  }
+
+  // a fighter lying down, with health left, takes a hit that knocks or throws as health, as one standing does; the blow
+  // that takes the last of it leaves them utslagen where they lie, and drops what a knock-out drops when it was yours
+  private hurtLying(n: Npc, ammo: Ammo, hpLoss: number, byYou: boolean) {
+    if (!n.fighter || !(effectOf(ammo, EffectKind.KNOCK) || effectOf(ammo, EffectKind.THROW))) return;
+    if (damageFighter(n.fighter, hpLoss)) this.g.ragdolls.knockedOutLying(n, byYou);
+  }
+
+  // a shot or a blast that meets n lying on the ground (#2909): the body jolted along (dx, dz), by its push (N·s), from
+  // an ammo that knocks or throws someone standing. `by`: your gun's shot or blast, a crime already (shotPerson), or
+  // nobody's (a toy's, another player's, a bot's)
+  private joltLying(n: Npc, ammo: Ammo, dx: number, dz: number, pushNs: number, by: JoltBy) {
+    if (effectOf(ammo, EffectKind.KNOCK) || effectOf(ammo, EffectKind.THROW))
+      this.g.ragdolls.nudge(n, dx, dz, downJoltMsOf(pushNs), by);
   }
 
   // the ammo's effects on a person; (dx, dz): the way the hit pushes them, a unit vector along the ground. `byYou`: your

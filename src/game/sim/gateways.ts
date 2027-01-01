@@ -4,9 +4,11 @@
 // fixed (Lillebror's spot) or worked out from the world (a raceway's start) by the site functions below. The page module that runs them is
 // src/game/gateways.ts. A feat PR that adds a mode places its gateway here too, where a place for one makes sense.
 
-import { TALLASEN_LINES } from '#game/built-in-macros';
+import { TALLASEN_LINES, WITNESS_LINES } from '#game/built-in-macros';
 import { CROUCH_KEY } from '#game/car-keys';
 import { HOME } from '#game/player';
+import { CHURCH_SCAFFOLD } from '#world/church-scaffold';
+import { CHURCH, landmarkPoint } from '#world/landmarks';
 import { A_PLAN, pitchPoint } from '#world/tallasen';
 import { DONUT_RAGGARE } from './donuts';
 import { NoteId } from './notes';
@@ -24,6 +26,8 @@ export const GatewayId = {
   DONUTS: 'donuts',
   TALLASEN: 'tallasen',
   VATTENSKOTER: 'vattenskoter',
+  PRICKSKYTT: 'prickskytt',
+  WITNESS: 'witness',
 } as const;
 export type GatewayId = (typeof GatewayId)[keyof typeof GatewayId];
 
@@ -147,7 +151,7 @@ export const GATEWAYS: readonly Gateway[] = [
     leave: 'Leave the arena',
     lines: ARENA_LINES,
     leaveLines: ARENA_LEAVE_LINES,
-    modes: ['arena-challenge'], // its harder round, on the same grounds
+    modes: ['arena-challenge', 'arena-knocked-down'], // its harder round, and a Halmgubbe lying there, on the same grounds
     host: GatewayHost.GUNNAR,
     // his lines from the writer agent (docs/plans/npc-drafts/galne-gunnar.md), then the arena's one word on crouching
     saysIn: [
@@ -237,6 +241,31 @@ export const GATEWAYS: readonly Gateway[] = [
     saysIn: ['Hired from the camping. Ride in to the shore to get off.'],
     saysOut: ['The jetski is back at its mooring.'],
     saysEnded: 'The camping took its jetski back.',
+  },
+  {
+    id: GatewayId.PRICKSKYTT,
+    name: 'Prickskytt',
+    enter: "Up the scaffold for the gun club's exercise",
+    leave: 'Leave the exercise',
+    lines: 'macro prickskytt', // the `prickskytt` mode: up on the scaffold, the party laid out at the inn
+    leaveLines: 'prickskytt off', // the party gone, the rifles back with the gun club, the village back
+    saysIn: [
+      'Prickskytt: paint Målgubben, the Halmgubbe all in red, at the inn, once he is out of his car. Each loud shot turns the funktionärer up here.',
+    ],
+    saysOut: ["You've left the exercise: the village is back."],
+    saysEnded: "You're out of the exercise.",
+  },
+  {
+    id: GatewayId.WITNESS,
+    name: 'Bakgården',
+    enter: 'Try taking a car unseen',
+    leave: 'Stop trying',
+    lines: WITNESS_LINES, // the `witness` mode's setup, without its noon
+    saysIn: [
+      'Bakgården: nobody can see this car from the street, so take it. Then try the Volvo on Torget, where people can.',
+    ],
+    saysOut: ["You've stopped trying cars."],
+    saysEnded: 'Somebody saw you after all.',
   },
 ];
 
@@ -410,6 +439,18 @@ export function tallasenSite(): GatewaySite {
   };
 }
 
+/**
+ * Where the `witness` mode puts you (m): in the yard behind Torget's east block, facing north, with someone's car parked
+ * to your right (`car` parks it `CAR_BY_YOU_M` east of you, cars.ts). Houses hide the car from every street and path
+ * within a pedestrian's sight (35 m), by the map's footprints alone, before any hedge or fence (`go bakgarden`).
+ */
+export const WITNESS_YARD = { x: 51, z: 11, h: 0 } as const;
+
+/** The `witness` mode's gateway: a few steps north-west of where it puts you, facing that spot (south-east). */
+export function witnessSite(): GatewaySite {
+  return { gateway: gatewayById(GatewayId.WITNESS)!, x: 48, z: 7, h: (3 * Math.PI) / 4 };
+}
+
 /** A gateway's mark (its ring on the ground), by its id. */
 export const gatewayMark = (s: Pick<GatewaySite, 'gateway'>) => 'gateway:' + s.gateway.id;
 
@@ -469,5 +510,19 @@ export function vattenskoterSite(): GatewaySite {
     x: JETSKI_MOORING.x,
     z: JETSKI_MOORING.z + JETSKI_GATE_M,
     h: JETSKI_MOORING.h,
+  };
+}
+
+/** how far north of the scaffold ladder's foot its gateway stands (m): clear of the rungs, so E there is its own */
+const SCAFFOLD_FOOT_M = 1.4;
+
+/** Prickskytt's gateway: in the churchyard at the foot of the scaffold's ladder up the church tower, facing the ladder. */
+export function prickskyttSite(): GatewaySite {
+  const { u, runM } = CHURCH_SCAFFOLD.ladder,
+    at = landmarkPoint(CHURCH, u, CHURCH_SCAFFOLD.v0 - runM - SCAFFOLD_FOOT_M);
+  return {
+    gateway: gatewayById(GatewayId.PRICKSKYTT)!,
+    ...at,
+    h: Math.atan2(-Math.sin(CHURCH.angle), -Math.cos(CHURCH.angle)),
   };
 }

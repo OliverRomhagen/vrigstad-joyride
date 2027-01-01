@@ -90,3 +90,13 @@ export const SHOVE_LINES: readonly Line[] = [
   { id: 'pedestrian.shove.there', sv: 'Där fick du!' },
   { id: 'pedestrian.shove.learn-to-drive', sv: 'Lär dej köra, för fan!' },
 ];
+
+/** Grumbled now and then by someone lying on the ground who is kicked, hit or shot again (#2909): cross, never pleading. */
+export const DOWN_HIT_LINES: readonly Line[] = [
+  { id: 'pedestrian.down-hit.give-over', sv: 'Aj! Men lägg av!' },
+  { id: 'pedestrian.down-hit.lying-already', sv: 'Ja ligger ju redan!' },
+  { id: 'pedestrian.down-hit.give-up', sv: 'Ge dej nu, för sjutton!' },
+  { id: 'pedestrian.down-hit.not-the-one-down', sv: 'Man sparkar inte på den som ligger, dä vet väl alla!' },
+  { id: 'pedestrian.down-hit.enough', sv: 'Dä räcker nu, hörru!' },
+  { id: 'pedestrian.down-hit.calling-lansman', sv: 'Ja ringer länsman, ska du veta!' },
+];
