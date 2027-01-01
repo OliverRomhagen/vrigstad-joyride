@@ -13,6 +13,7 @@ import { CHURCH, landmarkPoint } from '#world/landmarks';
 import { A_PLAN, pitchPoint } from '#world/tallasen';
 import { DONUT_RAGGARE } from './donuts';
 import { NoteId } from './notes';
+import { PADDOCK_GATEWAY_AT } from './paddock';
 import { ACROSS_HEADING, GUN_BENCH, PAVILION, RANGE_HEADING, rangeAt } from './shooting-range';
 
 /** The gateways, by id: kebab-case, as people read them in a link (`?gateway=`) and the test hook. */
@@ -26,6 +27,7 @@ export const GatewayId = {
   BOSSMAKARN: 'bossmakarn',
   DONUTS: 'donuts',
   TALLASEN: 'tallasen',
+  PADDOCK: 'paddock',
   VATTENSKOTER: 'vattenskoter',
   PRICKSKYTT: 'prickskytt',
   WITNESS: 'witness',
@@ -272,6 +274,14 @@ export const GATEWAYS: readonly Gateway[] = [
     saysIn: ["Tallåsen, Vrigstads IF's ground: the pitch is yours."],
     saysOut: ["You've left Tallåsen's pitch."],
     saysEnded: "You're off Tallåsen's pitch.",
+  },
+  {
+    kind: GatewayKind.TRY,
+    id: GatewayId.PADDOCK,
+    name: 'The horse paddock',
+    enter: 'Visit the horses',
+    lab: 'horses', // a gate of lab horses, beside its lab.on('horses') checks: the gateway shows its notice and reloads with it on
+    says: 'Walk up to the fence and a horse comes over. Press E to pet it.',
   },
   {
     id: GatewayId.VATTENSKOTER,
@@ -533,6 +543,11 @@ export function spotBeside(s: GatewaySite): { x: number; z: number; h: number } 
     z: s.z - Math.cos(s.h) * GATEWAY_BACK_M,
     h: s.h + Math.PI,
   };
+}
+
+/** The horse paddock's gateway (lab horses): outside its gate, by the track, facing it (sim/paddock.ts). */
+export function paddockSite(): GatewaySite {
+  return { gateway: gatewayById(GatewayId.PADDOCK)!, ...PADDOCK_GATEWAY_AT };
 }
 
 /** The raggare on the car park, who offers the donut challenge. */

@@ -5,7 +5,7 @@
 // in action-offers.ts. A hook, the console and a test reach the same rule. A rule that says no returns a refusal with its
 // reason, and E shows the reason as a toast.
 import { wrap } from '#world/math';
-import { type ActionOffersDeps, actionOffers } from './action-offers';
+import { type ActionOffersDeps, type ActReach, actionOffers } from './action-offers';
 import { type Car, CarMode } from './cars';
 import { WandEnd } from './cat-wand';
 import { command } from './command-args';
@@ -141,6 +141,9 @@ export class Actions {
   /** what E can do where you stand, in order: E and the prompt read its first offer; a feature adds its own */
   readonly interactions: Interactions;
   private readonly offerCommands: ReturnType<typeof actionOffers>['commands'];
+  /** Why nobody can act where you stand now, if so, with the same checks and names as enter's: a command that acts on
+   * something in reach runs it first, as E's own commands do, so the console is refused where E is ignored. */
+  readonly refusal: (where: ActReach) => Outcome | undefined;
 
   constructor(g: ActionsDeps) {
     this.g = g;
@@ -149,19 +152,19 @@ export class Actions {
     this.interactions = new Interactions({
       canReach: () => game.started && !(game.onRoof && !game.ride) && !g.knockedDown,
     });
+    this.refusal = where =>
+      where.always
+        ? undefined
+        : (notPlaying(game) ??
+          (g.knockedDown
+            ? refuse(ACTION_REFUSAL.KNOCKED_DOWN, 'Get up first.')
+            : where.reaches && game.onRoof && !game.ride
+              ? refuse(ACTION_REFUSAL.ON_ROOF, 'Get down from the roof first.')
+              : !where.inMenu && g.menuOpen()
+                ? refuse(ACTION_REFUSAL.MENU_OPEN, 'Close the menu first.')
+                : undefined));
     const offers = actionOffers(g, {
-      // the same checks, with the same names, as enter's
-      refusal: where =>
-        where.always
-          ? undefined
-          : (notPlaying(game) ??
-            (g.knockedDown
-              ? refuse(ACTION_REFUSAL.KNOCKED_DOWN, 'Get up first.')
-              : where.reaches && game.onRoof && !game.ride
-                ? refuse(ACTION_REFUSAL.ON_ROOF, 'Get down from the roof first.')
-                : !where.inMenu && g.menuOpen()
-                  ? refuse(ACTION_REFUSAL.MENU_OPEN, 'Close the menu first.')
-                  : undefined)),
+      refusal: this.refusal,
       nearestCar: () => this.nearestCar(),
       canStepOff: c => this.canStepOff(c),
     });
