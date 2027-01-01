@@ -230,7 +230,7 @@ describe('the console time command', () => {
     }
   });
 
-  it('refuses every change with the reason while the game holds the clock, and still says where it is', () => {
+  it("refuses every change with the reason while the game holds the clock, passes a macro's over, and still says where it is", () => {
     const commands = new Commands(),
       c = makeRealClock(Date.UTC(2026, 6, 15, 8), 10),
       pace = makePace();
@@ -250,6 +250,15 @@ describe('the console time command', () => {
     expect(c.hour).toBe(10);
     expect(pace).toEqual(makePace());
     expect(commands.execute('time').ok).toBe(true);
+    // a mode's macro, or a link, that starts with `time noon`: passed over as done, so its later lines still run
+    for (const source of ['script', 'url'] as const) {
+      const out = commands.execute('time noon', source);
+      expect(out.ok, source).toBe(true);
+      expect(out.text, source).toContain(why);
+    }
+    expect(c.hour).toBe(10);
+    expect(commands.executeLines('time night; time speed 20', 'script').every(r => r.outcome.ok)).toBe(true);
+    expect(pace).toEqual(makePace());
     why = null; // alone again
     expect(commands.execute('time 16:30').ok).toBe(true);
     expect(c.hour).toBe(16.5);

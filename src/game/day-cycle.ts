@@ -8,7 +8,7 @@ import { clamp } from '#world/math';
 import { moonAt, moonLit } from '#world/moon';
 import { type SunPosition, sunAt } from '#world/sun';
 import { arg, choice, command, described, either, group, num, optional } from './command-args';
-import { type Commands, refuse } from './commands';
+import { type Call, type CallSource, type Commands, refuse } from './commands';
 
 export const DAWN_H = 5,
   DUSK_H = 19; // local clock hours the day runs between
@@ -505,6 +505,12 @@ export const HOST_SETS_TIME = 'In a room, the host sets the time of day.';
 /** Why `time` didn't change the clock, by name (`outcome.code`). */
 const TIME_REFUSAL = { HELD: 'time-held' } as const;
 
+/**
+ * Where a `time` line comes from that a held clock passes over rather than refuses: a macro's (a mode's setup) and a
+ * link's, whose later lines would otherwise never run. One the player gives is refused.
+ */
+const PASSED_SOURCES: readonly CallSource[] = ['script', 'url'];
+
 function clockLine(c: DayClock, pace: DayPace): string {
   const at = c.night > 0 ? `night, ${Math.round(c.night * 100)}% through` : clockText(c.hour);
   if (pace.real && pace.running) return `Time: ${at}, Swedish time.`;
@@ -517,7 +523,8 @@ function clockLine(c: DayClock, pace: DayPace): string {
  * `time hold` and `time run` stop and start the clock, and `time speed 20` runs it that many times faster. `applyLight` runs
  * after a jump, so the light follows while the clock is held; `changed` after anything the command changes, so the pause
  * menu's Time settings show it. While `heldWhy` gives a reason (a guest in a room, whose time is the host's), every
- * change is refused with it, and `time` alone still says where the clock is.
+ * change is refused with it, or from a macro or a link passed over as done with it, and `time` alone still says where
+ * the clock is.
  */
 export function registerDayCommands(
   commands: Pick<Commands, 'register'>,
@@ -527,18 +534,21 @@ export function registerDayCommands(
   changed: () => void = () => {},
   heldWhy: () => string | null = () => null,
 ) {
-  // the refusal, while the game holds the clock; null while it's this player's to change
-  const held = () => {
+  // while the game holds the clock: the refusal for a line the player gave, or for a script's or a link's the clock as
+  // it is with the reason, as done, so a mode's macro that starts with `time noon` still sets up the rest; null while
+  // it's this player's to change
+  const held = ({ source }: Call) => {
     const why = heldWhy();
-    return why === null ? null : refuse(TIME_REFUSAL.HELD, why);
+    if (why === null) return null;
+    return PASSED_SOURCES.includes(source) ? `${clockLine(c, pace)} ${why}` : refuse(TIME_REFUSAL.HELD, why);
   };
   // a line saying where the clock is, once whoever shows the clock has heard of the change
   const told = () => {
     changed();
     return clockLine(c, pace);
   };
-  const setRunning = (running: boolean) => {
-    const no = held();
+  const setRunning = (running: boolean, call: Call) => {
+    const no = held(call);
     if (no) return no;
     pace.running = running;
     return told();
@@ -556,12 +566,12 @@ export function registerDayCommands(
   const realCommand = command({
     help: 'follow Swedish time again',
     args: [],
-    run: () => {
-      const no = held();
+    run: (_, call) => {
+      const no = held(call);
       if (no) return no;
       pace.real = true;
       pace.speed = 1;
-      return setRunning(true);
+      return setRunning(true, call);
     },
   });
   commands.register(
@@ -580,9 +590,9 @@ export function registerDayCommands(
           ),
         ),
       ],
-      run: ({ when }) => {
+      run: ({ when }, call) => {
         if (when !== undefined) {
-          const no = held();
+          const no = held(call);
           if (no) return no;
           const at = typeof when === 'number' ? { hour: Math.min(when, LAST_HOUR), night: 0 } : momentAt(when);
           pace.real = false;
@@ -594,14 +604,14 @@ export function registerDayCommands(
         return clockLine(c, pace);
       },
       subcommands: {
-        hold: command({ help: 'stop the clock where it is', args: [], run: () => setRunning(false) }),
-        run: command({ help: 'let the clock run again', args: [], run: () => setRunning(true) }),
+        hold: command({ help: 'stop the clock where it is', args: [], run: (_, call) => setRunning(false, call) }),
+        run: command({ help: 'let the clock run again', args: [], run: (_, call) => setRunning(true, call) }),
         speed: command({
           help: 'run the clock this many times faster',
           examples: ['time speed 20', 'time speed 1'],
           args: [num('factor', { min: MIN_SPEED, max: MAX_SPEED })],
-          run: ({ factor }) => {
-            const no = held();
+          run: ({ factor }, call) => {
+            const no = held(call);
             if (no) return no;
             pace.speed = factor;
             pace.real = false;
