@@ -51,7 +51,7 @@ function rcLab(cars: Car[] = []) {
         return trigger.missile;
       },
       descending: false,
-      game: { started: true, inCar: false, onRoof: false, titleCardT: 0 },
+      game: { started: true, inCar: false, pcar: null, onRoof: false, titleCardT: 0 },
       view: { camYaw: EAST, camPitch: 0.3, lookOff: 0 },
       player,
       inside: false,
@@ -83,6 +83,7 @@ function rcLab(cars: Car[] = []) {
     STAND,
     EAST,
   );
+  lab.lend(); // lent, as Lillebror's screen or go rc does: the toys at their stand, to take
   return { lab, player, trigger, seeds, fired };
 }
 

@@ -186,7 +186,7 @@ export class Wanted {
   private graph: RoadGraph | null = null; // the streets-only DRIVE graph, built the first time a car needs a route
   private readonly steerOut = { x: 0, z: 0 }; // steerPoint's result, reused so a frame allocates nothing
   private callIn = false; // a star was set: the next update tells every police car where you are, as the radio would
-  // where the last call said the crime was, while `toldAt` is set (a witness's call, lab witnesses): what the radio tells
+  // where the last call said the crime was, while `toldAt` is set (a witness's call): what the radio tells
   // the police, in place of where you are
   private readonly told = { x: 0, z: 0 };
   private toldAt = false;
@@ -440,6 +440,7 @@ export class Wanted {
     if (md > EVADE_DIST_M) {
       this.evade += dt;
       if (this.evade > EVADE_S) {
+        this.liftBlocks(); // a block may be in plain view (BLOCK_NEAR_M): its cars drive off, not vanish
         this.clear();
         this.say('You lost them.', RadioEvent.LOST);
         return true; // lost: the safehouse timer mustn't clear them again
