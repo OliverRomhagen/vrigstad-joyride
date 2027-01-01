@@ -5,7 +5,7 @@ import { SalonMeshes } from '#game/render/salon';
 import { WORN_FLAG } from '#game/render/worn-items';
 import { salonRoom } from '#world/salon';
 
-function setUp(night = 0) {
+function setUp(night = 0, { lightsOn = true, door = 0 } = {}) {
   const scene = new THREE.Scene(),
     hemi = new THREE.HemisphereLight(0xffffff, 0x000000, 0.1),
     room = salonRoom({ heightAt: () => 0 }),
@@ -13,7 +13,15 @@ function setUp(night = 0) {
     player = Object.assign(new THREE.Group(), { body });
   player.name = 'you'; // its copy in the mirror keeps the name
   player.add(body);
-  const meshes = new SalonMeshes({ scene, hemi, room, player, nightLevel: () => night });
+  const meshes = new SalonMeshes({
+    scene,
+    hemi,
+    room,
+    player,
+    nightLevel: () => night,
+    doorOpen: () => door,
+    lightsOn: () => lightsOn,
+  });
   return { scene, hemi, room, meshes, body };
 }
 
@@ -45,6 +53,32 @@ describe('SalonMeshes', () => {
       during = hemi.intensity;
     });
     expect(during).toBe(0.1); // outside, the day's light as it is
+  });
+
+  it("keeps the day's light, or the night's, in the room outside the salon's hours, its lamps out", () => {
+    const { hemi, meshes } = setUp(1, { lightsOn: false }),
+      inside = meshes.chairShot.from.clone();
+    meshes.update(inside, true); // the warm-up frame
+    meshes.update(inside, true);
+    let during = 0;
+    meshes.lit(() => {
+      during = hemi.intensity;
+    });
+    expect(during).toBe(0.1);
+  });
+
+  it("swings the door's leaf a quarter turn as it opens, in the room and in the mirror", () => {
+    const { scene, meshes } = setUp(0, { door: 1 }),
+      turned = () => {
+        let n = 0;
+        scene.traverse(o => {
+          if (Math.abs(o.rotation.y - Math.PI / 2) < 1e-9) n++;
+        });
+        return n;
+      };
+    expect(turned()).toBe(0); // not before the first frame
+    meshes.update(meshes.chairShot.from.clone(), true);
+    expect(turned()).toBe(2);
   });
 
   it('shows in the mirror what you put on after you came in, and only one of you', () => {

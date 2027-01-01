@@ -1,14 +1,16 @@
 // The barber chair in the hair salon at Torget 11 (#2924): what E offers at it, the `barber-chair` command E runs, and
 // the haircut's price. Sitting down opens the character builder on your hair only, facing the mirror; keeping a new
-// style costs HAIRCUT_KR. Where the salon is and what stands in it is world/salon.ts's, its look render/salon.ts's.
+// style costs HAIRCUT_KR, within SALON_HOURS. Its door is salon-door.ts's. Where the salon is and what stands in it is world/salon.ts's, its look render/salon.ts's.
 // No DOM here: the builder and the camera come in as callbacks.
 import type { Room } from '#world/rooms';
 import { BARBER_CHAIR, CHAIR_BEHIND, CHAIR_SIDE, SALON_FACING_BACK, salonPoint, seatFloorAt } from '#world/salon';
 import { command } from './command-args';
 import { type Commands, type Outcome, refuse } from './commands';
+import { clockText } from './day-cycle';
 import { fmtKr, HAIRCUT_KR, pay, type Wallet } from './economy';
 import { INTERACTION_RANK, INTERACTION_REFUSAL, type Interaction } from './interactions';
 import type { LookSession } from './look-builder';
+import { SALON_HOURS } from './opening-hours';
 import { GO_REFUSAL, type GoTarget } from './places';
 import { type Appearance, AppearancePart } from './sim/appearance';
 
@@ -70,7 +72,11 @@ const SalonRefusal = {
   NOT_STARTED: 'not-started',
   /** you are knocked flat: E skips the chair then, but a typed `barber-chair` gets here */
   KNOCKED_DOWN: 'knocked-down',
+  /** outside SALON_HOURS: nobody cuts hair, and the lamps are out */
+  SHUT: 'shut',
 } as const;
+/** what the chair says outside SALON_HOURS: nobody stands in the shut salon to say closedLine, so it's the game's line */
+const SALON_SHUT_LINE = `The salon is shut. It's open ${clockText(SALON_HOURS.opensH)} to ${clockText(SALON_HOURS.closesH)}.`;
 /** what the chair says while you play as someone else */
 export const NOT_YOURSELF_LINE = 'You can only get a haircut as yourself.';
 
@@ -81,6 +87,8 @@ const CHAIR_REACH_M = 1.3;
 export interface SalonDeps {
   room: Room;
   game: { readonly inCar: boolean; readonly started: boolean };
+  /** the salon keeps its hours now (SALON_HOURS) */
+  readonly isOpen: boolean;
   /** knocked flat on foot (sim/knockdown.ts): you get up before you sit */
   readonly knockedDown: boolean;
   player: { readonly x: number; readonly z: number };
@@ -156,6 +164,7 @@ export class Salon {
   private sitDown(): Outcome | null {
     if (!this.g.game.started) return refuse(SalonRefusal.NOT_STARTED, 'Press Start first.');
     if (this.g.knockedDown) return refuse(SalonRefusal.KNOCKED_DOWN, 'Get up first.');
+    if (!this.g.isOpen) return refuse(SalonRefusal.SHUT, SALON_SHUT_LINE);
     if (!this.g.asYourself) return refuse(SalonRefusal.NOT_YOURSELF, NOT_YOURSELF_LINE);
     if (this.g.builder.isOpen) return refuse(SalonRefusal.BUILDER_OPEN, 'Close the character builder first.');
     const why = this.g.openBuilder(this.session);
