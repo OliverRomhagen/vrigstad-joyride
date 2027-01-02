@@ -111,7 +111,7 @@ const TARGET_LOOK: Look = { shirt: '#c41e24', pants: '#8e1418', hair: '#c41e24' 
 /** his car's paint: the Volvo's own wine red, as near his red as its paints come */
 const TARGET_CAR_COLOUR = '#7a2530';
 
-const START_LINE = `Målgubben, the straw man all in red, is on his way to the inn in his red Volvo. Paint him once he is out, before he gets away. The funktionärer in yellow vests hear every shot and look up here, and the rail hides nobody: a suppressor keeps them looking elsewhere. Paint them too, if nobody sees.`;
+const START_LINE = `Målgubben, the straw man all in red, is on his way to the inn in his red Volvo. Paint him once he is out, before he gets away. The funktionärer in yellow vests hear a rifle's shot and look up here, and the rail hides nobody: a suppressor keeps them looking elsewhere. Paint them too, if nobody sees.`;
 const ALARM_LINE = 'Larm! Målgubben springer mot farstun!';
 /** the alarm while he still drives: his car splattered, or a funktionär who saw you */
 const ALARM_DRIVING_LINE = 'Larm! Målgubben trampar gasen i botten!';
@@ -347,7 +347,7 @@ export class Sniper {
       }
       // the club's Älgstudsare, whose shot is heard at the inn; Tysta Tora, its suppressed kin, is Kaparen's own and
       // nobody else's (OWN_WEAPONS in pickadoll.ts), so it is only in his hands, first. It is lent as you last built it
-      // at the gun bench (Pickadoll.fit): one you fitted a suppressor to is unheard here too, a way to play it
+      // at the gun bench (Pickadoll.fit): one you fitted a suppressor to is as quiet here, a way to play it
       const kit = [WeaponId.TYSTA_TORA, WeaponId.ALGSTUDSARE].filter(w => g.weapons.canLend(w));
       g.weapons.lendKit(kit, kit[0] ?? null);
     } else if (!isAnew) return;
