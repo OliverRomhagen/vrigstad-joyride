@@ -76,6 +76,8 @@ function makeLoop(extra: Partial<GameLoopDeps> = {}) {
     footMoves: null,
     thrown: { down: false, step: noop, shown: () => null, cancel: noop }, // on the bike or your feet, never thrown off
     remote: null,
+    petting: null,
+    pose: { rest: noop }, // in the car, the loop only straightens the elbows as you get in
     rideControl: null,
     cats: [],
     npcs: [],
