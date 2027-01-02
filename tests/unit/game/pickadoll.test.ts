@@ -455,6 +455,28 @@ describe('a shot that lands on someone lying on the ground', () => {
     expect(p.takeSpace()).toBe(false); // not hanging: Space jumps as ever
   });
 
+  it('lets go of Entrahaken’s line halfway up when you press Space, and drops you from there', () => {
+    const player = { mesh: {}, x: 0, y: 0, z: 0, vy: 0, h: 0, speed: 0 },
+      { p, inventory } = weapons({ player });
+    const inner = p as unknown as {
+      weapon: number;
+      catchHook(hit: object, riding: null): void;
+      reelIn(dt: number, car: null): void;
+    };
+    inner.weapon = WEAPONS.findIndex(w => w.id === WeaponId.ENTRAHAKEN);
+    inventory.held = WeaponId.ENTRAHAKEN;
+    inner.catchHook({ kind: HitKind.WALL, x: 0, y: 12, z: -20, nx: 0, ny: -1, nz: 0, target: -1 }, null);
+    for (let i = 0; i < 20; i++) inner.reelIn(1 / 60, null); // a third of a second: on the way
+    expect(p.state.reeling).toBe(true);
+    const at = { x: player.x, y: player.y, z: player.z };
+    expect(at.y).toBeGreaterThan(0);
+    expect(p.takeSpace()).toBe(true);
+    expect(p.state.reeling).toBe(false);
+    expect(player.vy).toBe(0); // no hop: he drops from where he was
+    inner.reelIn(1 / 60, null);
+    expect(player).toMatchObject(at); // nothing pulls him on
+  });
+
   it('takes the health from a fighter lying there that it would from one standing', () => {
     const lying = landOn(true).hp;
     expect(lying).toBeLessThan(FIGHTER.DUMMY_HP);

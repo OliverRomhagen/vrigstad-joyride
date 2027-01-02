@@ -2528,12 +2528,15 @@ export class Pickadoll {
   }
 
   /**
-   * Space, while you hang from Entrahaken's line: you let go, with the little hop a reel ends with, and the press is
-   * taken, so it starts no jump. False when you aren't hanging.
+   * Space, while Entrahaken's line has you: hanging from it, you let go with the little hop a reel ends with; while it
+   * reels you in, you let go and drop from where you are; while the hook still flies, it no longer catches. The press is
+   * taken, so it starts no jump. False when the line has nothing to let go of (a tow lets go otherwise: get off).
    */
   takeSpace(): boolean {
-    if (!this.reel?.hangAt) return false;
-    this.g.player.vy = LET_GO_UP_MS;
+    const { reel } = this;
+    if (!reel && !this.hookShot) return false;
+    if (reel) this.g.player.vy = reel.hangAt ? LET_GO_UP_MS : 0;
+    this.hookShot = null;
     this.letGo();
     return true;
   }
