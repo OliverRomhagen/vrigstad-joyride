@@ -46,7 +46,6 @@ const CALM_STOP_MS = 250;
 /** How long a win blinks (ms): at 2 Hz, four blinks, then it holds still. */
 const WIN_BLINK_MS = 2000;
 
-/** Each symbol's name as spoken to a screen reader: three of them. */
 /** A Dubbla card's suit: only its look, as the rules play on rank alone. */
 export const Suit = { HEARTS: 'hearts', DIAMONDS: 'diamonds', CLUBS: 'clubs', SPADES: 'spades' } as const;
 export type Suit = (typeof Suit)[keyof typeof Suit];
@@ -59,6 +58,7 @@ const RANK_SPOKEN: Record<number, string> = { 1: 'ace', 11: 'jack', 12: 'queen',
 /** A card as a screen reader says it: "the queen of spades". */
 const cardSpoken = (rank: number, suit: Suit) => `the ${RANK_SPOKEN[rank] ?? rank} of ${suit}`;
 
+/** Each symbol's name as spoken to a screen reader: three of them. */
 export const SYMBOL_SPOKEN: Record<BanditSymbol, string> = {
   [BanditSymbol.SEVEN]: 'sevens',
   [BanditSymbol.BAR]: 'bars',

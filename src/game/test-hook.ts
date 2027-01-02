@@ -209,11 +209,11 @@ export interface TestHookDeps {
   readonly day: { readonly hour: number; readonly night: number; readonly sunLight: number }; // the clock (src/game/day-cycle.ts), its hour through the night skip too (hourOf), and the sun's share of its light
   // its hours, how far its gate has slid across (0 open, 1 shut), and Plåt-Pelle as his rules move him (yard-owner.ts)
   readonly skroten: { readonly open: boolean; readonly gateClosedShare: number; readonly owner: Readonly<Owner> };
-  // the empty cans (src/game/sim/cans.ts): how many lie about the village now, how many are in your bag, and Hemköp's
-  // pantmaskin (pant.ts): open by the shop's hours, still taking cans in, and the receipt waiting on it (riksdaler)
   // a Janne Vegas machine open on screen (ui/slot-machine.svelte.ts), or null: its screen (MachineView), the game
   // playing (SlotGame), the credit and stake (riksdaler), rounds played since it opened, and the last round's win
   readonly slotMachine: SlotMachine['state'] | null;
+  // the empty cans (src/game/sim/cans.ts): how many lie about the village now, how many are in your bag, and Hemköp's
+  // pantmaskin (pant.ts): open by the shop's hours, still taking cans in, and the receipt waiting on it (riksdaler)
   readonly pant: {
     readonly cansLying: number;
     readonly cansCarried: number;
