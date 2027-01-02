@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GUN_BUILDS, GunBarrel, GunBody, type GunBuild, GunCharm, GunMuzzle, GunSight } from '#game/sim/gun-builds';
 import { GUN_HEAT } from '#game/sim/gun-heat';
-import { fitWeapon, gunAt, heardAsShot, shotsHome, WEAPONS, WeaponId, weaponIn } from '#game/sim/shots';
+import { fitWeapon, gunAt, isLoudShot, shotsHome, WEAPONS, WeaponId, weaponIn } from '#game/sim/shots';
 
 const shotgun = GUN_BUILDS[WeaponId.HAGELBOSSA] as GunBuild;
 const standard = WEAPONS.findIndex(w => w.id === WeaponId.HAGELBOSSA);
@@ -60,18 +60,20 @@ describe('a player’s own build of a gun', () => {
     expect(weaponIn(arsenal.slice(0, standard), WeaponId.HAGELBOSSA)).toBeUndefined();
   });
 
-  it('is unheard with a suppressor on its barrel, its shot slower and without a streak, and heard again without', () => {
+  it('is quiet with a suppressor on its barrel, slower in flight and to fire again, without a streak', () => {
     const rifle = GUN_BUILDS[WeaponId.ALGSTUDSARE] as GunBuild,
       club = WEAPONS.findIndex(w => w.id === WeaponId.ALGSTUDSARE),
       quiet = gunAt(fitWeapon(WeaponId.ALGSTUDSARE, { ...rifle, muzzle: GunMuzzle.SUPPRESSOR }) as number);
-    expect(heardAsShot(WEAPONS[club])).toBe(true);
-    expect(heardAsShot(quiet)).toBe(false);
+    expect(isLoudShot(WEAPONS[club])).toBe(true);
+    expect(isLoudShot(quiet)).toBe(false);
     expect(quiet.streakM).toBe(0);
     expect(quiet.speedMs).toBeLessThan(WEAPONS[club].speedMs);
+    expect(quiet.coolS).toBeCloseTo(WEAPONS[club].coolS * 1.3);
+    expect(quiet.coolS).toBe(WEAPONS.find(w => w.id === WeaponId.TYSTA_TORA)?.coolS); // Tora's beat comes from its parts
     // a pistol's short barrel takes one too
     const pistol = GUN_BUILDS[WeaponId.PICKADOLL] as GunBuild;
     expect(
-      heardAsShot(gunAt(fitWeapon(WeaponId.PICKADOLL, { ...pistol, muzzle: GunMuzzle.SUPPRESSOR }) as number)),
+      isLoudShot(gunAt(fitWeapon(WeaponId.PICKADOLL, { ...pistol, muzzle: GunMuzzle.SUPPRESSOR }) as number)),
     ).toBe(false);
   });
 

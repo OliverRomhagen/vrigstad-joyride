@@ -79,7 +79,7 @@ describe('the witnesses lab', () => {
     expect(w.callers).toHaveLength(1); // told once, as the call began
   });
 
-  it('a call about a theft gets through though you fire eight silent shots nobody sees on your way off', () => {
+  it('a call about a theft gets through though you fire eight quiet shots nobody sees on your way off', () => {
     const w = world([person(0, -20, Math.PI)]);
     w.lab.deed(DeedKind.CAR_TAKEN);
     w.run(SAW_S + 0.5);
@@ -276,7 +276,7 @@ describe('the witnesses lab', () => {
     expect(n.witness?.mode).toBe(WitnessMode.SAW);
   });
 
-  it('a silent shot (a suppressed gun) seen from across the street is a crime: a shout, then a star', () => {
+  it('a quiet shot (a suppressed gun) seen from across the street is a crime: a shout, then a star', () => {
     const w = world([person(0, -20, Math.PI)]); // 20 m north of you, looking south at you
     expect(w.lab.deed(DeedKind.SHOT, false)).toBe(true);
     expect(w.lab.state.lastSaw).toBe(1);
@@ -285,7 +285,14 @@ describe('the witnesses lab', () => {
     expect(w.stars).toHaveLength(1);
   });
 
-  it('a silent shot behind their back, out of their view, is noticed by nobody', () => {
+  it('a quiet shot behind their back, close by, is heard: it alarms them', () => {
+    const n = person(0, -10, 0), // looking north, away from you
+      w = world([n], [], () => false);
+    expect(w.lab.deed(DeedKind.SHOT, false)).toBe(true);
+    expect(w.lab.state.lastHeard).toBe(1);
+  });
+
+  it('a quiet shot behind their back, across the street, is noticed by nobody', () => {
     const n = person(0, -20, 0), // looking north, away from you, near enough to hear a loud one
       w = world([n], [], () => false);
     expect(w.lab.deed(DeedKind.SHOT, false)).toBe(false);
@@ -302,7 +309,7 @@ describe('the witnesses lab', () => {
     expect(n.witness?.mode).toBe(WitnessMode.ALARMED);
   });
 
-  it('a police car sees a silent shot done in front of it', () => {
+  it('a police car sees a quiet shot done in front of it', () => {
     const w = world([], [policeCar(0, 30, 0)]); // 30 m south of you, facing north at you
     expect(w.lab.deed(DeedKind.SHOT, false)).toBe(true);
     expect(w.lab.state.lastPolice).toBe(true);
@@ -669,7 +676,7 @@ describe('the one your shot hits', () => {
   it('a burst fired from a car past someone is asked again as it passes them, not only every half second', () => {
     const n = person(30, -10, Math.PI), // beside the road ahead, facing it
       w = world([n], [], (_ax, _ay, _az, bx) => bx > 20); // a wall hides the road before x = 20
-    expect(w.lab.deed(DeedKind.SHOT, false)).toBe(false); // silent shots, so only sight counts
+    expect(w.lab.deed(DeedKind.SHOT, false)).toBe(false); // quiet shots with nobody close, so only sight counts
     w.run(0.1);
     w.you.x = REJUDGE_M * 5; // 30 m on in a tenth of a second, still one burst
     expect(w.lab.deed(DeedKind.SHOT, false)).toBe(true);

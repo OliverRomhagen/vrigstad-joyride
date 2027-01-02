@@ -11,8 +11,8 @@ import {
   flightPath,
   GRAVITY_MS2,
   HitKind,
-  heardAsShot,
   isAimTarget,
+  isLoudShot,
   knockbackOf,
   knocksDown,
   MUZZLE_M,
@@ -758,7 +758,7 @@ describe('Tysta Tora, Kaparen’s rifle', () => {
     expect(tora.damage).toBe(club.damage);
     expect(tora.shotMassKg * tora.speedMs).toBeCloseTo(club.shotMassKg * club.speedMs); // the same push
     expect(tora.speedMs).toBeCloseTo(club.speedMs * 0.8, 0);
-    expect(tora.coolS).toBeGreaterThan(club.coolS);
+    expect(tora.coolS).toBeCloseTo(club.coolS * 1.3);
   });
 
   it('leaves no streak and is suppressed, so nobody sees where the shot came from', () => {
@@ -767,10 +767,10 @@ describe('Tysta Tora, Kaparen’s rifle', () => {
     expect('suppressed' in tora && tora.suppressed).toBe(true);
   });
 
-  it('is silent for the suppressor on its barrel, not for being his', () => {
+  it('is quiet for the suppressor on its barrel, not for being his', () => {
     expect(TYSTA_TORA_BUILD.muzzle).toBe(GunMuzzle.SUPPRESSOR);
     expect(gunTraits(TYSTA_TORA_BUILD).suppressed).toBe(true);
-    expect(heardAsShot(byId(WeaponId.TYSTA_TORA))).toBe(false);
+    expect(isLoudShot(byId(WeaponId.TYSTA_TORA))).toBe(false);
   });
 });
 
@@ -801,16 +801,13 @@ describe('firesShot', () => {
   });
 });
 
-describe('heardAsShot', () => {
-  // the throws, the grappling hook and the suppressed Tysta Tora make no bang; every other weapon is heard
-  const SILENT: readonly WeaponId[] = [WeaponId.GRANAT, WeaponId.FOTANGLAR, WeaponId.ENTRAHAKEN, WeaponId.TYSTA_TORA];
+describe('isLoudShot', () => {
+  // the throws, the grappling hook and the suppressed Tysta Tora make no bang; every other weapon is loud
+  const QUIET: readonly WeaponId[] = [WeaponId.GRANAT, WeaponId.FOTANGLAR, WeaponId.ENTRAHAKEN, WeaponId.TYSTA_TORA];
 
-  it.each(WEAPONS.map(w => [w.id, w] as const))(
-    '%s is heard only if it is a gun without a suppressor',
-    (id, weapon) => {
-      expect(heardAsShot(weapon)).toBe(!SILENT.includes(id));
-    },
-  );
+  it.each(WEAPONS.map(w => [w.id, w] as const))('%s is loud only if it is a gun without a suppressor', (id, weapon) => {
+    expect(isLoudShot(weapon)).toBe(!QUIET.includes(id));
+  });
 });
 
 describe('a shot that can hit you', () => {
