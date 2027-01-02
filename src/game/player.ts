@@ -16,6 +16,7 @@ export const HOME = { x: -8.9, z: 30.1 }; // Torget: you start here, and the pol
 const WALK_MS = 4.6; // on foot
 export const RUN_MS = 8, // running (Shift, or the touch joystick)
   WADE_MS = 1.6; // in water
+const SPRINT_WADE_MS = 2.8; // sprinting in it: water still holds you well under a walk
 /** the deepest the box person wades (m): Slättsjön's shelf, its shoulders (1.42 m) still 0.22 m above the surface */
 const WADE_DEEPEST_M = 1.2;
 
@@ -28,8 +29,9 @@ export function wadingFeetY(feetY: number, levelY: number, sizeK: number) {
   return Math.max(feetY, levelY - WADE_DEEPEST_M * sizeK);
 }
 // Swimming (#92): in water this deep at your feet you float at the surface, slower than wading, turning as a body in water
-const SWIM_MS = 1.5, // a little under wading's, with no run and no pace
-  SWIM_TURN_K = 4, // a third of TURN_K: about half a second to turn round
+export const SWIM_MS = 1.5, // a little under wading's, with no pace
+  SPRINT_SWIM_MS = 2.4; // sprinting, which tires you twice as fast (stamina.ts)
+const SWIM_TURN_K = 4, // a third of TURN_K: about half a second to turn round
   SWIM_STROKE_K = Math.PI, // the stroke's phase per metre: a breaststroke every 2 m
   SWIM_START_DEPTH_M = 0.95, // belly deep on the box person, where a wader's feet are still on the bed
   SWIM_STOP_DEPTH_M = 0.8; // and back on your feet under this, so a slope between the two doesn't flicker
@@ -263,9 +265,13 @@ export function walk(
   if (way !== null) {
     const sp =
       (o.swimming
-        ? SWIM_MS
+        ? o.run
+          ? SPRINT_SWIM_MS
+          : SWIM_MS
         : o.wet
-          ? WADE_MS
+          ? o.run
+            ? SPRINT_WADE_MS
+            : WADE_MS
           : o.crouched
             ? WALK_MS * CROUCH_PACE
             : (o.run ? RUN_MS : WALK_MS) * (o.pace ?? 1)) * mag; // in water or crouched, no pace hurries you

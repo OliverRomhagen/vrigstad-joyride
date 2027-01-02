@@ -207,7 +207,7 @@ describe('player', () => {
     });
   });
 
-  it('walks at 4.6 m/s the way the camera faces, runs at 8 and wades at 1.6', () => {
+  it('walks at 4.6 m/s the way the camera faces, runs at 8, wades at 1.6 and sprints through water at 2.8', () => {
     const p = you();
     walkFor(p, 1, 0, 1, 0); // forward with the camera facing north: z goes down
     expect(p.x).toBeCloseTo(0);
@@ -218,15 +218,21 @@ describe('player', () => {
     expect(r.x).toBeCloseTo(8);
     expect(r.h).toBeCloseTo(Math.PI / 2);
     const w = you();
-    walkFor(w, 1, 0, 1, 0, { ...onFoot, wet: true, run: true }); // water slows a run too
+    walkFor(w, 1, 0, 1, 0, { ...onFoot, wet: true });
     expect(w.z).toBeCloseTo(-1.6);
+    const sprint = you();
+    walkFor(sprint, 1, 0, 1, 0, { ...onFoot, wet: true, run: true }); // water slows a sprint too
+    expect(sprint.z).toBeCloseTo(-2.8);
   });
 
-  it('swims at 1.5 m/s in deep water, running or hurried on by a character’s pace (#92)', () => {
+  it('swims at 1.5 m/s in deep water, 2.4 sprinting, whatever a character’s pace (#92, #2831)', () => {
     const s = you();
-    walkFor(s, 1, 0, 1, 0, { ...onFoot, wet: true, swimming: true, run: true, pace: 3 });
+    walkFor(s, 1, 0, 1, 0, { ...onFoot, wet: true, swimming: true, pace: 3 });
     expect(s.z).toBeCloseTo(-1.5);
     expect(s.speed).toBeCloseTo(1.5);
+    const sprint = you();
+    walkFor(sprint, 1, 0, 1, 0, { ...onFoot, wet: true, swimming: true, run: true, pace: 3 });
+    expect(sprint.z).toBeCloseTo(-2.4);
   });
 
   it('turns a third as fast swimming as walking, and strokes once every 2 m', () => {

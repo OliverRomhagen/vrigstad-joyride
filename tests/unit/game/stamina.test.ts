@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Commands } from '#game/commands';
+import { SPRINT_SWIM_MS, SWIM_MS } from '#game/player';
 import {
   newStamina,
   REFILL_DRY_S,
@@ -10,6 +11,7 @@ import {
   StaminaUse,
   staminaShare,
   stepStamina,
+  swimUse,
   TIRED_SHARE,
   TREAD_SHARE,
 } from '#game/stamina';
@@ -26,6 +28,17 @@ function run(s = newStamina(), secs: number, use: StaminaUse) {
 }
 
 describe('stamina (#92)', () => {
+  it('tells treading, a stroke and a sprint apart by how fast you swim (#2831)', () => {
+    expect(swimUse(0)).toBe(StaminaUse.TREADING);
+    expect(swimUse(SWIM_MS)).toBe(StaminaUse.STROKING);
+    expect(swimUse(SPRINT_SWIM_MS)).toBe(StaminaUse.SPRINTING);
+  });
+
+  it('drains twice as fast sprinting as stroking, with the same warnings (#2831)', () => {
+    expect(run(undefined, 10, StaminaUse.SPRINTING).s.leftS).toBeCloseTo(STAMINA_S - 20);
+    expect(run(undefined, STAMINA_S / 2 + 1, StaminaUse.SPRINTING).events).toContain(StaminaEvent.OUT);
+  });
+
   it('starts full', () => {
     const s = newStamina();
     expect(s.leftS).toBe(STAMINA_S);

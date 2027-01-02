@@ -58,7 +58,7 @@ import { type ClimbAt, ClimbEnd, type ClimbState, climb, grab } from './sim/ladd
 import { MELEE_MOVES } from './sim/melee';
 import { type Perf, PerfSection } from './sim/perf';
 import type { RideControl, RideIntent } from './sim/riding';
-import { type Stamina, StaminaEvent, StaminaUse, stepStamina } from './stamina';
+import { type Stamina, StaminaEvent, StaminaUse, stepStamina, swimUse } from './stamina';
 import type { GameState, ViewState } from './state';
 import type { ThrownRider } from './thrown-rider';
 
@@ -879,9 +879,7 @@ export class GameLoop {
         held
           ? StaminaUse.HELD
           : player.swimming
-            ? player.speed > 0
-              ? StaminaUse.STROKING
-              : StaminaUse.TREADING
+            ? swimUse(player.speed)
             : this.wetNow
               ? StaminaUse.WADING
               : StaminaUse.DRY,
