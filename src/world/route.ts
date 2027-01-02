@@ -125,9 +125,10 @@ export function nearPieces(g: RoadGraph, p: Point): { a: number; b: number; t: n
  * it doesn't lead back to a vertex behind you. Two spots on one road piece, with the piece running from the first towards the
  * second, need no vertex: the route is empty and the caller draws the straight line. When no road reaches `to`, it ends at
  * the reachable vertex nearest `to`, if that is nearer `to` than `from` is. Null when `from` has no way onto the roads, no
- * reachable vertex is nearer `to`, or the way to it is a long detour (MAX_DETOUR). Dijkstra over the junction graph.
+ * reachable vertex is nearer `to`, or the way to it is over `maxDetour` times the straight line (walkers take any: a
+ * straight line would lead them through houses). Dijkstra over the junction graph.
  */
-export function planRoute(g: RoadGraph, from: Point, to: Point): Point[] | null {
+export function planRoute(g: RoadGraph, from: Point, to: Point, maxDetour = MAX_DETOUR): Point[] | null {
   const starts = accessAt(g, from, true),
     ends = accessAt(g, to, false);
   if (!starts.length || !ends.length) return null;
@@ -194,7 +195,7 @@ export function planRoute(g: RoadGraph, from: Point, to: Point): Point[] | null 
     const way = [from, ...path, to];
     let lengthM = 0;
     for (let i = 1; i < way.length; i++) lengthM += Math.hypot(way[i][0] - way[i - 1][0], way[i][1] - way[i - 1][1]);
-    if (lengthM > MAX_DETOUR * Math.hypot(from[0] - to[0], from[1] - to[1])) return null;
+    if (lengthM > maxDetour * Math.hypot(from[0] - to[0], from[1] - to[1])) return null;
   }
   return path;
 }
