@@ -256,8 +256,8 @@ describe('a shot through the scope', () => {
   });
 
   // looking north from 1.6 m up, through the Älgstudsare's scope: the line of sight runs straight out of your eye
-  it('leaves from under the sight, on the line of sight, not from the arm out to the right, and leaves no puff', () => {
-    const puff = vi.fn();
+  it('leaves from under the sight, on the line of sight, not from the arm out to the right, and leaves no flash', () => {
+    const flash = vi.fn();
     let pullTrigger = () => {};
     const aim = { held: false, hold() {}, dropAll() {} };
     const { p } = weapons({
@@ -269,7 +269,7 @@ describe('a shot through the scope', () => {
           return { held: false, hold() {}, dropAll() {} };
         },
       },
-      fx: new Proxy({ puff, sightLine: (_y: number, line: object) => line } as Record<string | symbol, unknown>, {
+      fx: new Proxy({ flash, sightLine: (_y: number, line: object) => line } as Record<string | symbol, unknown>, {
         get: (t, key) => t[key] ?? anything,
       }),
       view: { camYaw: 0, camPitch: 0 },
@@ -303,7 +303,7 @@ describe('a shot through the scope', () => {
     const shot = left[0]!;
     expect(Math.abs(shot.x)).toBeLessThan(0.05); // the arm's barrel stands about 0.3 m to your right
     expect(shot.y).toBeCloseTo(1.6 - 0.05, 1);
-    expect(puff).not.toHaveBeenCalled();
+    expect(flash).not.toHaveBeenCalled(); // magnified twelve times over the scope, it would hide the hit
   });
 });
 
@@ -718,7 +718,8 @@ describe('both hands on a ladder (#2603)', () => {
 });
 
 // the weapons on foot, played: a shot needs the game's loop, so the few things it reads for numbers are stand-ins
-function shooting(deps: Partial<PickadollDeps> = {}) {
+// `effects` adds to the stand-in effects, such as a spy on the muzzle flash
+function shooting(deps: Partial<PickadollDeps> = {}, effects: object = {}) {
   const recoilBody = vi.fn(),
     nothing = () => anything,
     fx = new Proxy(
@@ -727,6 +728,7 @@ function shooting(deps: Partial<PickadollDeps> = {}) {
         sightLine: (_y: number, line: object) => Object.assign(line, { x: 0, y: 1.5, z: 0, dx: 1, dy: 0, dz: 0 }),
         gunReachM: 1,
         gunAboveArmM: 0.1,
+        ...effects,
       },
       { get: (t, key) => (key in t ? t[key as keyof typeof t] : nothing) },
     );
@@ -776,6 +778,45 @@ describe('your body and your shots on foot', () => {
     expect(p.state.fired).toBe(1);
     steps(60);
     expect(p.aimShare).toBe(1);
+  });
+
+  it('flashes once at the muzzle for an ordinary shot, and not for a suppressed one or a throw (#3106)', () => {
+    const fired = (id: WeaponId) => {
+      const flash = vi.fn(),
+        // Tysta Tora is Kaparen's own, his in place of the Älgstudsare
+        own = id === WeaponId.TYSTA_TORA ? { ownWeapons: [{ weapon: id, replaces: WeaponId.ALGSTUDSARE }] } : {},
+        { p, pull, letGo, steps } = shooting(own, { flash });
+      expect(p.borrow(id)).toBe(true);
+      steps(2);
+      pull();
+      steps(1);
+      letGo();
+      steps(1);
+      expect(p.state.fired).toBe(1);
+      return flash.mock.calls.length;
+    };
+    expect(fired(WeaponId.ALGSTUDSARE)).toBe(1);
+    expect(fired(WeaponId.TYSTA_TORA)).toBe(0); // so nobody sees where it came from
+    expect(fired(WeaponId.GRANAT)).toBe(0); // it leaves the hand
+  });
+
+  it('throws chips where a shot lands, plain for a round that damages and in the paint of one that paints (#3106)', () => {
+    const landed = (id: WeaponId, ammo?: AmmoId) => {
+      const celImpact = vi.fn(),
+        { p, g, pull, letGo, steps } = shooting({}, { celImpact });
+      expect(p.borrow(id)).toBe(true);
+      if (ammo) g.commands.run(`ammo ${ammo}`, 'script');
+      steps(2);
+      pull();
+      steps(1);
+      letGo();
+      steps(240); // fired level from 1.5 m up, it comes down on the flat ground
+      expect(celImpact).toHaveBeenCalledOnce();
+      const [, paint, sizeK] = celImpact.mock.calls[0]!;
+      return { paint, sizeK };
+    };
+    expect(landed(WeaponId.ALGSTUDSARE, AmmoId.PANG)).toEqual({ paint: null, sizeK: 1 });
+    expect(landed(WeaponId.ALGSTUDSARE)).toEqual({ paint: expect.stringMatching(/^#/), sizeK: 1 });
   });
 
   it('knocks your body back with a heavy shot, the way you fired', () => {
