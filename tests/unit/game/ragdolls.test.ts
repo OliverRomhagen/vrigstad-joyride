@@ -329,6 +329,20 @@ describe('Ragdolls.nudge: a hit on someone already down (#2909)', () => {
     expect(grumbles(toasting, JoltBy.YOUR_KNOCK)).toBe(0);
   });
 
+  it("don't grumble at a kick that costs a star, whose toast shows after the step, but do at one nobody saw", () => {
+    // every roll grumbles, so only the star can keep the line back
+    const kick = (starNow: boolean) => {
+      const rig = downed(starNow);
+      (rig.ragdolls as unknown as { lineRnd: () => number }).lineRnd = () => 0;
+      tick(rig.ragdolls, 3.1); // past the car's crash's STAR_COOL_S
+      const was = rig.stars();
+      rig.ragdolls.nudge(rig.n, 1, 0, 2, JoltBy.YOUR_KNOCK);
+      return { starred: starNow && rig.stars() > was, lines: rig.jolts.filter(j => j.line).length };
+    };
+    expect(kick(true)).toEqual({ starred: true, lines: 0 });
+    expect(kick(false)).toEqual({ starred: false, lines: 1 });
+  });
+
   it('nobody stays down past DOWN_MAX_S from the fall, but a fighter floored for the round still lies there', () => {
     const { ragdolls, n } = downed();
     for (let t = 0; t < DOWN_SHOVE.DOWN_MAX_S + 3 && n.down; t += 0.3) {

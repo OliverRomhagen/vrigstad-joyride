@@ -157,10 +157,12 @@ export class Ragdolls {
   /**
    * You knocked someone over: a star, but at most one every STAR_COOL_S, whether it was your car or a hit on foot (lab
    * melee), so a run of knocks is one crime. A knock-down that gave no star now (nobody saw it) holds no cooldown.
+   * True when it gave a star.
    */
-  costStar(n: Npc) {
-    if (this.starCool > 0) return;
-    if (this.g.knockedDown(n)) this.starCool = STAR_COOL_S;
+  costStar(n: Npc): boolean {
+    if (this.starCool > 0 || !this.g.knockedDown(n)) return false;
+    this.starCool = STAR_COOL_S;
+    return true;
   }
 
   /**
@@ -246,7 +248,9 @@ export class Ragdolls {
     if (!b) return false;
     const len = Math.hypot(dx, dz);
     if (!shoveRagdoll(b.r, len > 1e-6 ? dx / len : 0, len > 1e-6 ? dz / len : 1, speedMs)) return false;
-    if (by === JoltBy.YOUR_KNOCK && !n.fighter) this.costStar(n);
+    // a star's toast shows once the step is over (wanted-reactions.ts), so `toasting` can't tell it is coming yet: a
+    // grumble now would take its place
+    const starred = by === JoltBy.YOUR_KNOCK && !n.fighter && this.costStar(n);
     const { x, z } = ragdollCentre(b.r, this.hips),
       { hearer } = this.g;
     let line: Line | null = null;
@@ -254,6 +258,7 @@ export class Ragdolls {
       by !== JoltBy.OTHER &&
       !n.fighter &&
       this.grumbleS <= 0 &&
+      !starred &&
       !this.g.toasting &&
       (!hearer || Math.hypot(x - hearer.x, z - hearer.z) <= GRUMBLE_NEAR_M) &&
       this.lineRnd() < GRUMBLE_CHANCE
