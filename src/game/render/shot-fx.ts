@@ -47,11 +47,14 @@ const TRAIL_GAP_M = 0.5, // a ball about this far apart along the way: one a fra
 // the cel-shaded flash and impacts (docs/plans/cel-fx.md), on twos as the drift's sparks are: five hot blades out of the
 // muzzle for a step, fanned round the barrel's axis, with a halo; and three small blades off where any round stops,
 // white then orange, with no glow (sparks only for now: a paint ring out of the splat was tried and didn't read)
+// larger and a step longer than the draft's 0.25 m for one step, which seen close in the draft read, but from behind
+// your shoulder in the game went by unseen
 const FLASH_BLADES = 5,
-  FLASH_LEN_M = 0.25,
-  FLASH_THICK_M = 0.045,
+  FLASH_LEN_M = 0.34,
+  FLASH_THICK_M = 0.06,
+  FLASH_STEPS = 2,
   FLASH_FAN_RAD = 0.55, // each blade this far off the barrel's axis
-  FLASH_HALO_M = 0.6,
+  FLASH_HALO_M = 0.8,
   FLASH_HALO_OPACITY = [0.35, 0.8], // by day, in the dark
   HALOS_MAX = 4;
 // the draft's sparks flew off at 2 to 4 m/s: held still at the hit, at its 0.13 m, none could be seen from the firing line
@@ -474,7 +477,7 @@ export class ShotFx {
     const step = Math.floor(this.celS / STEP_S);
     const dark = this.g.dark();
     for (const h of this.halos) {
-      h.halo.visible = Math.floor(h.bornS / STEP_S) === step && this.g.glow();
+      h.halo.visible = step - Math.floor(h.bornS / STEP_S) < FLASH_STEPS && this.g.glow();
       if (h.halo.visible) h.halo.material.opacity = glowOpacity(dark, FLASH_HALO_OPACITY[0], FLASH_HALO_OPACITY[1]);
     }
   }
@@ -680,7 +683,7 @@ export class ShotFx {
         _dir.z,
         FLASH_LEN_M,
         FLASH_THICK_M,
-        1,
+        FLASH_STEPS,
         i % 2 ? HOT_ORANGE : HOT_WHITE,
       );
     }
