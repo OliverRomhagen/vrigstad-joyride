@@ -613,6 +613,7 @@ export class Pickadoll {
   private readonly body = { x: 0, y: 0, z: 0 };
   private readonly lastBody = { x: 0, y: 0, z: 0 };
   private readonly barrel = { x: 0, y: 0, z: 0 }; // where a shot on foot leaves: the end of the gun's barrel as drawn (barrelEnd)
+  private readonly barrelDir = { x: 0, y: 0, z: -1 }; // and the way it points, a unit vector, for a flash to turn with
   private isBarrelInView = false; // that barrel is the gun drawn before your eyes in first person, as barrelEnd last found
   private readonly barrelHit = newHit(); // what stands between your shoulder and the barrel, if anything
   // Entrahaken: the hook in flight and where it left from, the reel once it caught, and the car it caught on, with
@@ -2481,6 +2482,14 @@ export class Pickadoll {
   private barrelEnd(yaw: number) {
     const { muzzle, barrel, world, body, lastBody } = this;
     this.isBarrelInView = this.isScoped ? this.scopedBarrel(barrel) : this.g.firstPersonMuzzle(MUZZLE_AHEAD_M, barrel);
+    {
+      // along the arm as the stance draws it, the kick's tip included, as fire aims the flash
+      const pitch = this.armPitch + this.kickUp * GUN_FEEL.ARM_KICK_K,
+        cp = Math.cos(pitch);
+      this.barrelDir.x = Math.sin(yaw) * cp;
+      this.barrelDir.y = Math.sin(pitch);
+      this.barrelDir.z = -Math.cos(yaw) * cp;
+    }
     if (this.isBarrelInView) {
       // placed with last frame's camera: on with you, or a shot on the run leaves from behind the barrel
       barrel.x += body.x - lastBody.x;
@@ -2618,8 +2627,8 @@ export class Pickadoll {
     const flashK = flashScaleOf(weapon);
     if (flashK && !('suppressed' in weapon && weapon.suppressed) && !this.isScoped && last) {
       const near = at !== null && this.isBarrelInView;
-      // the cel-shaded flash at the muzzle (docs/plans/cel-fx.md): on foot it rides with the barrel, which aiming moves
-      // every frame, and before your eyes it is drawn at the gun's scale there. Its second step is the round's colour
+      // the cel-shaded flash at the muzzle (docs/plans/cel-fx.md): on foot it rides with the barrel and turns with it,
+      // which aiming and the kick move every frame, and before your eyes it is drawn at the gun's scale there. Its second step is the round's colour
       this.g.fx.flash(
         this,
         flashK,
@@ -2630,8 +2639,9 @@ export class Pickadoll {
         dx,
         dy,
         dz,
-        at,
+        at ?? muzzle, // from a car, the window you lean out of, moved on with the car every frame
         near,
+        at && this.barrelDir,
       );
     }
     // feel() ran before this shot, so the gun jerks back now, in the frame the arm tips up and the puff shows

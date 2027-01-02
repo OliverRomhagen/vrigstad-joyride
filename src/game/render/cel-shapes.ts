@@ -124,7 +124,8 @@ const _p = new THREE.Vector3(),
   _m = new THREE.Matrix4(),
   _at = new THREE.Vector3(),
   _r = new THREE.Vector3(),
-  _z = new THREE.Vector3(0, 0, 1);
+  _z = new THREE.Vector3(0, 0, 1),
+  _turn = new THREE.Quaternion();
 
 interface Blade {
   on: boolean;
@@ -134,6 +135,9 @@ interface Blade {
   q: THREE.Quaternion;
   v: THREE.Vector3; // how fast it flies (m/s): a spark moves every frame while its shape keeps to the steps
   ride: Readonly<{ x: number; y: number; z: number }> | null; // a point it moves with every frame (p is then from it), or null
+  // a direction it turns with every frame (a barrel's, a unit vector), or null: p from the ride and q are then as seen
+  // along it, so the blade keeps its place and its angle on the gun as the gun swings
+  turn: Readonly<{ x: number; y: number; z: number }> | null;
   bornS: number;
   len: number;
   thick: number;
@@ -181,6 +185,7 @@ export class CelBlades {
       q: new THREE.Quaternion(),
       v: new THREE.Vector3(),
       ride: null,
+      turn: null,
       bornS: 0,
       len: 0,
       thick: 0,
@@ -191,7 +196,8 @@ export class CelBlades {
   /**
    * A blade from (x, y, z) along (dx, dy, dz), a unit vector, `lenM` long and `thickM` thick, for `steps` steps from
    * `timeS`; with `speedMs`, a spark flying that fast along its direction and falling. With `ride`, a point moved every
-   * frame (a barrel), it keeps its place from that point, so it goes where the gun goes.
+   * frame (a barrel), it keeps its place from that point, so it goes where the gun goes; with `turn` too, the way that
+   * barrel points, it turns as the gun turns.
    */
   add(
     timeS: number,
@@ -207,6 +213,7 @@ export class CelBlades {
     colours: readonly THREE.Color[],
     speedMs = 0,
     ride: Readonly<{ x: number; y: number; z: number }> | null = null,
+    turn: Readonly<{ x: number; y: number; z: number }> | null = null,
   ) {
     const b = this.blades[this.next];
     this.next = (this.next + 1) % this.blades.length;
@@ -218,6 +225,13 @@ export class CelBlades {
     b.ride = ride;
     b.q.setFromUnitVectors(_z, _d.set(dx, dy, dz));
     b.v.copy(_d).multiplyScalar(speedMs);
+    b.turn = ride ? turn : null;
+    if (b.turn) {
+      // as seen along the barrel now, so update can turn it with the barrel
+      _turn.setFromUnitVectors(_z, _r.set(b.turn.x, b.turn.y, b.turn.z)).invert();
+      b.p.applyQuaternion(_turn);
+      b.q.premultiply(_turn);
+    }
     b.bornS = timeS;
     b.len = lenM;
     b.thick = thickM;
@@ -237,12 +251,19 @@ export class CelBlades {
       }
       const rim = b.thick * 0.45, // the rim's margin round the blade
         t = still ? 0 : timeS - b.bornS;
-      _at.copy(b.p).addScaledVector(b.v, t);
+      let q = b.q;
+      _at.copy(b.p);
+      if (b.turn) {
+        _turn.setFromUnitVectors(_z, _r.set(b.turn.x, b.turn.y, b.turn.z));
+        _at.applyQuaternion(_turn);
+        q = _turn.multiply(b.q);
+      }
+      _at.addScaledVector(b.v, t);
       if (b.ride) _at.add(_r.set(b.ride.x, b.ride.y, b.ride.z));
       _at.y -= 0.5 * SPARK_GRAVITY_MS2 * t * t * (b.v.lengthSq() > 0 ? 1 : 0);
-      this.mesh.setMatrixAt(k, _m.compose(_at, b.q, _s.set(b.thick, b.thick, b.len)));
-      _p.set(0, 0, -rim).applyQuaternion(b.q).add(_at); // a little behind the root, so the rim closes its base
-      this.rims.setMatrixAt(k, _m.compose(_p, _q.copy(b.q), _s.set(b.thick + rim, b.thick + rim, b.len + rim * 2.5)));
+      this.mesh.setMatrixAt(k, _m.compose(_at, q, _s.set(b.thick, b.thick, b.len)));
+      _p.set(0, 0, -rim).applyQuaternion(q).add(_at); // a little behind the root, so the rim closes its base
+      this.rims.setMatrixAt(k, _m.compose(_p, _q.copy(q), _s.set(b.thick + rim, b.thick + rim, b.len + rim * 2.5)));
       this.mesh.setColorAt(k, b.colours[Math.min(age, b.colours.length - 1)]);
       k++;
     }

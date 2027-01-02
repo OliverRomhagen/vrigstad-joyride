@@ -98,6 +98,29 @@ describe('CelBlades (render/cel-shapes.ts)', () => {
     expect(at.setFromMatrixPosition(m).x).toBeCloseTo(11.5);
   });
 
+  it('turns a riding blade with the way its barrel points, keeping its place and angle on it', () => {
+    const scene = new THREE.Scene(),
+      blades = new CelBlades(scene, 8),
+      mesh = scene.children.find(
+        c => c instanceof THREE.InstancedMesh && c.material.side !== THREE.BackSide,
+      ) as THREE.InstancedMesh,
+      barrel = { x: 0, y: 0, z: 0 },
+      dir = { x: 0, y: 0, z: -1 }, // the gun points north
+      at = new THREE.Vector3(),
+      q = new THREE.Quaternion(),
+      m = new THREE.Matrix4();
+    blades.add(0, 0, 0, -0.5, 0, 0, -1, 0.25, 0.045, 2, [new THREE.Color()], 0, barrel, dir);
+    dir.x = 1; // the gun swung to point east
+    dir.z = 0;
+    blades.update(STEP * 0.5);
+    mesh.getMatrixAt(0, m);
+    m.decompose(at, q, new THREE.Vector3());
+    expect(at.x).toBeCloseTo(0.5);
+    expect(at.z).toBeCloseTo(0);
+    const along = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+    expect(along.x).toBeCloseTo(1);
+  });
+
   it('rims its blades in the colour it is given', () => {
     const scene = new THREE.Scene(),
       ink = new THREE.Color(0.1, 0.1, 0.2);

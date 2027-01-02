@@ -135,10 +135,14 @@ export interface ShotFxDeps {
   dark(): number; // how dark it is, 0 by day to 1 at night: the halo is strongest in the dark
 }
 
-/** A muzzle's halo: shown from `bornS`, the effects' own clock (s), `off` from the barrel it rides with, if any. */
+/**
+ * A muzzle's halo: shown from `bornS`, the effects' own clock (s), `off` from the barrel it rides with, if any, and with
+ * `turn`, the way that barrel points, that far out along it.
+ */
 interface CelShown {
   bornS: number;
   ride: Readonly<{ x: number; y: number; z: number }> | null;
+  turn: Readonly<{ x: number; y: number; z: number }> | null;
   off: THREE.Vector3;
 }
 
@@ -278,7 +282,7 @@ export class ShotFx {
       const halo = glowLook.halo(col(HOT.ORANGE));
       halo.visible = false;
       g.scene.add(halo);
-      this.halos.push({ bornS: -Infinity, halo, ride: null, off: new THREE.Vector3() });
+      this.halos.push({ bornS: -Infinity, halo, ride: null, turn: null, off: new THREE.Vector3() });
     }
     const max = g.coarse ? SPLATS_MAX_COARSE : SPLATS_MAX;
     this.stuckMax = g.coarse ? STUCK_MAX_COARSE : STUCK_MAX;
@@ -524,7 +528,10 @@ export class ShotFx {
       h.halo.visible = step - Math.floor(h.bornS / STEP_S) < FLASH_STEPS && this.g.glow();
       if (!h.halo.visible) continue;
       h.halo.material.opacity = glowOpacity(dark, FLASH_HALO_OPACITY[0], FLASH_HALO_OPACITY[1]);
-      if (h.ride) h.halo.position.set(h.ride.x, h.ride.y, h.ride.z).add(h.off);
+      if (h.turn && h.ride) {
+        const out = h.off.length();
+        h.halo.position.set(h.ride.x + h.turn.x * out, h.ride.y + h.turn.y * out, h.ride.z + h.turn.z * out);
+      } else if (h.ride) h.halo.position.set(h.ride.x, h.ride.y, h.ride.z).add(h.off);
     }
   }
 
@@ -714,7 +721,8 @@ export class ShotFx {
    * A shot leaves `shooter`'s muzzle at (x, y, z) along (dx, dy, dz), a unit vector: four inked blades fanned round the
    * barrel's axis for FLASH_STEPS, white and then `colour` (the round's, paled), drawn `k` times their own size (0.6 to
    * 1.4, flashScale; the fan's angle and the halo keep theirs), and a halo in that colour when the glow setting is on. With `ride`, the barrel, moved every frame,
-   * it goes where the gun goes rather than hanging where the shot left. `isNear` is your own in first person: at the
+   * it goes where the gun goes rather than hanging where the shot left, and with `turn`, the way the barrel points, also
+   * every frame, it turns with the gun as you aim and it kicks. `isNear` is your own in first person: at the
    * gun's scale there (viewScale), drawn over it, and with no halo, which so close would cover the view. One a step at
    * most for each `shooter` (FlashGate).
    */
@@ -730,6 +738,7 @@ export class ShotFx {
     dz: number,
     ride: Readonly<{ x: number; y: number; z: number }> | null = null,
     isNear = false,
+    turn: Readonly<{ x: number; y: number; z: number }> | null = null,
   ) {
     if (!this.flashGate.pass(shooter, Math.floor(this.celS / STEP_S))) return;
     const size = k * (isNear ? this.g.viewScale() : 1),
@@ -768,6 +777,7 @@ export class ShotFx {
         steps,
         0,
         ride,
+        turn,
       );
     }
     if (isNear || !this.g.glow()) return;
@@ -778,6 +788,7 @@ export class ShotFx {
     h.halo.scale.setScalar(FLASH_HALO_M);
     h.halo.material.color.copy(this.pale(colour));
     h.ride = ride;
+    h.turn = ride ? turn : null;
     if (ride) h.off.set(h.halo.position.x - ride.x, h.halo.position.y - ride.y, h.halo.position.z - ride.z);
   }
 
