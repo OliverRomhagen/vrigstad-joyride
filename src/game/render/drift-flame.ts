@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import {
   abs,
   cameraWorldMatrix,
+  ceil,
   clamp,
   cos,
   floor,
@@ -57,7 +58,7 @@ const BALLS_MAX = 18,
   BALL_M = [0.08, 0.14], // a fireball's size (radius), rolled between these, a fifth bigger for each turbo step
   BALL_LIFE_S = [0.6, 0.9],
   BALL_MS = [2.5, 5], // how fast one leaves the pipe
-  BALL_QUAD = 4, // its puff's side, a share of its radius: the outer third of the soft disc is cut off (BALL_STEPS)
+  BALL_QUAD = 4, // its puff's side, a share of its radius: the outer third of the soft disc is cut off (BALL_CUT)
   BALL_RISE = [1.2, 1.8], // how fast it rises (m/s²): as fire, then faster as smoke
   // a fireball's colour and opacity by the share of its life gone: the core, orange, red, then smoke that thins out in
   // three steps; steps, not a fade. Sheer throughout, so it reads as gas: none of it is ever drawn solid
@@ -71,7 +72,8 @@ const BALLS_MAX = 18,
   ] as const,
   FIRE_UNTIL = 0.46, // the share of its life it's fire, before the smoke
   BALL_SOLID = 0.6, // a band this opaque or more is fire, with the dark red rim round its puff
-  BALL_STEPS = 3; // the puff's opacity, from its middle out, in this many hard steps: a cel puff, not a blur
+  BALL_STEPS = 3, // the puff's opacity, from its middle out, in this many hard steps: a cel puff, not a blur
+  BALL_CUT = 1 / 3; // the soft disc's alpha below which nothing is drawn; the steps share what is above it
 const RING_S = 0.28, // the ring the boost kicks out lasts this long,
   RING_M = [0.2, 1.1]; // growing between these (m, radius)
 const HALO_M = 1.4,
@@ -367,7 +369,7 @@ function ballMaterial(tex: THREE.Texture, at: THREE.InstancedBufferAttribute, lo
     up: N = (cameraWorldMatrix as N).element(1).xyz;
   m.positionNode = where.xyz.add(right.mul(positionGeometry.x).add(up.mul(positionGeometry.y)).mul(where.w));
   const soft: N = texture(tex, uv()).a,
-    banded = floor(soft.mul(BALL_STEPS)).div(BALL_STEPS),
+    banded = ceil(clamp(soft.sub(BALL_CUT).div(1 - BALL_CUT), 0, 1).mul(BALL_STEPS)).div(BALL_STEPS),
     rim = banded.lessThan(1.5 / BALL_STEPS).and(shade.w.greaterThanEqual(BALL_SOLID));
   m.colorNode = select(rim, uniform(col(FIRE_HEX.rim)), shade.xyz);
   m.opacityNode = banded.mul(shade.w);
