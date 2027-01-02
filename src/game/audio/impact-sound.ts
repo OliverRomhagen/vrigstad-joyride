@@ -77,6 +77,15 @@ export class ImpactSound {
     );
   }
 
+  /** Glass burst at (x, y, z), `hardness` 0 to 1: a pane of a bus shelter's, by your car, a shot or a swing (glass-panes.ts). */
+  paneBroke(x: number, y: number, z: number, hardness: number) {
+    const { at } = this;
+    at.x = x;
+    at.y = y;
+    at.z = z;
+    this.player.play(IMPACT_SOUND[IMPACT.GLASS], { [GAME_INPUT.IMPACT]: hardness }, at);
+  }
+
   /** A person at (x, z) knocked down, or the player run over, by a car at `speedMs`. */
   knockDown(x: number, z: number, speedMs: number) {
     this.hit(IMPACT.PERSON, personHardness(Math.abs(speedMs)), x, z, PERSON_UP_M);

@@ -1119,6 +1119,27 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test("a shot breaks a pane of a bus shelter's glass (#3057)", async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
+    // 6 m south of a shelter, facing it, the Pickadoll in your hands: the PR's playtest spot (#3088)
+    const lines = encodeURIComponent('give pickadoll;weapon pickadoll');
+    await page.goto(`/play/?dev&clouds=off&sunrays=off&veg=low&at=248.8,-100.6,0,0.35&time=12&cycle=off&cmd=${lines}`);
+    await pressStart(page);
+    // a shot meets the glass through Rapier's ray cast, which loads after the page
+    await expect
+      .poll(async () => (await state(page)).pickadoll?.throughPhysics ?? false, { timeout: 60_000 })
+      .toBe(true);
+    await expect.poll(async () => (await state(page)).pickadoll?.weapon).toBe('pickadoll');
+    await frames(page, 3); // the lab waits a frame after Start, and a pull before it is ready is dropped
+    expect((await state(page)).glassBroken).toBe(0);
+    await page.keyboard.down('KeyX');
+    await expect.poll(async () => (await state(page)).pickadoll.fired).toBeGreaterThan(0);
+    await page.keyboard.up('KeyX');
+    await expect.poll(async () => (await state(page)).glassBroken).toBeGreaterThan(0);
+    expect(errors).toEqual([]);
+  });
+
   test('the sniper aims through a scope and its shot lands, the weapon wheel opens on Q and picks by drag, and a held trigger waits for a fresh pull', async ({
     page,
   }) => {
