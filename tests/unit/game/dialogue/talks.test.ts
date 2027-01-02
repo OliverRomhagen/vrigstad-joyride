@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Outcome } from '#game/commands';
+import { Commands, type Outcome } from '#game/commands';
 import { type Conversation, Fact } from '#game/dialogue/conversation';
 import { TalkMemories } from '#game/dialogue/memories';
 import { TALK_REFUSAL, TalkCommand, type Talker, Talks } from '#game/dialogue/talks';
@@ -102,13 +102,16 @@ describe('a talk', () => {
   it('runs anyone’s conversation through one answer command', () => {
     const { talks, memories } = setup();
     const registered: string[] = [];
-    talks.registerCommands({
-      register: name => {
-        registered.push(name);
-        return () => {};
+    talks.registerCommands(
+      {
+        register: name => {
+          registered.push(name);
+          return () => {};
+        },
       },
-    });
-    expect(registered).toEqual([TalkCommand.ANSWER]);
+      [TEST.id],
+    );
+    expect(registered).toEqual([TalkCommand.ANSWER, TalkCommand.FORGET, TalkCommand.FRESH]);
     const a = talker(0, 'A'),
       b = talker(1, 'B');
     talks.start(a);
@@ -118,5 +121,40 @@ describe('a talk', () => {
     expect(talks.with).toBe(b);
     expect(talks.answer(1)).toBe('You: ”a-yes” B: ”bye”');
     expect(memories.of(TEST.id).met).toBe(true);
+  });
+});
+
+describe('the console’s talk-forget and talk-fresh', () => {
+  const met = () => {
+    const t = setup(),
+      commands = new Commands();
+    t.talks.registerCommands(commands, [TEST.id, 'other']);
+    t.talks.start(talker(0, 'A'));
+    t.memories.of('other').met = true;
+    t.memories.keep();
+    return { ...t, commands };
+  };
+
+  it('forgets one character, or all of them', () => {
+    const one = met();
+    expect(one.commands.execute('talk-forget test')).toMatchObject({ ok: true, text: 'test has forgotten you.' });
+    expect(one.memories.of(TEST.id).met).toBe(false);
+    expect(one.memories.of('other').met).toBe(true);
+    const all = met();
+    expect(all.commands.execute('talk-forget')).toMatchObject({ ok: true, text: 'Everyone has forgotten you.' });
+    expect(all.memories.of(TEST.id).met).toBe(false);
+    expect(all.memories.of('other').met).toBe(false);
+  });
+
+  it('refuses a name nobody has', () => {
+    const { commands, memories } = met();
+    expect(commands.execute('talk-forget nobody').ok).toBe(false);
+    expect(memories.of(TEST.id).met).toBe(true);
+  });
+
+  it('starts one fresh for the visit', () => {
+    const { commands, memories } = met();
+    expect(commands.execute('talk-fresh test').ok).toBe(true);
+    expect(memories.of(TEST.id).met).toBe(false);
   });
 });

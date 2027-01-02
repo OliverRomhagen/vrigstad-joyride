@@ -7,6 +7,8 @@ import type { Cat } from '#game/cats';
 import { choice, command, optional } from '#game/command-args';
 import { type Call, Commands, REFUSAL, refuse, reloading, splitLines } from '#game/commands';
 import { makeClock, makePace, registerDayCommands } from '#game/day-cycle';
+import { TalkMemories } from '#game/dialogue/memories';
+import { Talks, type TalksDeps } from '#game/dialogue/talks';
 import { Drops } from '#game/drops';
 import { registerWalletCommands } from '#game/economy';
 import { newHealth, registerHealthCommands } from '#game/health';
@@ -398,6 +400,10 @@ describe('built-in macros', () => {
     );
     // the day's cans on an empty village, for the pant mode's `cans here`
     registerCanCommands(commands, rollCans(0), { x: 0, z: 0 });
+    // Pastorn's memory of you, for the pastorn mode's `talk-fresh`
+    new Talks({ memories: new TalkMemories(() => memory()) } as unknown as TalksDeps).registerCommands(commands, [
+      'pastorn',
+    ]);
     // car and enter stand in for Fleet's and Actions', which need a whole world; their names are pinned by their own tests
     // (cars.test.ts, actions.test.ts), and the model a built-in parks has to be one of the game's vehicles
     commands.register(

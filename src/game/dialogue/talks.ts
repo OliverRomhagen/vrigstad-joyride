@@ -5,7 +5,7 @@
 // yours, not theirs (memories.ts), by conversation id.
 //
 // Plain data and rules, no DOM: main.ts shows the answers on the menu plate.
-import { command, int } from '#game/command-args';
+import { choice, command, int, optional } from '#game/command-args';
 import type { Commands, Outcome } from '#game/commands';
 import { refuse } from '#game/commands';
 import { INTERACTION_REFUSAL } from '#game/interactions';
@@ -24,8 +24,9 @@ import type { TalkMemories } from './memories';
 /** the menu plate's kind while a conversation's answers show (menu.ts) */
 export const TALK_MENU_KIND = 'talk';
 
-/** the command an answer on the menu plate runs */
-export const TalkCommand = { ANSWER: 'answer' } as const;
+/** the command an answer on the menu plate runs, and the two for what characters remember of you (#3129): not
+ * subcommands of `talk`, which is what E does beside someone in the street */
+export const TalkCommand = { ANSWER: 'answer', FORGET: 'talk-forget', FRESH: 'talk-fresh' } as const;
 
 /** Why an answer wasn't given, by name (`outcome.code`), beside the sentence shown. */
 export const TALK_REFUSAL = {
@@ -56,7 +57,7 @@ export interface TalksDeps {
   /** a seeded roll, 0 … 1, for which of a set of lines is said */
   roll(): number;
   /** what each character remembers of you, saved between visits */
-  memories: Pick<TalkMemories, 'of' | 'keep'>;
+  memories: Pick<TalkMemories, 'of' | 'keep' | 'forget' | 'fresh'>;
   speech: Pick<Speech, 'say' | 'hush'>;
   /** shows the answers you can give to `talk`, from `who` (the menu plate), or closes them with null */
   show(talk: TalkStep | null, who: Talker): void;
@@ -140,8 +141,9 @@ export class Talks {
     if (who) this.g.speech.hush(who.speaker.kind, who.speaker.id);
   }
 
-  /** The player's `answer`, for whoever they are talking to. */
-  registerCommands(commands: Pick<Commands, 'register'>) {
+  /** The player's `answer`, for whoever they are talking to, and `talk-forget` and `talk-fresh` for what the
+   * characters of `conversations` remember of them. */
+  registerCommands(commands: Pick<Commands, 'register'>, conversations: readonly string[]) {
     commands.register(
       TalkCommand.ANSWER,
       command({
@@ -151,6 +153,31 @@ export class Talks {
         access: 'player',
         args: [int('n', { min: 1, max: ANSWERS_MAX })],
         run: ({ n }) => this.answer(n),
+      }),
+    );
+    commands.register(
+      TalkCommand.FORGET,
+      command({
+        help: 'make a character, or everyone, forget you, in what is saved too',
+        examples: ['talk-forget', 'talk-forget pastorn'],
+        args: [optional(choice('who', conversations))],
+        run: ({ who }) => {
+          const cleared = this.g.memories.forget(who);
+          const line = who ? `${who} has forgotten you.` : 'Everyone has forgotten you.';
+          return cleared ? line : `${line} Only for this visit: the save couldn’t be changed.`;
+        },
+      }),
+    );
+    commands.register(
+      TalkCommand.FRESH,
+      command({
+        help: 'meet a character as a stranger for this visit; what is saved stays',
+        examples: ['talk-fresh pastorn'],
+        args: [choice('who', conversations)],
+        run: ({ who }) => {
+          this.g.memories.fresh(who);
+          return `${who} takes you for a stranger until you load the page again.`;
+        },
       }),
     );
   }

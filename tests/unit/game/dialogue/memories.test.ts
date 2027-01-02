@@ -65,4 +65,63 @@ describe('what the characters remember of you', () => {
     memories.keep();
     expect(memories.of('pastorn').met).toBe(true);
   });
+
+  it('forgets a character for good, in the object already handed out too', () => {
+    const s = storage(),
+      memories = new TalkMemories(() => s),
+      pastorn = memories.of('pastorn');
+    pastorn.met = true;
+    pastorn.flags.push('asked-bible');
+    memories.of('gunnar').met = true;
+    memories.keep();
+    expect(memories.forget('pastorn')).toBe(true);
+    expect(pastorn).toEqual(NEVER_MET);
+    const again = new TalkMemories(() => s);
+    expect(again.of('pastorn')).toEqual(NEVER_MET);
+    expect(again.of('gunnar').met).toBe(true);
+  });
+
+  it('forgets every character, one not asked about this visit too', () => {
+    const s = storage('{"v":1,"talks":{"pastorn":{"met":true,"flags":[]},"gunnar":{"met":true,"flags":[]}}}'),
+      memories = new TalkMemories(() => s),
+      pastorn = memories.of('pastorn');
+    expect(memories.forget()).toBe(true);
+    expect(pastorn).toEqual(NEVER_MET);
+    expect(new TalkMemories(() => s).of('gunnar')).toEqual(NEVER_MET);
+  });
+
+  it('says when the save stays as it was', () => {
+    const newer = '{"v":2,"talks":{}}',
+      s = storage(newer);
+    expect(new TalkMemories(() => s).forget()).toBe(false);
+    expect(s.data.get(MEMORIES_KEY)).toBe(newer);
+    const blocked = new TalkMemories(() => {
+      throw new Error('blocked');
+    });
+    const pastorn = blocked.of('pastorn');
+    pastorn.met = true;
+    expect(blocked.forget()).toBe(false);
+    expect(pastorn).toEqual(NEVER_MET); // forgotten for this visit all the same
+  });
+
+  it('starts fresh for a visit without losing what is saved', () => {
+    const s = storage('{"v":1,"talks":{"pastorn":{"met":true,"flags":["a"]}}}'),
+      memories = new TalkMemories(() => s),
+      pastorn = memories.of('pastorn');
+    memories.fresh('pastorn');
+    expect(pastorn).toEqual(NEVER_MET);
+    pastorn.met = true;
+    pastorn.flags.push('b');
+    memories.keep();
+    // what was saved doesn't come back into this visit's, and isn't lost from the save either
+    expect(pastorn).toEqual({ met: true, flags: ['b'] });
+    expect(new TalkMemories(() => s).of('pastorn').flags.sort()).toEqual(['a', 'b']);
+  });
+
+  it('starts fresh one not asked about yet', () => {
+    const s = storage('{"v":1,"talks":{"pastorn":{"met":true,"flags":[]}}}'),
+      memories = new TalkMemories(() => s);
+    memories.fresh('pastorn');
+    expect(memories.of('pastorn')).toEqual(NEVER_MET);
+  });
 });
