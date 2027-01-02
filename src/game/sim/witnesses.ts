@@ -29,6 +29,11 @@ export interface DeedSpec {
   /** the share of those who saw it whose nerve fails: they run instead of calling */
   scaredShare: number;
   /**
+   * of those whose nerve held, the share who call at all; the rest let it be and go back to what they did, and let that
+   * kind be for DECLINED_S. 1 for a crime nobody shrugs off; rolled only when under 1, so those deeds roll as before
+   */
+  callShare: number;
+  /**
    * one of this kind within this long (s) of the deed's first raising is that deed, wherever it is: a car through a
    * group, as the ragdolls' one star a crash counts it (STAR_COOL_S). null: `sameM`, `DEED_SAME_S` and `DEED_MAX_S`
    * decide
@@ -42,9 +47,29 @@ export interface DeedSpec {
 }
 
 export const DEED_SPECS: Readonly<Record<DeedKind, Readonly<DeedSpec>>> = {
-  [DeedKind.CAR_TAKEN]: { heard: null, callS: 6, scaredShare: 0.1, crashS: null, sameM: 6 },
-  [DeedKind.KNOCK_DOWN]: { heard: NoiseKind.CRASH, callS: 3, scaredShare: 0.3, crashS: 3, sameM: 6 },
-  [DeedKind.SHOT]: { heard: NoiseKind.SHOT, callS: 3, scaredShare: 0.5, crashS: null, sameM: Number.POSITIVE_INFINITY },
+  [DeedKind.CAR_TAKEN]: { heard: null, callS: 6, scaredShare: 0.1, callShare: 1, crashS: null, sameM: 6 },
+  [DeedKind.KNOCK_DOWN]: { heard: NoiseKind.CRASH, callS: 3, scaredShare: 0.3, callShare: 1, crashS: 3, sameM: 6 },
+  [DeedKind.SHOT]: {
+    heard: NoiseKind.SHOT,
+    callS: 3,
+    scaredShare: 0.5,
+    callShare: 1,
+    crashS: null,
+    sameM: Number.POSITIVE_INFINITY,
+  },
+  // smashed glass: heard only as far as glass carries, and about a third of those who see it bother to call (one witness
+  // calls 0.9 × 0.35 ≈ 0.32 of the time, a shot's 0.5, systems-designer); a run of panes at one shelter is one deed
+  [DeedKind.VANDALISM]: { heard: NoiseKind.GLASS, callS: 6, scaredShare: 0.1, callShare: 0.35, crashS: null, sameM: 6 },
+};
+
+/** one who chose not to call about a kind of deed lets that kind be this long (s): a slow smashing of one shelter is one
+ * roll for them, not one per pane */
+export const DECLINED_S = 20;
+
+/** Whether one whose nerve held calls about a deed of `kind` at all (DeedSpec.callShare), on the witnesses' `roll`. */
+export const callsAbout = (kind: DeedKind, roll: () => number): boolean => {
+  const share = DEED_SPECS[kind].callShare;
+  return share >= 1 || roll() < share;
 };
 
 /** the call of someone your shot hit takes this long, on average (s): quicker than one about a shot they only saw */
@@ -399,6 +424,8 @@ export const WitnessStep = {
   CALLING: 'calling',
   /** frozen long enough, nerve failed: started running */
   SCARED: 'scared',
+  /** frozen long enough, nerve held, but they let it be (DeedSpec.callShare): back to what they did */
+  DECLINED: 'declined',
   /** the call got through: the caller gives the star for the deed, if nobody's call did yet */
   CALLED: 'called',
   /** reached within `CALL_DROP_M` mid-call from farther off, or the deed was forgotten: the call is dropped */
@@ -456,6 +483,11 @@ export function stepWitness(
         w.s = SCARED_S;
         w.nextDeedId = 0; // running, they call about nothing
         return WitnessStep.SCARED;
+      }
+      if (!w.isVictim && !callsAbout(deed.kind, roll)) {
+        w.mode = WitnessMode.NONE;
+        w.deedId = 0;
+        return WitnessStep.DECLINED;
       }
       startCalling(w, deed, roll);
       return WitnessStep.CALLING;

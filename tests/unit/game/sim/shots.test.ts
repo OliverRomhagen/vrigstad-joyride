@@ -9,15 +9,19 @@ import {
   blastPush,
   firesShot,
   flightPath,
+  flyOnThrough,
   GRAVITY_MS2,
   HitKind,
   isAimTarget,
   isLoudShot,
+  keepShotBefore,
   knockbackOf,
   knocksDown,
   MUZZLE_M,
   muzzleAboveFeetM,
   newHit,
+  newShotBefore,
+  OPENING_PASS_M,
   onHead,
   SCATTER_LOB_M,
   type Shot,
@@ -399,6 +403,23 @@ describe('a grenade at rest', () => {
   });
 });
 
+describe('a shot flying on through an opening (#3057)', () => {
+  it('flies on as its step began, past the frame, its bounce and its new target undone', () => {
+    const s: Shot = { ...shot(), home: null },
+      before = newShotBefore();
+    keepShotBefore(s, before);
+    const v = { vx: s.vx, vy: s.vy, vz: s.vz };
+    // the step bounced it back off the frame and locked a homing pea onto something new
+    Object.assign(s, { vz: -s.vz, bounced: 1, ageS: 0, home: { x: 1, z: -9 } });
+    flyOnThrough(s, before, { x: 0, y: 1, z: -10 });
+    expect({ vx: s.vx, vy: s.vy, vz: s.vz }).toEqual(v);
+    expect(s.bounced).toBe(0);
+    expect(s.home).toBeNull();
+    expect(Math.hypot(s.x, s.y - 1, s.z + 10)).toBeCloseTo(OPENING_PASS_M, 9); // along its way, past the frame
+    expect(s.z).toBeLessThan(-10);
+  });
+});
+
 describe('flightPath', () => {
   it('ends where the shot itself lands, with the points on its way there', () => {
     const w = world({ collide: () => false }),
@@ -420,6 +441,35 @@ describe('flightPath', () => {
     // thrown level at 15 m/s from 1.35 m, it first lands about 7.9 m out, and rests further on
     expect(-points[(n - 1) * 3 + 2]).toBeGreaterThan(7.9);
     expect(-points[(n - 1) * 3 + 2]).toBeLessThan(14);
+  });
+
+  // a shelter's frame across the way north, at z = −5, from 0.2 m to 2.2 m up: a prop to the ray cast
+  const frame: NonNullable<ShotWorld['cast']> = (x0, y0, z0, x1, y1, z1, out) => {
+    if (!(z0 > -5 && z1 <= -5)) return null;
+    const t = (z0 + 5) / (z0 - z1),
+      y = y0 + (y1 - y0) * t;
+    if (y < 0.2 || y > 2.2) return null;
+    Object.assign(out, { kind: HitKind.PROP, target: 0, x: x0 + (x1 - x0) * t, y, z: -5, nx: 0, ny: 0, nz: 1 });
+    return out;
+  };
+
+  it("shows a throw flying on through a shelter's opening, and bouncing off its frame elsewhere (#3057)", () => {
+    const GRANAT = WEAPONS.findIndex(w => w.id === WeaponId.GRANAT),
+      endOf = (opening?: ShotWorld['opening']) => {
+        const points: number[] = [],
+          n = flightPath(
+            shot(GRANAT),
+            world({ collide: () => false, cast: frame, opening }),
+            1 / 20,
+            64,
+            points,
+            newHit(),
+          );
+        return -points[(n - 1) * 3 + 2];
+      };
+    expect(endOf()).toBeLessThan(5); // off the frame, back the way it came
+    expect(endOf(() => false)).toBeLessThan(5);
+    expect(endOf(hit => hit.kind === HitKind.PROP)).toBeGreaterThan(7.9); // through, to where it lands beyond
   });
 
   it('never gives more points than asked for', () => {
