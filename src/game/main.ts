@@ -1394,7 +1394,7 @@ places.registerCommands(commands, (x, z, name, h, car) => { leaveHouse(); if (cr
     frisor: salonGoTarget(game, () => actions.offFirst),   // go frisor: inside, behind the chair, facing it and the mirror (#2924); refused in a car, which couldn't get out of the room
     tallasen: { x: A_PLAN.x, z: A_PLAN.z, h: A_PLAN.angle, name: 'the centre spot at Tallåsen' },   // go tallasen: on the A-plan, facing the north goal (#2530)
     slattsjon: { x: -164.1, z: -675.6, h: 0.48, name: "Slättsjön's south shore" },   // go slattsjon: on the grass facing the lake, where its bed slopes gently down to deep enough to swim 6 m out (#92)
-    pastorn: () => { const p = pastornTalk.pose, a = p.h + GO_PASTORN_SIDE_RAD; return { x: p.x + Math.sin(a) * GO_PASTORN_M, z: p.z - Math.cos(a) * GO_PASTORN_M, h: a + Math.PI - GO_PASTORN_SIDE_RAD / 2, name: 'Pastorn, by the church tower' }; },   // go pastorn: in reach in front of him wherever he strolls, a little to his side so you don't hide him from the camera, facing him
+    pastorn: () => { const p = pastornTalk.pose, a = p.h + GO_PASTORN_SIDE_RAD; return { x: p.x + Math.sin(a) * GO_PASTORN_M, z: p.z - Math.cos(a) * GO_PASTORN_M, h: a + Math.PI - GO_PASTORN_SIDE_RAD / 2, name: 'Pastorn, by the church tower' }; },   // go pastorn: in reach in front of her wherever she strolls, a little to her side so you don't hide her from the camera, facing her
     vaxjovagen: { x: -42, z: 350, h: Math.atan2(-16, -36), name: 'Växjövägen, heading out of the village' },   // go vaxjovagen: south of the houses, facing down the road out, where three stars set a roadblock ahead (#2764)
     traffic: () => { if (game.ride) return refuse(GO_REFUSAL.IN_CAR, actions.offFirst); const at = fleet.stopNearestTraffic(player);   // go traffic: on foot at a traffic car's driver's door, where it waits for you to take it (#1763)
       return at ? { ...at, name: "a traffic car's door" } : refuse(GO_REFUSAL.NO_TRAFFIC, 'No traffic to go to.'); },
@@ -1463,8 +1463,8 @@ const gateways = new Gateways({ sites: gatewaySites, player, game, labOn: id => 
   storage: () => localStorage, plate: $('mode-on'), modeNow, hostIn: s => s.gateway.id !== GatewayId.ARENA || gillet.atPost });   // Gunnar's E and ring only while he's at his post: his notice at Torget stays open
 const standOnAt = (x: number, z: number) => Math.max(groundAt(x, z) + pavilionFloorAt(x, z), cottageStepAt(x, z, groundAt) ?? -Infinity);   // the ground, the range pavilion's board floor or the cottage's step, which Gunnar stands on (the player still stands in them)
 const gunnarMeshes = new GunnarMeshes({ scene, host: () => gillet.host, doorway: GILLET_DOORWAY, standAt: standOnAt, sillY: cottageSillAt(groundAt), nowS: () => loop.drawnS });   // him walking, and through the cottage's door
-// Pastorn strolls about in front of the church tower, and E beside him starts his conversation: his line in a bubble, your answers on the menu plate (#719, src/game/pastorn.ts)
-const GO_PASTORN_M = 2.2, GO_PASTORN_SIDE_RAD = 0.6, TALK_NIGHT_DARK = 0.5, PASTORN_KERB_CLEAR_M = 0.3, PASTORN_GRAVE_ROOM_M = 0.05;   // go pastorn puts you this far from him (m), this far round from his front (rad), in his reach (PASTORN_REACH_M), looking a little past him so he isn't behind you on screen; a conversation counts it as night from half dark (the street lamps’ dark, 0–1); he keeps as far off a carriageway's edge as Dragen does (KERB_CLEAR_M in knallen-lab.ts, m), and this much room round the stones and walls beyond his body (m)
+// Pastorn strolls about in front of the church tower, and E beside her starts her conversation: her line in a bubble, your answers on the menu plate (#719, src/game/pastorn.ts)
+const GO_PASTORN_M = 2.2, GO_PASTORN_SIDE_RAD = 0.6, TALK_NIGHT_DARK = 0.5, PASTORN_KERB_CLEAR_M = 0.3, PASTORN_GRAVE_ROOM_M = 0.05;   // go pastorn puts you this far from her (m), this far round from her front (rad), in her reach (PASTORN_REACH_M), looking a little past her so she isn't behind you on screen; a conversation counts it as night from half dark (the street lamps’ dark, 0–1); she keeps as far off a carriageway's edge as Dragen does (KERB_CLEAR_M in knallen-lab.ts, m), and this much room round the stones and walls beyond her body (m)
 const pastornSolids = new BuildingIndex({ b: [] }), pastornAt = { x: 0, z: 0 };   // the churchyard's wall and stones and the landmarks' own solids, as the map draws them: the same for every player all day, unlike the live buildings, where houses are built
 for (const { p } of standingSolids) pastornSolids.addSolid(p);
 const pastornStands = (x: number, z: number) => { const near = roads.nearestRoad(x, z); if (inWater(x, z) || (near.ri >= 0 && R[near.ri].c <= RoadClass.SERVICE && near.d < PASTORN_KERB_CLEAR_M)) return false; pastornAt.x = x; pastornAt.z = z; return !pastornSolids.collide(pastornAt, PASTORN_BODY_R_M + PASTORN_GRAVE_ROOM_M); };   // off the carriageway, out of the water and clear of the graves, from the map as drawn, as Dragen's roam is (knallen-lab.ts); collide moves the point it is given, hence the scratch
@@ -1473,8 +1473,8 @@ const talks = new Talks({ facts: { [Fact.NIGHT]: () => streetLamps.dark >= TALK_
 talks.registerCommands(commands);
 const pastornTalk: Pastorn = new Pastorn({ you: () => (game.ride ?? player), onFoot: () => !game.ride && !places.inside && !isDown(knockdown), riding: () => !!game.ride, inside: () => !!places.inside, knockedDown: () => isDown(knockdown), offFirst: () => actions.offFirst, talks, canStand: pastornStands });
 pastornTalk.registerCommands(commands);
-buildings.addBarrier(pastornTalk);   // his body, which you, the crowd and the cars stop at, as Galne Gunnar's
-const pastornMeshes = new PastornMeshes({ scene, pose: () => pastornTalk.pose, talking: () => pastornTalk.talking, groundAt, nowS: () => loop.drawnS });   // him strolling, and talking with his hand up
+buildings.addBarrier(pastornTalk);   // her body, which you, the crowd and the cars stop at, as Galne Gunnar's
+const pastornMeshes = new PastornMeshes({ scene, pose: () => pastornTalk.pose, talking: () => pastornTalk.talking, groundAt, nowS: () => loop.drawnS });   // her strolling, and talking with her hand up
 placeGatewayHosts({ scene, sites: gatewaySites.filter(gateways.shows), groundAt: standOnAt }); // what shows to you: in a room, a lab's gateway only with its lab on
 placeNoteBoards({ scene, sites: gatewaySites.filter(gateways.shows), groundAt, doc: document });   // the notes pinned up at their gateways: Gunnar's at Torget
 
@@ -1776,7 +1776,7 @@ loop.addStepUpdate(dt => { const you = game.ride ?? player; youHeard.x = you.x; 
 loop.addStepUpdate(() => { const c = game.ride ?? player; if (game.started && waypoint.arrive(c.x, c.z)) toast('You have arrived.', 2.5); });   // reaching the waypoint clears it (#1236)
 loop.addStepUpdate(dt => speech.step(dt), PerfSection.PEOPLE);   // a line said for its time is over
 const textScale = () => settings.get(SETTINGS.TEXT_SIZE);
-const pastornSpot = { get x() { return pastornTalk.pose.x; }, get z() { return pastornTalk.pose.z; }, scale: 1 };   // where Pastorn's bubble goes: over him, wherever he strolls
+const pastornSpot = { get x() { return pastornTalk.pose.x; }, get z() { return pastornTalk.pose.z; }, scale: 1 };   // where Pastorn's bubble goes: over her, wherever she strolls
 const speechBubbles = new SpeechBubbles({ speech, camera, stage: $('stage'), groundAt, find: sp => (sp.kind === SpeakerKind.PASTORN ? pastornSpot : crowd.byId(sp.id)), textScale });   // what people say, over their heads (#213); every speaker is someone in the crowd so far
 const scaleText = () => { document.documentElement.style.setProperty('--text-scale', String(textScale())); speechBubbles.remeasure(); };   // the Accessibility settings' Text size: on the page's root, so the rest of the HUD can follow it (#343)
 scaleText(); settings.watch(SETTINGS.TEXT_SIZE, scaleText);

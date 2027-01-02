@@ -1,18 +1,18 @@
 // What Pastorn says outside the church tower's door (#719), from the writer agent's tree: a mild, sleepy village priest
 // who calls you "mitt barn", sees exactly what you are and blesses you anyway, and starts quoting scripture only to lose
-// the thread ("Som dä står skrivet…"), since he has misplaced his Bible: the hook for his errand in #4. Each line's
+// the thread ("Som dä står skrivet…"), since she has misplaced her Bible: the hook for her errand in #4. Each line's
 // English is beside it, for those who read the code without the Swedish. Plain data: conversation.ts plays it.
 import { type Condition, type Conversation, Fact } from './conversation';
 
-/** The flags his answers set, each read by a condition below. */
+/** The flags her answers set, each read by a condition below. */
 const Flag = {
-  /** you have asked about his Bible, so he doesn't tell the whole story again */
+  /** you have asked about her Bible, so she doesn't tell the whole story again */
   ASKED_BIBLE: 'asked-bible',
 } as const;
 
 const WANTED: Condition = { fact: Fact.STARS };
 const NIGHT: Condition = { fact: Fact.NIGHT };
-/** his Bible's line ends the conversation: at night he is too tired, and once told he has nothing new to say */
+/** her Bible's line ends the conversation: at night she is too tired, and once told she has nothing new to say */
 const BIBLE_ENDS: Condition = { any: [NIGHT, { flag: Flag.ASKED_BIBLE }] };
 
 const LOST_SOMETHING = { id: 'pastorn.answer.lost-something', sv: 'Har pastorn tappat nåt?' }; // Has the pastor lost something?
@@ -187,7 +187,7 @@ export const PASTORN_TALK: Conversation = {
         { line: { id: 'pastorn.answer.good-luck', sv: 'Lycka te mä dä.' }, to: 'bye' }, // Good luck with that.
       ],
     },
-    // where #4 starts his errand instead
+    // where #4 starts her errand instead
     'bible.later': {
       says: [
         {
