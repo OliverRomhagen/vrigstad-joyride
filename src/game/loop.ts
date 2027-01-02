@@ -1024,8 +1024,8 @@ export class GameLoop {
       const last = this.lastDive,
         diving = !fallen && !climbing && (this.dive.active || (!!last && this.diveSinceS < DIVE_HOLD_S));
       const swimK = this.swimK,
-        // petting a cat: over what you carry, which the pose puts away while it lasts; never drawn while you swim or climb
-        pet = !fallen && !swing && !e && !swimK && !climbing ? g.petting : null,
+        // petting a cat: over what you carry, which the pose puts away while it lasts; never drawn while you swim, climb or dive
+        pet = !fallen && !swing && !e && !swimK && !climbing && !diving ? g.petting : null,
         petAt = pet ? petDrawn(pet, pet.cat.size, g.groundAt(pet.x, pet.z), this.petAt) : null,
         // a held model (the shovel) in your arm: you stay up, as a crouch would drive it into the ground
         carry =
