@@ -7,6 +7,7 @@ import { AMMOS, AmmoId } from '#game/sim/ammo';
 import { FIGHTER, isUtslagen, newFighter, Team } from '#game/sim/fighter';
 import { GUN_BUILDS, GunMuzzle } from '#game/sim/gun-builds';
 import { countOf, give, hold, Items, newInventory } from '#game/sim/inventory';
+import { NOISE_RADIUS_M, NoiseKind, NoiseSource } from '#game/sim/senses';
 import { downJoltMsOf, HitKind, knockbackOf, WEAPONS, WeaponId } from '#game/sim/shots';
 import { SHOVEL } from '#game/sim/shovel';
 import { newGameState } from '#game/state';
@@ -745,6 +746,35 @@ function shooting(deps: Partial<PickadollDeps> = {}) {
   };
   return { ...w, recoilBody, steps };
 }
+
+describe('what your shot sounds like to those around', () => {
+  beforeEach(() => {
+    vi.stubGlobal('document', { createElement: element });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    // Tysta Tora is Kaparen's own, in the Älgstudsare's place
+    [WeaponId.TYSTA_TORA, NoiseKind.QUIET_SHOT, [{ weapon: WeaponId.TYSTA_TORA, replaces: WeaponId.ALGSTUDSARE }]],
+    [WeaponId.ALGSTUDSARE, NoiseKind.SHOT, []],
+  ])('raises one noise for a shot of %s: %s', (weapon, kind, ownWeapons) => {
+    const raise = vi.fn(),
+      { p, pull, steps } = shooting({ noises: { raise }, ownWeapons });
+    p.borrow(weapon);
+    steps(2); // the weapons wait a frame after Start
+    pull();
+    steps(1);
+    expect(raise).toHaveBeenCalledExactlyOnceWith(
+      expect.any(Number),
+      expect.any(Number),
+      NOISE_RADIUS_M[kind],
+      kind,
+      NoiseSource.PLAYER,
+    );
+  });
+});
 
 describe('your body and your shots on foot', () => {
   beforeEach(() => {

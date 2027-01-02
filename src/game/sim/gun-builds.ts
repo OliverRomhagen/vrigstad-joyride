@@ -77,7 +77,7 @@ export const GunCharm = { NONE: 'none', DUCK_CALL: 'duck-call' } as const;
 export type GunCharm = (typeof GunCharm)[keyof typeof GunCharm];
 
 /**
- * On the barrel's end: a suppressor, a blackened tube that keeps the shot from being heard (MUZZLE_TRAITS), as
+ * On the barrel's end: a suppressor, a blackened tube that quiets the shot (MUZZLE_TRAITS), as
  * Kaparen's Tysta Tora has. It goes on a single barrel only (gun-stats.ts).
  */
 export const GunMuzzle = { NONE: 'none', SUPPRESSOR: 'suppressor' } as const;
@@ -103,7 +103,7 @@ export type GunSlot = (typeof GunSlot)[keyof typeof GunSlot];
 export interface GunTraits {
   /** its shots lock onto what they fly towards and turn towards it (homing.ts) */
   readonly homing?: HomingSpec;
-  /** its shot makes no bang, leaves no puff and draws no streak: nobody hears where it came from (shots.ts heardAsShot) */
+  /** its shot makes no bang, leaves no puff and draws no streak: it is heard only close by (shots.ts isLoudShot) */
   readonly suppressed?: true;
 }
 
@@ -115,7 +115,7 @@ const SIGHT_TRAITS: Partial<Record<GunSight, GunTraits>> = {
   [GunSight.SUPER]: { homing: { turnRadS: 3, coneRad: 0.5, reachM: 110, rangeReachM: 165, armedM: 2 } },
 };
 
-/** the muzzle parts that do something: the suppressor keeps the shot unheard */
+/** the muzzle parts that do something: the suppressor quiets the shot */
 const MUZZLE_TRAITS: Partial<Record<GunMuzzle, GunTraits>> = {
   [GunMuzzle.SUPPRESSOR]: { suppressed: true },
 };
@@ -168,7 +168,7 @@ const ALGSTUDSARE_BUILD = preset({
 });
 
 /**
- * Kaparen's Tysta Tora (#1484): the club's Älgstudsare with a suppressor on its barrel, which keeps its shot unheard
+ * Kaparen's Tysta Tora (#1484): the club's Älgstudsare with a suppressor on its barrel, which quiets its shot
  * and slows it (gun-stats.ts). Its numbers and its silence come from these parts; its model is his own rifle
  * (render/kaparen-body.ts), so it isn't in GUN_BUILDS, whose guns are drawn and taken apart from their parts.
  */

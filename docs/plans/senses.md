@@ -123,7 +123,7 @@ the deed.
 |---|---|---|
 | Taking a parked car | seen | 6 s |
 | Knocking someone down | seen, or heard as a crash (40 m) | 3 s |
-| A shot | heard far (60 m today), muffled by houses; seen too. Tysta Tora's, suppressed, is only seen | 3 s |
+| A shot | heard far (60 m today), muffled by houses; seen too. A suppressed one (Tysta Tora's) is heard a quarter as far (15 m) | 3 s |
 | Taking a car from its driver, a crew's car, ramming the police | as today: always a star, the victim or the police are the witness | – |
 
 Each call gives one star; a second deed gives the next. A police car that sees a deed calls at once. That is a change:
@@ -212,7 +212,7 @@ As planned, but for these:
 - **No sense ids yet.** Each listener remembers the newest noise it has heard by the noise's serial, and the police
   ignore no noise of their own, since they raise none yet (their siren isn't a noise). Ids come with witnesses, which
   must tell who saw what.
-- **Noises raised**: your sprint and horn, a crash, a shot from Pickadoll's guns (not a throw, the hook or the suppressed Tysta Tora) and the heist's breaking glass.
+- **Noises raised**: your sprint and horn, a crash, a shot from Pickadoll's guns (not a throw or the hook; a suppressed one's is quieter) and the heist's breaking glass.
 - **The debug view** draws the police's viewsheds (the first six cars, each cast again every seventh frame and one field a frame, filled where
   they would see you plainly and in yellow where only your head), the people's
   and cats' cones within 60 m, the rays, the noises, and the picked NPC's viewshed, hearing reach and line to you. Not
@@ -253,8 +253,8 @@ As planned, but for these:
   its windows count from when it was thrown, so a shot and a grenade thrown at once are one crime, though the fuse
   (2.2 s) outlasts `DEED_SAME_S`. Whether it is free (the firing line, the arena) is judged where it was thrown. Its
   call and shouts have their own words. Not for the hook, a fotangel or a toy's. It is raised once a shot, apart from
-  its noise: a suppressed gun's (Tysta Tora's, `heardAsShot` false) raises no noise and is asked as a silent deed,
-  so only someone who sees it is a witness. A shot both seen and heard is still one deed. A shot on the shooting
+  its noise: a suppressed gun's (Tysta Tora's, `isLoudShot` false) raises a quiet one and is asked as a quiet deed,
+  so a witness is someone who sees it or is close by. A shot both seen and heard is still one deed. A shot on the shooting
   range's firing line (within 12 m of it, `offRange` false) is no deed: shooting is what the range is for. A shot from
   there at someone walking past is no deed either, and one from beside the targets is.
 - **A knock-down** is a deed every time: the ragdolls' 3 s one-star-a-crash cooldown holds only without the lab, so an

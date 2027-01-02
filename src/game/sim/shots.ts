@@ -40,7 +40,7 @@ export interface Weapon extends AmmoRule {
   // ones that rain on, out and down: the Ärtpuffra's twist. 0 for never
   scatterNearM: number;
   scatterInto: number;
-  suppressed?: true; // a shot leaves no puff at the muzzle, and no streak, and makes no bang: nobody sees or hears where it came from
+  suppressed?: true; // a shot leaves no puff at the muzzle and no streak, and no bang: it is heard only close by (isLoudShot)
   twoHanded?: true; // a long gun or the minigun, too big for one hand: the other comes up under it while it's raised (#1077)
   hook?: true; // it fires a hook on a line, which reels you to where it catches (sim/hook.ts), not a paintball
 }
@@ -58,8 +58,8 @@ function statsOf(id: WeaponId, build: GunBuild | undefined = GUN_BUILDS[id]): Gu
 }
 
 /** A built gun's row in WEAPONS, but for what no part sets (its name, its ammo, and the throwables' fields). */
-function built(id: WeaponId) {
-  return partsRow(statsOf(id), gunTraits(GUN_BUILDS[id]));
+function built(id: WeaponId, build = GUN_BUILDS[id]) {
+  return partsRow(statsOf(id, build), gunTraits(build));
 }
 
 /** The fields of a weapon's row that a build's parts set: its numbers, and what its parts' traits do to its shot. */
@@ -71,15 +71,13 @@ function partsRow({ splat, auto, bounces, scope, scatterNearM, twoHanded }: GunS
     scope,
     scatterNearM,
     ...(twoHanded && { twoHanded: true as const }), // left out, not false, for a one-handed gun (`'twoHanded' in`)
-    // a suppressor's shot draws no streak that gives away where it came from, and makes no bang (heardAsShot)
+    // a suppressor's shot draws no streak that gives away where it came from, and makes no bang (isLoudShot)
     ...(traits.suppressed && { streakM: 0, suppressed: true as const }),
   };
 }
 
-/** Tysta Tora's numbers from its parts, with the slower bolt of his rifle (s): no part sets that, nor its scope */
-const TYSTA_TORA_STATS = statsOf(WeaponId.TYSTA_TORA, TYSTA_TORA_BUILD),
-  TYSTA_TORA_BEAT_S = 1.8,
-  TYSTA_TORA_SCOPE = 12;
+/** Tysta Tora's scope, stronger than its parts': no part sets it */
+const TYSTA_TORA_SCOPE = 12;
 
 /**
  * How big each gun's shot in flight is drawn, as the real gun's calibre (mm across): the paint gun's .68 paintball, a
@@ -180,17 +178,14 @@ export const WEAPONS = [
     ammo: null,
   },
   // Kaparen's own (?character=kaparen, #1484): the club's Älgstudsare he took to the woods, blacked over, with a suppressor and
-  // a stronger scope. The same blot, a slower shot for the suppressor, slower to work its bolt, and nobody sees or hears
-  // where the shot came from
+  // a stronger scope. The same blot, slower in flight and to fire again for the suppressor. Its shot draws no streak, and
+  // is heard only close by
   {
     id: WeaponId.TYSTA_TORA,
     name: 'Tysta Tora',
     // the Älgstudsare's parts and a suppressor (TYSTA_TORA_BUILD), so it hits as that does even when that is retuned,
-    // and is silent for its part, as any gun with a suppressor is
-    ...partsRow(
-      { ...TYSTA_TORA_STATS, splat: { ...TYSTA_TORA_STATS.splat, beatS: TYSTA_TORA_BEAT_S } },
-      gunTraits(TYSTA_TORA_BUILD),
-    ),
+    // and is quiet for its part, as any gun with a suppressor is
+    ...built(WeaponId.TYSTA_TORA, TYSTA_TORA_BUILD),
     blastM: 0,
     thrown: false,
     fuseS: 0,
@@ -282,8 +277,8 @@ export const shotsHome = (weapon: number) => HOMING_BY_WEAPON[weapon] !== undefi
 export const homingOf = (weapon: number): HomingSpec | undefined => HOMING_BY_WEAPON[weapon];
 /** whether firing `weapon` is a shot, a crime for whoever sees it (DeedKind.SHOT): a gun's is; a throw (a grenade, caltrops) and the grappling hook aren't */
 export const firesShot = (weapon: Weapon) => !weapon.thrown && !('hook' in weapon);
-/** whether firing `weapon` is also heard as a shot (NoiseKind.SHOT): a gun is, but for one with a suppressor (Tysta Tora's, or one fitted at the gun bench) */
-export const heardAsShot = (weapon: Weapon) => firesShot(weapon) && !('suppressed' in weapon);
+/** whether firing `weapon` is a loud shot (NoiseKind.SHOT): a gun's is, but one with a suppressor (Tysta Tora's, or one fitted at the gun bench) is quiet */
+export const isLoudShot = (weapon: Weapon) => firesShot(weapon) && !('suppressed' in weapon);
 
 // A player's own builds of a gun (the gun bench, #511): each build that isn't its gun's default gets a row of its own,
 // made once, after WEAPONS's, so a shot still names its weapon by one index and every rule reads its row as before. The

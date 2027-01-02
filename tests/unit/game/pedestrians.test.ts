@@ -1550,7 +1550,6 @@ describe('bathers at Slättsjöbadet, on the real lake and jetties (#2602)', () 
       }
     return at;
   });
-  // runs w until `done`, for `secs` at most, and returns how long that took (s): Infinity if it never was
   // runs w until `done`, for `secs` at most, and returns how long that took (s): Infinity if it never was. Nobody within
   // sight of you (90 m, BATHE_UNSEEN_M) may be put anywhere on the way
   const until = (w: ReturnType<typeof crowd>, secs: number, done: () => boolean) => {
@@ -1561,8 +1560,10 @@ describe('bathers at Slättsjöbadet, on the real lake and jetties (#2602)', () 
       w.c.update(w.player, STEP_S);
       for (const n of w.c.npcs) {
         const p = was.get(n);
-        if (p && Math.hypot(p.x - w.player.x, p.z - w.player.z) < 90)
-          expect(Math.hypot(n.x - p.x, n.z - p.z), `a step at ${t.toFixed(2)} s`).toBeLessThan(RUN_STEP_M);
+        if (!p || Math.hypot(p.x - w.player.x, p.z - w.player.z) >= 90) continue;
+        const moved = Math.hypot(n.x - p.x, n.z - p.z);
+        // asserted only when it fails: an expect() each step made the test below take most of its timeout
+        if (!(moved < RUN_STEP_M)) expect(moved, `a step at ${t.toFixed(2)} s`).toBeLessThan(RUN_STEP_M);
       }
     }
     return done() ? secs : Infinity;
@@ -1587,7 +1588,7 @@ describe('bathers at Slättsjöbadet, on the real lake and jetties (#2602)', () 
       const t = until(w, BACK_S, () => all.every(atSpot));
       expect(t, `from point ${i}`).toBeLessThan(BACK_S);
     }
-  });
+  }, 120_000); // about 23 s alone, so the whole suite's load takes it past the default 30 s
 
   it('get out through the gap going home from anywhere in the water round either jetty, in a bounded time', () => {
     for (let i = 0; i < roundJetties.length; i += 12) {

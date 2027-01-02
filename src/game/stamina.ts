@@ -6,24 +6,24 @@ import type { Commands } from './commands';
 import { SWIM_MS } from './player';
 
 /**
- * A full bar, in seconds of stroking: 180 m at SWIM_MS. Turn back at the first warning and you make the shore you came
- * from (TIRED_SHARE): up to 72 m out, past the sand to the diving tower (66 m) at Slättsjön. Slättsjön's middle is
- * 135 m from any shore, past that turn.
+ * A full bar, in seconds of stroking: 90 m at SWIM_MS. Turn back at the first warning (TIRED_SHARE) and you make the
+ * shore you came from: up to 36 m out. The diving tower at Slättsjön (66 m from the sand) is well past that, reached
+ * with about a quarter of the bar left, and its ladder fills you up again. The middle, 135 m from any shore, is out of reach.
  */
-export const STAMINA_S = 120;
+export const STAMINA_S = 60;
 /** treading water costs this share of what a stroke does */
 export const TREAD_SHARE = 0.5;
-/** and sprinting this many times it (#2831): at SPRINT_SWIM_MS a full bar is shorter, 144 m against 180 m */
+/** and sprinting this many times it (#2831): at SPRINT_SWIM_MS a full bar is shorter, 72 m against 90 m */
 const SPRINT_COST = 2;
-/** it fills back up this many seconds a second on dry ground, a ladder or in a car (full in 12 s), and wading (24 s) */
+/** it fills back up this many seconds a second on dry ground, a ladder or in a car (full in 6 s), and wading (12 s) */
 export const REFILL_DRY_S = 10,
   REFILL_WADING_S = 5;
 /**
- * The first warning, time to turn back: at 60% left, a straight swim out took 40% (48 s, 72 m), the same way back takes
- * 40% again, and 20% (24 s, 36 m) is left to spare: reading the line, treading a while, a detour.
+ * The first warning, time to turn back: at 60% left, a straight swim out took 40% (24 s, 36 m), the same way back takes
+ * 40% again, and 20% (12 s, 18 m) is left to spare: reading the line, treading a while, a detour.
  */
 export const TIRED_SHARE = 0.6;
-/** the second, get out: at a fifth (24 s, 36 m), where the meter looks spent */
+/** the second, get out: at a fifth (12 s, 18 m), where the meter looks spent */
 export const SPENT_SHARE = 0.2;
 
 export interface Stamina {

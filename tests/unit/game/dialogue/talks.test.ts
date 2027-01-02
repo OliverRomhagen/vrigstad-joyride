@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Outcome } from '#game/commands';
-import { type Conversation, Fact, newMemory } from '#game/dialogue/conversation';
+import { type Conversation, Fact } from '#game/dialogue/conversation';
+import { TalkMemories } from '#game/dialogue/memories';
 import { TALK_REFUSAL, TalkCommand, type Talker, Talks } from '#game/dialogue/talks';
 import { SAYINGS_MAX, SpeakerKind, Speech } from '#game/sim/speech';
 
@@ -23,14 +24,15 @@ const talker = (id: number, name: string): Talker => ({
   conversation: TEST,
   speaker: { kind: SpeakerKind.PASTORN, id },
   name,
-  memory: newMemory(),
   stillHere: () => true,
 });
 
 function setup() {
   const speech = new Speech();
   let showing = false;
+  const memories = new TalkMemories(() => ({ getItem: () => null, setItem: () => {} }));
   const talks = new Talks({
+    memories,
     facts: { [Fact.NIGHT]: () => false, [Fact.STARS]: () => 0 },
     roll: () => 0,
     speech,
@@ -40,7 +42,7 @@ function setup() {
   });
   // what is said now, by line id
   const saying = () => speech.now.map(s => s.line.id);
-  return { talks, speech, saying, close: () => (showing = false) };
+  return { talks, memories, speech, saying, close: () => (showing = false) };
 }
 
 describe('a talk', () => {
@@ -98,7 +100,7 @@ describe('a talk', () => {
   });
 
   it('runs anyone’s conversation through one answer command', () => {
-    const { talks } = setup();
+    const { talks, memories } = setup();
     const registered: string[] = [];
     talks.registerCommands({
       register: name => {
@@ -115,7 +117,6 @@ describe('a talk', () => {
     expect(talks.start(b)).toBe('B: ”ask”');
     expect(talks.with).toBe(b);
     expect(talks.answer(1)).toBe('You: ”a-yes” B: ”bye”');
-    expect(b.memory.met).toBe(true);
-    expect(a.memory.met).toBe(true);
+    expect(memories.of(TEST.id).met).toBe(true);
   });
 });

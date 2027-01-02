@@ -7,7 +7,7 @@ import { Commands } from '#game/commands';
 import type { Npc } from '#game/pedestrians';
 import { damageFighter, type Fighter } from '#game/sim/fighter';
 import type { ModeSetup } from '#game/sim/mode-setup';
-import { SightPose } from '#game/sim/senses';
+import { NOISE_RADIUS_M, NoiseKind, NoiseSource, Noises, SightPose } from '#game/sim/senses';
 import { ALARM_FREEZE_S, MissionRating, MissionState, PartyRole, VARDSHUSET } from '#game/sim/sniper-mission';
 import { Sniper } from '#game/sniper';
 
@@ -18,6 +18,7 @@ function setup({
   panelOpen = (): boolean => false,
   hasArrived = true,
   wasFirstPerson = false,
+  noises,
 }: {
   seen?: boolean | ((x: number, z: number) => boolean);
   heard?: () => boolean;
@@ -26,6 +27,8 @@ function setup({
   hasArrived?: boolean;
   /** first person already chosen before the exercise */
   wasFirstPerson?: boolean;
+  /** a real noise buffer, in place of `heard` */
+  noises?: Noises;
 } = {}) {
   const commands = new Commands(),
     people: Npc[] = [],
@@ -63,7 +66,7 @@ function setup({
       return !you.inCar; // up the tower's scaffold until you climb down into a car
     },
     standOnPerch: () => {},
-    noises: {
+    noises: noises ?? {
       clearestHeard: (_x: number, _z: number, _k: number, _i: number, out: { x: number; z: number }) => {
         if (!heard()) return false;
         out.x = perch.x;
@@ -195,6 +198,18 @@ describe('Sniper', () => {
     shot = false;
     run(8);
     expect(sniper.report?.state).toBe(MissionState.ALARM);
+  });
+
+  it.each([
+    [NoiseKind.QUIET_SHOT, MissionState.CALM],
+    [NoiseKind.SHOT, MissionState.ALARM],
+  ])('hears a %s from the perch as its reach says: %s', (kind, state) => {
+    const noises = new Noises(),
+      { sniper, run } = setup({ seen: true, noises });
+    run(6); // past the start's grace
+    noises.raise(VARDSHUSET.perch.x, VARDSHUSET.perch.z, NOISE_RADIUS_M[kind], kind, NoiseSource.PLAYER);
+    run(8);
+    expect(sniper.report?.state).toBe(state);
   });
 
   it('stands Målgubben frozen at the alarm for ALARM_FREEZE_S, then runs', () => {

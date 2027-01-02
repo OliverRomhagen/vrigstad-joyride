@@ -5,13 +5,26 @@
 // cats (yours follows you 2.5 m behind, so it would be shut in as you leave), thrown bodies and shots go through its
 // doorway as they did before it had a door. Plain data and rules, no three.js or DOM: render/room-kit.ts draws the leaf.
 import { fromFrame, inFrame } from '#world/polygon';
-import type { DoorLeaf, Room, RoomDoor } from '#world/rooms';
+import { type DoorLeaf, inRoom, type Room, type RoomDoor } from '#world/rooms';
+import { SALON_DOOR, salonPoint } from '#world/salon';
 import { HUT_DOOR, swingDoor } from './home-walk';
 import { WALL_R_M } from './player';
 
 type Point = { x: number; z: number };
 
 const REACH_M = 20; // nothing further from the room's corner is asked about: the rooms are 13 m across at most
+
+// how far out from the salon's front wall the police wait (m): by the door, so a car that has come has you as you step out
+const WAIT_OUT_M = 1,
+  SALON_DOORSTEP = salonPoint((SALON_DOOR.fromM + SALON_DOOR.toM) / 2, -WAIT_OUT_M);
+
+/**
+ * Where the police take you to be while you are in the salon (#2946): on Torget just outside its door, not at a point
+ * inside the house. Null outside the room, its doorway included.
+ */
+export function salonDoorstep(room: Room, you: Readonly<Point>): Readonly<Point> | null {
+  return inRoom(room, you.x, you.z) ? SALON_DOORSTEP : null;
+}
 
 /** What a shop's door reads from the rest of the game. */
 export interface ShopDoorDeps {

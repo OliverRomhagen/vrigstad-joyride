@@ -5,6 +5,7 @@ import {
   GunBody,
   type GunBuild,
   GunFeed,
+  GunMuzzle,
   GunPower,
   GunSight,
   GunUnder,
@@ -149,6 +150,12 @@ describe('gunStats', () => {
     expect(s.auto).toBe(true);
     expect(pushPerPull(s) / s.splat.beatS).toBeLessThanOrEqual(600);
     expect(s.splat.beatS).toBeGreaterThan(0.3);
+  });
+
+  it('slows every gun the same with a suppressor, one already at the slowest beat too', () => {
+    const bare = { ...pistol, body: GunBody.SKROTEN, barrel: GunBarrel.LONG, power: GunPower.GASOL };
+    expect(statsOf(bare).splat.beatS).toBe(2);
+    expect(statsOf({ ...bare, muzzle: GunMuzzle.SUPPRESSOR }).splat.beatS).toBe(2.6);
   });
 
   it('keeps every combination within its caps', () => {

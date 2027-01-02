@@ -266,6 +266,7 @@ export const NoiseKind = {
   LANDING: 'landing',
   GLASS: 'glass',
   SHOT: 'shot',
+  QUIET_SHOT: 'quiet-shot',
   CRASH: 'crash',
   HORN: 'horn',
   SIREN: 'siren',
@@ -278,6 +279,7 @@ export const NOISE_RADIUS_M: Readonly<Record<NoiseKind, number>> = {
   [NoiseKind.LANDING]: 8,
   [NoiseKind.GLASS]: 25,
   [NoiseKind.SHOT]: 60,
+  [NoiseKind.QUIET_SHOT]: 15, // a suppressed gun's: a quarter of a shot's
   [NoiseKind.CRASH]: 40,
   [NoiseKind.HORN]: 40,
   [NoiseKind.SIREN]: 80,
