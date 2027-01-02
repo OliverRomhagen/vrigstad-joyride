@@ -2037,6 +2037,38 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]); // the room's printed canvas is painted while the page loads: unit tests have no canvas
   });
 
+  test('?mode=janne-vegas: E opens the machine, a coin goes in, a spin plays, and leaving pays the credit back (#2999)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    await page.goto('/play/?mode=janne-vegas&clouds=off&sunrays=off&veg=low&seed=7'); // no ?dev: a mode is for every player
+    await expectWebGL(page);
+    await pressStart(page);
+    await expect(page.locator('#mode-on')).toHaveText('Janne Vegas');
+    await expect.poll(async () => (await state(page)).kr, { timeout: 60000 }).toBe(500); // 200 to start, and the mode's 300
+    // the mode stands you in front of the machine by the palm, at noon, within the pizzeria's hours
+    await expect
+      .poll(async () => page.locator('#prompt').textContent(), { timeout: 60_000 })
+      .toMatch(/^EPlay Janne Vegas/);
+    await page.keyboard.press('KeyE');
+    await expect(page.locator('#slot-machine')).toBeVisible({ timeout: 60000 });
+    expect((await state(page)).slotMachine).toMatchObject({ open: true, view: 'insert', credit: 0 });
+    await page.keyboard.press('KeyC'); // a coin: 10 from the wallet into the credit, and on to VÄLJ SPEL
+    await expect.poll(async () => (await state(page)).slotMachine?.view).toBe('select');
+    expect((await state(page)).kr).toBe(490);
+    await page.keyboard.press('Digit1'); // FRUKT, the one tile
+    await expect.poll(async () => (await state(page)).slotMachine?.game).toBe('bandit');
+    await page.keyboard.press('Space'); // SPELA at 5
+    await expect.poll(async () => (await state(page)).slotMachine?.rounds ?? 0).toBeGreaterThan(0);
+    const { lastWinKr } = (await state(page)).slotMachine;
+    await page.keyboard.press('Escape'); // LÄMNA: the credit, and any win, back into the wallet
+    await expect(page.locator('#slot-machine')).toBeHidden();
+    expect((await state(page)).slotMachine).toBeNull();
+    expect((await state(page)).kr).toBe(495 + lastWinKr);
+    expect(errors).toEqual([]);
+  });
+
   test('?mode=vattenskoter puts you on the hire jetski on Slättsjön, and it rides off over the lake (#2786)', async ({
     page,
   }) => {

@@ -41,6 +41,7 @@ import type { Speech } from './sim/speech';
 import type { SniperReport } from './sniper';
 import type { GameState, ViewState } from './state';
 import type { StreetLamps } from './street-lamps';
+import type { SlotMachine } from './ui/slot-machine.svelte';
 import type { Owner } from './yard-owner';
 
 /** What the smoke tests can read. The getters are read when a test asks. */
@@ -209,6 +210,9 @@ export interface TestHookDeps {
   readonly skroten: { readonly open: boolean; readonly gateClosedShare: number; readonly owner: Readonly<Owner> };
   // the empty cans (src/game/sim/cans.ts): how many lie about the village now, how many are in your bag, and Hemköp's
   // pantmaskin (pant.ts): open by the shop's hours, still taking cans in, and the receipt waiting on it (riksdaler)
+  // a Janne Vegas machine open on screen (ui/slot-machine.svelte.ts), or null: its screen (MachineView), the game
+  // playing (SlotGame), the credit and stake (riksdaler), rounds played since it opened, and the last round's win
+  readonly slotMachine: SlotMachine['state'] | null;
   readonly pant: {
     readonly cansLying: number;
     readonly cansCarried: number;
@@ -543,6 +547,7 @@ export function installTestHook(g: TestHookDeps) {
           gateClosedShare: g.skroten.gateClosedShare,
           owner: { ...g.skroten.owner },
         },
+        slotMachine: g.slotMachine && { ...g.slotMachine },
         pant: { ...g.pant },
         kioskKeeper: {
           look: g.kioskKeeper.look,

@@ -218,6 +218,15 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'inside Nya Gondola, the pizzeria by the main road: its oven, its tables, an arcade cabinet and a gaming machine',
     showcase: true,
   },
+  // noon, within the pizzeria's hours, in front of the Janne Vegas by the palm (#2999) with a few hundred in the wallet:
+  // E opens the machine, coins go in, and FRUKT plays with Håll and Dubbla
+  {
+    name: 'janne-vegas',
+    title: 'Janne Vegas',
+    lines: 'time noon; kr 300; go janne-vegas',
+    help: 'at Janne Vegas in Nya Gondola with 500 riksdaler: press E, put money in and play the one-armed bandit',
+    showcase: true,
+  },
   // midday held, on the sand at Slättsjön's bathing place, facing the lake and both jetties (#2602)
   {
     name: 'slattsjon',
