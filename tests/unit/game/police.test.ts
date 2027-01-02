@@ -253,6 +253,19 @@ describe('Wanted', () => {
     ]);
   });
 
+  it('raises no star-added at three stars, where no star is added, and still toasts the reason', () => {
+    const { bus, events } = eventsAtOnce(),
+      got: unknown[] = [],
+      toasts: string[] = [];
+    bus.on('star-added', e => got.push(e));
+    const w = new Wanted({ ...wanted().deps, events, toast: (m: string) => toasts.push(m) });
+    for (let i = 0; i < MAX_STARS; i++) w.addStar();
+    w.addStar('Seen again.');
+    expect(got).toHaveLength(MAX_STARS);
+    expect(w.stars).toBe(MAX_STARS);
+    expect(toasts).toEqual(['Seen again.']);
+  });
+
   it('adds a star at a time, up to three, and toasts the reason', () => {
     const { w, toasts } = wanted();
     for (let i = 0; i < 5; i++) w.addStar(i === 0 ? 'Seen.' : undefined);

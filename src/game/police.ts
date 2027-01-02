@@ -221,11 +221,12 @@ export class Wanted {
 
   /**
    * A star, with `msg` saying why: it raises `star-added`, which the radio answers with the line for the stars reached,
-   * or for `radio` when given.
+   * or for `radio` when given. At MAX_STARS no star is added, so nothing is raised: `msg` is still toasted at once.
    * `at` is where a witness's call said it happened: with `sight`, the police are sent there rather than to you.
    */
   addStar(msg?: string, radio?: RadioEvent, at?: Point) {
-    if (this.stars < MAX_STARS && ++this.stars === MAX_STARS) this.blockGap = BLOCK_FIRST_S;
+    const added = this.stars < MAX_STARS;
+    if (added && ++this.stars === MAX_STARS) this.blockGap = BLOCK_FIRST_S;
     this.evade = 0;
     this.callIn = true;
     this.toldAt = at !== undefined;
@@ -236,6 +237,10 @@ export class Wanted {
     this.recall();
     // the HUD's stars and the toast with the radio's line are the event's to show (wanted-reactions.ts)
     const e = radio ?? starEvent(this.stars);
+    if (!added) {
+      if (msg) this.say(msg, e); // the call still comes in and the chase goes on, but a listener counting stars counts none
+      return;
+    }
     this.g.events.emit('star-added', msg ? { stars: this.stars, why: msg, radio: e } : { stars: this.stars, radio: e }); // no `why: undefined`, which JSON would drop
   }
 

@@ -47,13 +47,18 @@ type PeerEvents = { seen: number[]; highest: number; tokens: number; at: number 
  */
 export type SentEvent = [name: string, seq: number, payload: Record<string, unknown>];
 
+/** The names of the events declared `Reach.ROOM`: only these have a `read`, which a `Reach.OWN` event may leave out. */
+type RoomEventName = {
+  [K in GameEventName]: (typeof GAME_EVENTS)[K]['reach'] extends typeof Reach.ROOM ? K : never;
+}[GameEventName];
+
 /** The events declared to reach the room, whose `read` checks a peer's. */
 const ROOM_EVENTS = (Object.keys(GAME_EVENTS) as GameEventName[]).filter(
-  name => GAME_EVENTS[name].reach === Reach.ROOM,
+  (name): name is RoomEventName => GAME_EVENTS[name].reach === Reach.ROOM,
 );
 
-const isRoomEvent = (name: unknown): name is GameEventName =>
-  typeof name === 'string' && ROOM_EVENTS.includes(name as GameEventName);
+const isRoomEvent = (name: unknown): name is RoomEventName =>
+  typeof name === 'string' && ROOM_EVENTS.includes(name as RoomEventName);
 
 /** This player's room events going out with the snapshots, and the others' coming in. */
 export class RoomEvents {
@@ -78,7 +83,7 @@ export class RoomEvents {
 
   // What the room is sent is what a peer's `read` takes, built by that same `read`: only the fields it knows, so a text
   // field nobody declared `localOnly` never leaks, such as a toast's English text
-  private queue(name: GameEventName, payload: GameEventPayloads[GameEventName]) {
+  private queue(name: RoomEventName, payload: GameEventPayloads[RoomEventName]) {
     const sent = GAME_EVENTS[name].read(payload as unknown as Record<string, unknown>);
     if (!sent) return this.warn(`${name} doesn't pass its own read`);
     const event: SentEvent = [name, this.seq, sent as unknown as Record<string, unknown>];
