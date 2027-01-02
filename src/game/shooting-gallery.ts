@@ -120,7 +120,7 @@ export interface GalleryRange {
 /** What a round reads from the rest of the game. */
 export interface ShootingGalleryDeps {
   $(id: string): HTMLElement;
-  game: Pick<GameState, 'ride' | 'titleCardT'>;
+  game: Pick<GameState, 'ride' | 'inCar' | 'titleCardT'>;
   player: { readonly x: number; readonly z: number };
   readonly stars: number;
   toast(msg: string, secs?: number, cls?: string): void;
@@ -275,7 +275,8 @@ export class ShootingGallery {
           return 'The weapon is back with the range.';
         }
         const { game, player } = this.g;
-        if (game.ride) return refuse(PRACTICE_REFUSAL.IN_CAR, 'Get out of the car to shoot.');
+        if (game.ride)
+          return refuse(PRACTICE_REFUSAL.IN_CAR, game.inCar ? 'Get out of the car to shoot.' : 'Get off to shoot.');
         if (this.g.stars > 0) return refuse(PRACTICE_REFUSAL.WANTED, 'Not with the police after you.');
         if (offRange(player.x, player.z))
           return refuse(PRACTICE_REFUSAL.NOT_AT_RANGE, 'Go to the range first: go range.');
@@ -329,7 +330,8 @@ export class ShootingGallery {
   private refusal() {
     const { game, player } = this.g;
     if (this.round || this.isWaiting) return refuse(GALLERY_REFUSAL.RUNNING, 'A round is already running.');
-    if (game.ride) return refuse(GALLERY_REFUSAL.IN_CAR, 'Get out of the car to shoot.');
+    if (game.ride)
+      return refuse(GALLERY_REFUSAL.IN_CAR, game.inCar ? 'Get out of the car to shoot.' : 'Get off to shoot.');
     if (this.g.stars > 0) return refuse(GALLERY_REFUSAL.WANTED, 'Not with the police after you.');
     if (offRange(player.x, player.z)) return refuse(GALLERY_REFUSAL.NOT_AT_RANGE, 'Go to the range first: go range.');
     return undefined;

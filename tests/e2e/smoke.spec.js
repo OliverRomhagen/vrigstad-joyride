@@ -1258,7 +1258,9 @@ test.describe('game (index.html)', () => {
     await bench.locator('[data-act="try"]').click();
     await expect.poll(async () => (await state(page)).gunBench).toMatchObject({ open: false, tried: 1 });
     expect((await state(page)).held).toBe('hagelbossa');
+    expect((await state(page)).gateway.on).toBe('bossmakarn');
     await typeLine('go torget');
+    await expect.poll(async () => (await state(page)).gateway.on).toBeNull(); // walked away from the bench (#2738)
     await expect.poll(async () => (await state(page)).pickadoll.owned, { timeout: 30_000 }).toEqual([]);
     expect(await state(page)).toMatchObject({ owned: { shovel: 1 }, held: 'shovel' }); // what you held before is back
     expect(errors).toEqual([]);
@@ -1624,7 +1626,8 @@ test.describe('game (index.html)', () => {
     // is in it (up to 0.018 round Torget), and only the rise over that is the squat and the lean
     const standing = (await state(page)).body;
     let pitch = standing.pitch,
-      roll = standing.roll;
+      roll = standing.roll,
+      blades = 0; // the spark blades out of the rear tyres, most seen in one frame (#2788)
     await page.keyboard.down('KeyW');
     await expect
       .poll(
@@ -1655,6 +1658,7 @@ test.describe('game (index.html)', () => {
           const q = await state(page);
           expect(q.drift).toBe(1);
           roll = Math.max(roll, q.body.roll);
+          blades = Math.max(blades, q.driftFx.blades);
           return q.charge;
         },
         { intervals: [100], timeout: 60_000 },
@@ -1675,6 +1679,8 @@ test.describe('game (index.html)', () => {
       )
       .toBe(0);
     expect(q.boost).toBeGreaterThan(0);
+    expect(blades).toBe(12); // six blades out of each rear tyre while it slid
+    expect(q.driftFx.burning).toBe(true); // the boost's fire out of the exhaust
     expect(q.loose).toBeGreaterThan(0); // the rear stays loose for a moment after letting go instead of snapping straight
     expect(errors).toEqual([]);
   });
@@ -2060,7 +2066,9 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('?mode=cats: Leka gets the wand out for your cat, and E puts it away (#1892)', async ({ page }) => {
+  test('?mode=cats: Klappa starts a pet, a hop calls it off, and Leka gets the wand out (#2670, #1892)', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
     const errors = watchErrors(page);
     await page.goto('/play/?mode=cats'); // no ?dev: a mode is for every player (#1516)
@@ -2071,6 +2079,20 @@ test.describe('game (index.html)', () => {
     await expect
       .poll(async () => page.locator('#prompt').textContent(), { timeout: 60_000 })
       .toMatch(/^EHang out with /);
+    // a pet starts, drawn a few frames, and a hop calls it off (#2670), which leaves you by the cat, as a step may not;
+    // when the hand lands is the unit tests' (cat-petting), as CI's software WebGL can run the game at a few steps a
+    // second, too slow to wait for it here
+    await page.keyboard.press('KeyE');
+    await expect(page.locator('#kmenu')).toBeVisible();
+    await page.locator('#kmenu button[data-k="pet"]').click();
+    expect((await state(page)).catPet).toMatchObject({ landed: false });
+    await frames(page, 5);
+    await page.keyboard.press('Space');
+    await expect.poll(async () => (await state(page)).catPet, { timeout: 30_000 }).toBeNull();
+    // called off before the hand got there, the cat sits a moment and is offered again: the prompt keeps its old text
+    // while hidden, so wait for it to show
+    await expect(page.locator('#prompt')).toBeVisible({ timeout: 60_000 });
+    await expect(page.locator('#prompt')).toHaveText(/^EHang out with /);
     expect((await state(page)).catWand).toBeNull();
     await page.keyboard.press('KeyE');
     await expect(page.locator('#kmenu')).toBeVisible();

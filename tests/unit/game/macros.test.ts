@@ -491,7 +491,7 @@ describe('built-in macros', () => {
     // `weapon`, which needs the weapons whole, as a stand-in that knows their ids
     const items = new Items();
     for (const w of WEAPONS) items.register(weaponItem(w));
-    registerInventoryCommands(commands, items, { ride: null, inventory: newInventory() }, () => {});
+    registerInventoryCommands(commands, items, { ride: null, inCar: false, inventory: newInventory() }, () => {});
     commands.register(
       'weapon',
       command({
@@ -561,6 +561,7 @@ describe('built-in macros', () => {
       esc: t => t,
       caller: { x: 0, z: 0 },
       riding: false,
+      offFirst: () => 'Get out of the car first.',
       showHeart: () => {},
     }).registerCommands(commands);
     registerBuilderCommands(commands, {

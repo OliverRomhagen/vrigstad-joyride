@@ -15,6 +15,7 @@ import { VegetationContext, VegetationKind, type VegetationLayout } from '#world
 import type { WaterBodies } from '#world/water-shapes';
 import { type Car, CarMode } from './cars';
 import type { KioskKeeperId } from './cast/kiosk-keeper';
+import type { PetMove } from './cat-petting';
 import { treatsOf } from './cats';
 import type { CrewsReport } from './crews-lab';
 import type { Emoting } from './emotes';
@@ -104,6 +105,7 @@ export interface TestHookDeps {
   readonly trial: object | null; // once the challenges' code runs: the RC car's time trial, as `rings` is, with each lap's time
   readonly delivery: object | null; // once the challenges' code runs: the RC helicopter's delivery round: whether it is on, carrying, the next drop (0-based), the clock (s), parcels broken, the best kept and the last finished round
   readonly donuts: object | null; // ?lab=donuts once its code runs: whether a run is on, its score, multiplier and turns
+  readonly driftFx: { blades: number; burning: boolean }; // the drift's drawn effects: the spark blades out of the rear tyres, and whether the boost's fire burns (#2788)
   readonly heist: object | null; // ?lab=heist once its code runs: the heist's phase, whether you carry the loot, how lit you stand, and each patrol's mode
   readonly witnesses: object | null; // the witnesses: deeds done, people witnessing and calling now, calls through, and who saw and heard the last deed
   readonly bassBoxSeat: { near: boolean; on: boolean; fired: number; mode: string; shots: number } | null; // ?lab=crews once its code runs: a box you could climb onto, whether you man one, what it fires (music or fire) and its blasts and paint shots (#2140)
@@ -146,6 +148,8 @@ export interface TestHookDeps {
   /** playing with your cat with the wand (#1892): its catches so far, whether a pounce is under way, and how far your cat
    * is from you (m), running after the feather as you walk or run (#1906); null when not */
   readonly catWand: { catches: number; pouncing: boolean; catM: number } | null;
+  /** petting a cat (#2670): how (cat-petting.ts's PetMove), and whether your hand has got there yet; null when not */
+  readonly catPet: { move: PetMove; landed: boolean } | null;
   readonly displayCar: Car | null; // the car parked by Torget at the start, ?vehicle= picks it
   lift: { readonly x: number; readonly z: number; readonly inX: number; readonly inZ: number } | null; // the middle of the lift's bay in Skroten's workshop, and the way in from its door
   // what the car's model and springs are doing
@@ -458,6 +462,7 @@ export function installTestHook(g: TestHookDeps) {
         delivery: g.delivery,
         donuts: g.donuts,
         heist: g.heist,
+        driftFx: g.driftFx,
         witnesses: g.witnesses,
         knallen: g.knallen,
         crews: g.crews,
@@ -514,6 +519,7 @@ export function installTestHook(g: TestHookDeps) {
         carParts: game.pcar ? game.pcar.parts : null,
         ownCat: g.ownCat,
         catWand: g.catWand,
+        catPet: g.catPet,
         vehicle: displayCar ? vehicleVisuals.state(displayCar) : null,
         nearSelectedVehicle: n === displayCar,
         activeVehicle: game.pcar ? vehicleVisuals.state(game.pcar) : null,
