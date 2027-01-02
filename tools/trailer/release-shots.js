@@ -87,11 +87,14 @@ const NEW = [
   { name: 'v04_dive', n: 120, ...src(`const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
     for (const line of ['time noon', 'time hold', 'god on', 'go hopptornet']) G.commands.run(line, 'script');
     __step(10); X.hideToast();
-    const y0 = p.y; G.keys.up = true;
-    for (let s = 0; s < 900 && p.y < y0 + 2.4; s++) __step(1);   // up the ladder and onto the platform, held forward
-    __step(12); G.keys.up = false; __step(10);
-    if (p.y < y0 + 2) throw new Error('v04_dive: never got to the top of the tower (y ' + p.y.toFixed(2) + ')');
-    const H = -0.699; G.view.camYaw = p.h = H; G.view.camPitch = 0.1;   // facing the open end
+    // up the ladder, held forward, until you stand on the top (the smoke test's check, tests/e2e/smoke.spec.js): a dive
+    // starts only within a metre of the open end, which is where the climb leaves you
+    const y0 = p.y, st = () => window.__joyride.state(), onTop = () => { const t = st(); return t.climb === null && t.y === t.floor && t.floor > 4; };
+    G.keys.up = true;
+    for (let s = 0; s < 1800 && !onTop(); s++) __step(1);
+    G.keys.up = false; __step(2);
+    if (!onTop()) throw new Error('v04_dive: never got to the top of the tower (y ' + p.y.toFixed(2) + ')');
+    const H = p.h; G.view.camPitch = 0.1;   // facing the open end, as the climb leaves you
     const top = p.y, fx = Math.sin(H), fz = -Math.cos(H), rx = Math.cos(H), rz = Math.sin(H);
     const ex = p.x + fx * 2.5, ez = p.z + fz * 2.5;   // where you go over the edge, about
     const cx = ex + fx * 3 + rx * 9, cz = ez + fz * 3 + rz * 9;
@@ -99,11 +102,12 @@ const NEW = [
     let slow = -1, score = -1;
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast();
       if (i === 15) G.keys.up = true;
-      if (i === 30) { X.key('Space', true); X.key('Space', false); }
+      // Space with W held, as the smoke test dives; again each beat until it takes, in case a step carried you short
+      if (i >= 15 && i <= 45 && i % 15 === 0 && !window.__joyride.state().dive.active && slow < 0) { X.key('Space', true); X.key('Space', false); }
       if (slow < 0 && i > 18 && p.y < top - 0.25 && !p.swimming) { slow = i; X.slow(0.25); X.mark('leap', i); }
       if (slow >= 0 && (p.swimming || i - slow > 54) && window.__speed < 1) { X.slow(1); X.mark('splash', i); G.keys.up = false; }
       const d = window.__joyride.state().dive;
-      if (i === 31 && !d.active) throw new Error('v04_dive: Space on the platform took no dive');
+      if (i === 46 && !d.active && !d.last) throw new Error('v04_dive: Space on the platform took no dive');
       if (d.last && score < 0) { score = i; X.mark('score', i); X.hideToast(); }
       X.hideToast();
       if (score < 0) ${tag('New', 'The diving tower', 8, 'n - 2')}
