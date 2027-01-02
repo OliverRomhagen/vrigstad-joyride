@@ -7,6 +7,7 @@ import { EmoteId, emoteSecs } from '#game/emotes';
 import { MELEE_MOVES, MeleeMove } from '#game/sim/melee';
 import { boxGeo, type Person, paintMat } from './models';
 import { ELBOW_M } from './person-body';
+import { HUG_AHEAD_M, HUG_RIGHT_M, HUG_UP_M, type PetDrawn } from './petting';
 import { heldModel } from './pickup-props';
 import { WORN_FLAG } from './worn-items';
 
@@ -74,7 +75,28 @@ const CARRY_Q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0
 const CARRY_ARM_RAD = 0.22, // the right arm a little forward, the hand by your hip
   CARRY_ARM_OUT_RAD = 0.1, // and a little out, so the shaft clears your leg
   CARRY_SWAY_RAD = 0.08; // its swing as you walk: small, so the item doesn't rock
-const _along = new THREE.Vector3();
+const _along = new THREE.Vector3(),
+  _aim = new THREE.Vector3(),
+  _aimAt = new THREE.Vector3(),
+  _bendAxis = new THREE.Vector3(),
+  _upper = new THREE.Vector3(),
+  _out = new THREE.Vector3(),
+  _across = new THREE.Vector3(),
+  _basis = new THREE.Matrix4(),
+  _armQ = new THREE.Quaternion();
+/** where an elbow points, in the body's own frame (+x right, −z ahead): a hand reaching ahead and down, out, down and
+ * back, as an arm reaching for a cat holds it; an arm across the chest, ahead of it, so it never goes through you */
+const ELBOW_BACK = new THREE.Vector3(0.3, -0.7, 0.7).normalize(),
+  ELBOW_AHEAD = new THREE.Vector3(-0.3, -0.3, -1).normalize();
+/**
+ * a hugged cat (#2670), held over your right shoulder (render/petting.ts), in the body's own frame (m; +x right, −z
+ * ahead): the right hand under its rump, from outside it, and the left hand on its near flank, the arm across the front
+ * of your chest, in reach with the elbow bent
+ */
+const HUG_RIGHT_AT = new THREE.Vector3(HUG_RIGHT_M + 0.12, HUG_UP_M - 0.08, -HUG_AHEAD_M - 0.04),
+  HUG_LEFT_AT = new THREE.Vector3(HUG_RIGHT_M - 0.08, HUG_UP_M + 0.12, -HUG_AHEAD_M + 0.02);
+/** the elbow bent no tighter than this (rad): a hand on its own shoulder */
+const ELBOW_MOST_RAD = 2.6;
 /** Swinging the shovel (#341): the shaft runs on from the arms, both hands on it, raised high in front of your head and brought down before you */
 const SWING_HELD_Q = new THREE.Quaternion().setFromUnitVectors(
   new THREE.Vector3(0, 0, -1),
@@ -90,6 +112,7 @@ const SHOVE_REACH_RAD = 1.35, // how far forward both arms thrust, from hanging
   KICK_LEG_RAD = 1.4; // the kicking leg's swing forward
 const smooth = (x: number) => x * x * (3 - 2 * x);
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+const clamp1 = (x: number) => Math.min(1, Math.max(-1, x));
 // a move's push out and back: 0 at the start, 1 at the hit, 0 again at the end, eased
 const strikeOf = (k: number, hitAt: number) => (k < hitAt ? smooth(k / hitAt) : 1 - smooth((k - hitAt) / (1 - hitAt)));
 /** where an arm's hand is, along its own −y from the shoulder, as its hand frame (models.ts) measures: the bottom of its forearm's box */
@@ -114,6 +137,7 @@ export class PlayerPose {
   private readonly m: Person;
   private readonly finger: THREE.Mesh; // a fist with the middle finger up, on the right hand: only for the finger
   private readonly transmitter: THREE.Mesh; // a toy's remote, in the right hand: only while you steer one
+  private readonly treat: THREE.Mesh; // a cat treat, in the right hand: only while you hold it out to a cat (#2670)
   // the item you carry, in the right hand: only in carry. Made here, empty, so copies of the player made before you
   // first carry anything have it too (player-copy.ts); carry gives it the item's geometry
   private readonly held: THREE.Mesh;
@@ -147,6 +171,10 @@ export class PlayerPose {
     );
     this.transmitter.visible = false;
     m.hands![1].add(this.transmitter);
+    this.treat = new THREE.Mesh(boxGeo([[0.06, 0.04, 0.05, 0, -0.69, -0.03, '#9a6232']]), paintMat);
+    this.treat.visible = false;
+    this.treat.castShadow = false; // too small to see one
+    m.hands![1].add(this.treat);
     this.held = new THREE.Mesh(new THREE.BufferGeometry(), paintMat);
     this.held.visible = false;
     this.held.castShadow = false; // the blob shadow covers it
@@ -379,6 +407,80 @@ export class PlayerPose {
   }
 
   /**
+   * Petting a cat (#2670), as `d` has it drawn (petting.ts): the arms at your sides, or both round a hugged cat, or the
+   * right one snatched back from a swipe and shaken, `t` s on; `reach` then aims the right hand at the cat, once the body
+   * is placed. The crouch is the loop's, from `d`.
+   */
+  pet(d: PetDrawn, t: number) {
+    this.finger.visible = false;
+    this.transmitter.visible = false;
+    this.held.visible = false;
+    const c = d.cradle,
+      sn = d.snatched,
+      shake = 0.15 * Math.sin(30 * t) * sn;
+    this.limbs(0, 0, 0, 0, 0.9 * sn + shake, 0.35 * sn);
+    if (c > 0) {
+      this.aim(0, HUG_LEFT_AT, c, ELBOW_AHEAD);
+      this.aim(1, HUG_RIGHT_AT, c, ELBOW_BACK);
+    }
+    this.treat.visible = d.treat;
+    return this.body(0, 0, 0);
+  }
+
+  /** Straightens the elbows and puts the treat away, for a pose drawn by something else that turns only the limbs: the
+   *  motocross's rider, got on mid-pet (#2670). */
+  rest() {
+    this.treat.visible = false;
+    for (const f of this.m.forearms ?? []) f.rotation.set(0, 0, 0);
+  }
+
+  /**
+   * The right hand on `target` (world, m), `w` of the way from the pose's own aim (0) to it (1), the elbow bent to get
+   * there. Out of reach, the hand stops short: the arm never stretches. Call once the body is placed for the frame.
+   */
+  reach(target: THREE.Vector3, w: number) {
+    if (w <= 0 || !this.m.arms) return;
+    this.m.updateMatrixWorld();
+    this.aim(1, this.m.worldToLocal(_aimAt.copy(target)), w, ELBOW_BACK);
+  }
+
+  // arm `i`'s hand on `at`, in the body's own frame, `w` of the way from the pose's own aim (0) to it (1): the elbow's bend
+  // from the two lengths and the distance (the law of cosines), and the upper arm turned off the line to the hand towards
+  // `elbow`, so the forearm, bending forward about the arm's own x, ends at `at`
+  private aim(i: number, at: THREE.Vector3, w: number, elbow: THREE.Vector3) {
+    const arm = this.m.arms?.[i],
+      forearm = this.m.forearms?.[i];
+    if (!arm || !forearm) return;
+    _aim.copy(at).sub(arm.position);
+    const upperM = -forearm.position.y,
+      lowerM = -handY(forearm) - upperM,
+      // no nearer than the tightest bend allows, and no further than the arm is long
+      nearest = Math.sqrt(upperM ** 2 + lowerM ** 2 - 2 * upperM * lowerM * Math.cos(Math.PI - ELBOW_MOST_RAD)),
+      len = Math.min(upperM + lowerM, Math.max(nearest, _aim.length()));
+    if (_aim.lengthSq() < 1e-6) return;
+    _aim.normalize();
+    const bend = Math.PI - Math.acos(clamp1((upperM ** 2 + lowerM ** 2 - len ** 2) / (2 * upperM * lowerM))),
+      // how far the upper arm points back of the hand, so the bent forearm comes forward onto it
+      back = Math.acos(clamp1((upperM ** 2 + len ** 2 - lowerM ** 2) / (2 * upperM * len)));
+    // the way the elbow goes off the line to the hand: `elbow`, square to the line
+    _out.copy(elbow).addScaledVector(_aim, -_aim.dot(elbow));
+    // a reach straight along `elbow` leaves it no side: then down, or reaching straight up or down, out to the right
+    if (_out.lengthSq() < 1e-4) _out.set(0, -1, 0).addScaledVector(_aim, _aim.y);
+    if (_out.lengthSq() < 1e-4) _out.set(1, 0, 0).addScaledVector(_aim, -_aim.x);
+    _out.normalize();
+    _upper.copy(_aim).multiplyScalar(Math.cos(back)).addScaledVector(_out, Math.sin(back));
+    // the arm's own frame: y up the arm (it hangs along −y), z towards the elbow's side, square to it, so the forearm,
+    // turning forward (to −z) about x, comes back across onto the hand; x across them
+    _along.copy(_upper).negate();
+    _across.copy(_out).addScaledVector(_upper, -_upper.dot(_out)).normalize();
+    _bendAxis.crossVectors(_along, _across);
+    _armQ.setFromRotationMatrix(_basis.makeBasis(_bendAxis, _along, _across));
+    arm.quaternion.slerp(_armQ, w);
+    arm.scale.y = lerp(arm.scale.y, 1, w);
+    forearm.rotation.set(lerp(forearm.rotation.x, bend, w), 0, 0);
+  }
+
+  /**
    * Astride a horse (lab horses, #97): the legs apart down its sides and a little forward, the hands forward and low on
    * the reins, the body leaning forward by `share` of a gallop's lean (0 at a stand, 1 at a gallop).
    */
@@ -444,7 +546,9 @@ export class PlayerPose {
 
   private limbs(legL: number, legR: number, armLX: number, armLZ: number, armRX: number, armRZ: number, reachR = 1) {
     const { legs, arms, forearms } = this.m;
+    this.treat.visible = false; // only `pet` shows it, after this
     arms![1].scale.y = reachR; // the right arm's length, as a share of its own
+    arms![0].scale.y = 1; // the left's only changes in a hug
     for (const f of forearms ?? []) f.rotation.set(0, 0, 0); // the elbows straight
     legs[0].rotation.set(legL, 0, 0);
     legs[1].rotation.set(legR, 0, 0);

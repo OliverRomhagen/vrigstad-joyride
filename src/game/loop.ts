@@ -7,6 +7,7 @@ import type { WorldBounds } from '#world/data';
 import type { DivingTower } from '#world/diving-tower';
 import { clamp } from '#world/math';
 import { type Car, CarMode, type Fleet, type TrafficCar } from './cars';
+import type { Petting } from './cat-petting';
 import type { Cat } from './cats';
 import { type Emoting, stepEmote } from './emotes';
 import { CRASH_COOL_S, type Health, impactSpeed, regen, runOverHurt } from './health';
@@ -42,6 +43,7 @@ import type { CameraRig } from './render/camera-rig';
 import type { CatsBetween } from './render/cat-meshes';
 import type { Person } from './render/models';
 import type { NpcPose } from './render/pedestrian-meshes';
+import { newPetDrawn, petDrawn } from './render/petting';
 import { type PlayerPose, SWIM_EASE_PER_S, TREAD_FEET_M } from './render/player-pose';
 import { type Pose, Smoothing } from './render/smoothing';
 import type { StandSpot } from './render/stand-in';
@@ -95,6 +97,9 @@ export interface GameLoopDeps {
     | 'crouch'
     | 'climb'
     | 'swim'
+    | 'pet'
+    | 'reach'
+    | 'rest'
     | 'dive'
     | 'diveTurn'
   >; // the player's arms and legs
@@ -108,6 +113,8 @@ export interface GameLoopDeps {
   thrown: Pick<ThrownRider, 'down' | 'step' | 'shown' | 'cancel'>;
   /** how far below level you hold the cat wand out, playing with your cat (rad, cat-wand.ts); null when you don't */
   readonly wandArmRad: number | null;
+  /** you petting a cat (cat-petting.ts, #2670), while you do */
+  readonly petting: Petting | null;
   readonly carried?: string | null; // the item you carry on foot (#339), or null
   readonly swing?: Readonly<Swing> | null; // a melee move under way (#2185), drawn over an emote and the walk
   health: Health;
@@ -284,12 +291,14 @@ export class GameLoop {
   private playerPhaseBefore = 0; // the walk cycle's phase before the last step: the legs are drawn between steps too
   private readonly at: Pose = { x: 0, z: 0, h: 0 }; // where to draw a car or the player this frame
   private wasThrown = false; // drawn thrown last frame: the limbs and the blob go back once you're up
+  private wasInCar = false; // in a car (or on the motocross) last frame
   private readonly feet: StandSpot = { x: 0, y: 0, z: 0, yaw: 0 }; // where your feet are drawn and the way you face, before an emote's pose: where a stand-in goes (#1875)
   private readonly focus = { x: 0, z: 0, h: 0, floor: 0, y: 0, steady: false }; // what the camera follows this frame: you or your car, as drawn
   private readonly toyAt = { x: 0, z: 0, h: 0, y: 0 }; // where the toy you steer by remote is drawn this frame
   private wetNow = false; // whether the player stands in water after the last step
   private groundY = 0; // how high the ground under the player is drawn this frame (m): see playerGroundY
-  private crouchK = 0; // how far down the drawn crouch is, 0 to 1, easing after player.crouched
+  private crouchK = 0; // how far down the drawn crouch is, 0 to 1, easing after player.crouched; a pet takes it further (render/petting.ts)
+  private readonly petAt = newPetDrawn(); // a pet as drawn this frame, kept
   private swimK = 0; // how far into swimming you're drawn, 0 to 1, easing after player.swimming (#92)
   private strokeK = 0; // and from treading water (0) into the stroke (1), easing after whether you move
   private drawnAhead = 0; // how far the model stands ahead of your feet this frame, along the way it faces (m): back, crouched
@@ -1025,6 +1034,9 @@ export class GameLoop {
     for (const c of cars) if (this.smoothing.between(c, alpha, at) || this.carsToPlace.has(c)) g.drawCarAt(c, at); // between writes at either way
     this.carsToPlace.clear();
     this.lap(PerfSection.CAR_MESHES);
+    const inCar = game.inCar && !!game.pcar;
+    if (inCar && !this.wasInCar) g.pose.rest(); // the motocross's rider turns only the limbs: a pet's bent elbow and treat go
+    this.wasInCar = inCar;
     if (game.inCar && game.pcar) {
       this.smoothing.between(game.pcar, alpha, at);
       focus.steady = false;
@@ -1079,9 +1091,20 @@ export class GameLoop {
       const last = this.lastDive,
         diving = !fallen && !climbing && (this.dive.active || (!!last && this.diveSinceS < DIVE_HOLD_S));
       const swimK = this.swimK,
+        // petting a cat: over what you carry, which the pose puts away while it lasts; never drawn while you swim, climb or dive
+        pet = !fallen && !swing && !e && !swimK && !climbing && !diving ? g.petting : null,
+        petAt = pet ? petDrawn(pet, pet.cat.size, g.groundAt(pet.x, pet.z), this.petAt) : null,
         // a held model (the shovel) in your arm: you stay up, as a crouch would drive it into the ground
         carry =
-          !fallen && !swing && !e && !swimK && !climbing && g.wandArmRad === null && !g.remote?.steering && g.carried
+          !fallen &&
+          !swing &&
+          !e &&
+          !swimK &&
+          !pet &&
+          !climbing &&
+          g.wandArmRad === null &&
+          !g.remote?.steering &&
+          g.carried
             ? g.pose.carry(g.carried, phase, air)
             : null,
         posed = fallen
@@ -1098,14 +1121,18 @@ export class GameLoop {
                 ? g.pose.emote(e.id, Math.max(0, e.t - behindS))
                 : swimK
                   ? g.pose.swim(phase, this.drawnS, this.strokeK, swimK)
-                  : g.wandArmRad !== null
-                    ? g.pose.wand(now / 1000, g.wandArmRad, player.phase, air)
-                    : g.remote?.steering
-                      ? g.pose.remote(now / 1000)
-                      : climbing
-                        ? g.pose.climb(this.climbState.phase)
-                        : carry || g.pose.walk(phase, air);
+                  : petAt
+                    ? g.pose.pet(petAt, now / 1000)
+                    : g.wandArmRad !== null
+                      ? g.pose.wand(now / 1000, g.wandArmRad, player.phase, air)
+                      : g.remote?.steering
+                        ? g.pose.remote(now / 1000)
+                        : climbing
+                          ? g.pose.climb(this.climbState.phase)
+                          : carry || g.pose.walk(phase, air);
       this.crouchK += ((player.crouched ? 1 : 0) - this.crouchK) * Math.min(1, dt * CROUCH_EASE_PER_S);
+      // down by the cat, eased by the pet's own curve; in a hug the pet's alone, as the cat is held at your standing height
+      if (petAt) this.crouchK = petAt.cradle > 0 ? petAt.crouch : Math.max(this.crouchK, petAt.crouch);
       if (this.crouchK < 1e-3 || fallen || e || carry || diving) this.crouchK = 0; // knocked flat, in an emote, carrying or diving: up at once
       const pose = diving ? posed : g.pose.crouch(posed, this.crouchK), // the dive's tuck shortens the legs itself
         m = player.mesh,
@@ -1160,6 +1187,7 @@ export class GameLoop {
         m.blob.visible = !diving; // a shadow lying flat on the ground doesn't turn with you
       }
       this.drawnYaw = -at.h + pose.twist;
+      if (petAt) g.pose.reach(petAt.hand, petAt.reach); // the hand on the cat, now the body is where it's drawn
       const feet = this.feet;
       feet.x = at.x;
       feet.y = standY;

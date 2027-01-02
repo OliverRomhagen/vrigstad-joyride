@@ -15,6 +15,7 @@ import { VegetationContext, VegetationKind, type VegetationLayout } from '#world
 import type { WaterBodies } from '#world/water-shapes';
 import { type Car, CarMode } from './cars';
 import type { KioskKeeperId } from './cast/kiosk-keeper';
+import type { PetMove } from './cat-petting';
 import { treatsOf } from './cats';
 import type { CrewsReport } from './crews-lab';
 import type { Emoting } from './emotes';
@@ -147,6 +148,8 @@ export interface TestHookDeps {
   /** playing with your cat with the wand (#1892): its catches so far, whether a pounce is under way, and how far your cat
    * is from you (m), running after the feather as you walk or run (#1906); null when not */
   readonly catWand: { catches: number; pouncing: boolean; catM: number } | null;
+  /** petting a cat (#2670): how (cat-petting.ts's PetMove), and whether your hand has got there yet; null when not */
+  readonly catPet: { move: PetMove; landed: boolean } | null;
   readonly displayCar: Car | null; // the car parked by Torget at the start, ?vehicle= picks it
   lift: { readonly x: number; readonly z: number; readonly inX: number; readonly inZ: number } | null; // the middle of the lift's bay in Skroten's workshop, and the way in from its door
   // what the car's model and springs are doing
@@ -516,6 +519,7 @@ export function installTestHook(g: TestHookDeps) {
         carParts: game.pcar ? game.pcar.parts : null,
         ownCat: g.ownCat,
         catWand: g.catWand,
+        catPet: g.catPet,
         vehicle: displayCar ? vehicleVisuals.state(displayCar) : null,
         nearSelectedVehicle: n === displayCar,
         activeVehicle: game.pcar ? vehicleVisuals.state(game.pcar) : null,
