@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HUT_DOOR } from '#game/home-walk';
-import { ShopDoor, salonDoorstep } from '#game/shop-door';
-import { PIZZERIA_DOOR, PIZZERIA_DOOR_LEAF, pizzeriaPoint, pizzeriaRoom } from '#world/pizzeria';
+import { ShopDoor } from '#game/shop-door';
+import { PIZZERIA_DOOR, PIZZERIA_DOOR_LEAF, PIZZERIA_FRONT_U_M, pizzeriaPoint, pizzeriaRoom } from '#world/pizzeria';
 import { inFrame } from '#world/polygon';
 import { SALON_DOOR, SALON_DOOR_LEAF, salonPoint, salonRoom } from '#world/salon';
 
@@ -96,25 +96,6 @@ describe("the salon's door", () => {
   });
 });
 
-describe('where the police wait while you are in the salon (#2946)', () => {
-  const at = (u: number, v: number) => salonDoorstep(room, salonPoint(u, v));
-
-  it('is on Torget, just outside the door, wherever in the room you are', () => {
-    const door = at(1, 7)!;
-    expect(at(10, 1)).toEqual(door);
-    const { u, v } = inFrame(room, door.x, door.z, { u: 0, v: 0 });
-    expect(u).toBeCloseTo(MID_U);
-    expect(v).toBeLessThan(-0.5);
-    expect(v).toBeGreaterThan(-2);
-  });
-
-  it('is nowhere while you are outside it, the doorway included', () => {
-    expect(at(MID_U, -0.1)).toBeNull();
-    expect(at(-1, 4)).toBeNull(); // the rest of the long house
-    expect(at(5, 9)).toBeNull();
-  });
-});
-
 describe("the pizzeria's door", () => {
   const pizzeria = pizzeriaRoom({ heightAt: () => 0 }),
     midU = (PIZZERIA_DOOR.fromM + PIZZERIA_DOOR.toM) / 2;
@@ -143,5 +124,38 @@ describe("the pizzeria's door", () => {
     Object.assign(you, pizzeriaPoint(midU, 4)); // in, past it, and on to the machines
     run(HUT_DOOR.swingS + STEP_S);
     expect(door.openShare).toBe(0);
+  });
+});
+
+describe.each([
+  { shop: 'salon', room, door: SALON_DOOR, leaf: SALON_DOOR_LEAF, point: salonPoint },
+  {
+    shop: 'pizzeria',
+    room: pizzeriaRoom({ heightAt: () => 0 }),
+    door: PIZZERIA_DOOR,
+    leaf: PIZZERIA_DOOR_LEAF,
+    frontM: PIZZERIA_FRONT_U_M,
+    point: pizzeriaPoint,
+  },
+])('where the police wait while you are in the $shop (#2946, #3132)', shop => {
+  const midU = (shop.door.fromM + shop.door.toM) / 2,
+    { widthM, depthM } = shop.room,
+    at = (u: number, v: number) =>
+      new ShopDoor({ ...shop, isOpen: true, you: shop.point(u, v), riding: false }).doorstep();
+
+  it('is just outside the door, wherever in the room you are', () => {
+    const step = at(1, depthM - 1)!;
+    expect(at(widthM - 1, 1)).toEqual(step);
+    const { u, v } = inFrame(shop.room, step.x, step.z, { u: 0, v: 0 });
+    expect(u).toBeCloseTo(midU);
+    const { frontM = 0 } = shop as { frontM?: number };
+    expect(v).toBeLessThan(-frontM - 0.5);
+    expect(v).toBeGreaterThan(-frontM - 2);
+  });
+
+  it('is nowhere while you are outside it, the doorway included', () => {
+    expect(at(midU, -0.1)).toBeNull();
+    expect(at(-1, 2)).toBeNull();
+    expect(at(2, depthM + 1)).toBeNull();
   });
 });
