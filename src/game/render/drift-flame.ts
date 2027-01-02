@@ -170,12 +170,14 @@ export class DriftFlame {
 
   /**
    * `at` is the exhaust, or null when the boost isn't burning; `burstS` how long it has burned (s); `timeS` the
-   * effects' own clock (s); `dark` how dark it is (0 day to 1 night). dt: s since the last frame.
+   * effects' own clock (s); `dark` how dark it is (0 day to 1 night); `glow` whether the halo and pool are drawn. dt: s
+   * since the last frame.
    */
-  update(dt: number, timeS: number, at: Exhaust | null, burstS: number, dark: number, lastAt: Exhaust) {
+  update(dt: number, timeS: number, at: Exhaust | null, burstS: number, dark: number, glow: boolean, lastAt: Exhaust) {
     this.time.value = timeS;
     const burning = at !== null;
-    this.flame.visible = this.halo.visible = this.pool.visible = burning;
+    this.flame.visible = burning;
+    this.halo.visible = this.pool.visible = burning && glow;
     if (at) {
       this.flame.position.set(at.x, at.y, at.z);
       this.flame.rotation.set(0, -at.h, 0); // the tongues' +z turned to the car's rear

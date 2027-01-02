@@ -922,7 +922,7 @@ function placeCamera(T: { x: number; z: number }, now: number, dt: number) { if 
 
 // ---------- drift effects: sparks at the rear wheels, a flame while boosting, skid marks, tyre smoke (src/game/render/drift-fx.ts) ----------
 const puffs = new PuffPool(scene); // one ring of smoke puffs for the tyres and the damaged bonnets (src/game/render/puffs.ts)
-const driftFx = new DriftFx({ scene, groundAt, profiles: PROFILES, turboAt: TURBO_AT, puffs, doc: document, dark: () => dark }), jetskiSpray = new JetskiSpray({ puffs, surfaceAt: waterSurfaceAt, shoreDistance: hullShoreM });
+const driftFx = new DriftFx({ scene, groundAt, profiles: PROFILES, turboAt: TURBO_AT, puffs, doc: document, dark: () => dark, glow: () => settings.get(SETTINGS.EFFECT_GLOW) }), jetskiSpray = new JetskiSpray({ puffs, surfaceAt: waterSurfaceAt, shoreDistance: hullShoreM });
 const updateDriftFx = (dt: number, c: Car | null, at: Readonly<Pose>) => { driftFx.update(dt, c && c.T.locomotion !== Locomotion.WATER ? c : null, at); jetskiSpray.update(dt, c, at); };   // the jetski's spray rides the same per-frame call (#2786); a hull lays no tyre marks
 
 // ---------- pedestrians: walk the streets and footpaths, now and then stop for a while (src/game/pedestrians.ts) ----------

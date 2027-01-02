@@ -72,6 +72,7 @@ export interface DriftFxDeps {
   puffs: Pick<PuffPool, 'emit'>; // shared with the bonnet smoke (render/puffs.ts), which main.ts ages once a frame
   doc: Pick<Document, 'createElement'>; // for the sparks' flash and the glow, drawn once on canvases
   dark(): number; // how dark it is, 0 by day to 1 at night: the glow shows most in the dark
+  glow(): boolean; // whether the sparks and the fire are drawn with their faked glow (the Spark and fire glow setting)
 }
 
 /** The sparks, boost fire, skid marks and tyre smoke of the car the player drives. */
@@ -216,9 +217,10 @@ export class DriftFx {
     }
     this.boostWas = boosting;
     this.burstS += dt;
-    const dark = this.g.dark();
-    this.sparks.update(dt, this.timeS, sliding, tier, this.tyres, dark);
-    this.flame.update(dt, this.timeS, boosting ? this.exhaust : null, this.burstS, dark, this.exhaust);
+    const dark = this.g.dark(),
+      glow = this.g.glow();
+    this.sparks.update(dt, this.timeS, sliding, tier, this.tyres, dark, glow);
+    this.flame.update(dt, this.timeS, boosting ? this.exhaust : null, this.burstS, dark, glow, this.exhaust);
     if (!this.warmed) {
       this.warmed = true;
       this.sparks.warm();

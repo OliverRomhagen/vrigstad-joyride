@@ -157,9 +157,18 @@ export class DriftSparks {
 
   /**
    * `sliding`: whether the rear tyres slide, `tier` the turbo's step (0 to 2), `tyres` the two rear tyres, `timeS` the
-   * effects' own clock (s), which sets the step, and `dark` how dark it is (0 day to 1 night). dt: s since the last frame.
+   * effects' own clock (s), which sets the step, `dark` how dark it is (0 day to 1 night), and `glow` whether the halos and
+   * pools are drawn. dt: s since the last frame.
    */
-  update(dt: number, timeS: number, sliding: boolean, tier: number, tyres: readonly SparkTyre[], dark: number) {
+  update(
+    dt: number,
+    timeS: number,
+    sliding: boolean,
+    tier: number,
+    tyres: readonly SparkTyre[],
+    dark: number,
+    glow: boolean,
+  ) {
     const step = Math.floor(timeS / STEP_S),
       colour = SPARK_COLS[tier];
     this.bladeMat.color.copy(colour);
@@ -172,7 +181,8 @@ export class DriftSparks {
         core = this.cores[w],
         halo = this.halos[w],
         pool = this.pools[w];
-      flash.visible = core.visible = halo.visible = pool.visible = sliding;
+      flash.visible = core.visible = sliding;
+      halo.visible = pool.visible = sliding && glow;
       if (!sliding) continue;
       // the spray: blades from where the tyre meets the road, fanned against the travel and a little out to its side
       _d.set(t.backX + t.outX * SPRAY_OUT, 0, t.backZ + t.outZ * SPRAY_OUT);

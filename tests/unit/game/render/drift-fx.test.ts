@@ -20,6 +20,7 @@ function makeFx() {
     puffs: { emit() {} },
     doc,
     dark: () => 0,
+    glow: () => true,
   });
 }
 const sliding = { x: 0, z: 0, h: 0, drift: 1, slip: 0.4, charge: 0, boost: 0 };
