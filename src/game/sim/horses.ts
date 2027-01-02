@@ -25,6 +25,8 @@ export const HorseState = {
   COME: 'come',
   /** at the fence, head up and turned to you, where E pets it */
   WATCH: 'watch',
+  /** under you: you steer it (sim/horse-ride.ts), and the herd leaves it be */
+  RIDDEN: 'ridden',
 } as const;
 export type HorseState = (typeof HorseState)[keyof typeof HorseState];
 
@@ -57,6 +59,8 @@ export interface Horse extends Rideable {
 export interface HorseHerdDeps {
   /** where you stand on foot, outside a house: null while you ride or drive, which the horses don't come to */
   you(): Point | null;
+  /** where you are, on foot, riding or driving: a horse left out of the paddock goes home once you are far from it */
+  where(): Point;
 }
 
 /**
@@ -102,6 +106,9 @@ const ARRIVE_M = 0.15; // within this of where it walks to, it is there (m)
 const FRONT_M = 1.6; // inside the paddock with you, it stops this far from you (m)
 export const PET_M = 3; // reach to pet a horse, middle to you (m): its head reaches 1.5 m in front of its middle, over the fence
 const PET_S = 2; // a pet's nod lasts this long (s)
+// a horse you got off outside the paddock grazes where it stands, since its walks only go inside; once you are this far
+// from it, it is back in the paddock, as a parked car you left is taken away out of sight (m)
+export const HOME_FAR_M = 200;
 
 /** How a step of a walk went. */
 const Walked = {
@@ -153,6 +160,12 @@ export class HorseHerd {
     }));
   }
 
+  /** The horse you ride, if you do. */
+  get ridden(): Horse | null {
+    for (const k of this.horses) if (k.state === HorseState.RIDDEN) return k;
+    return null;
+  }
+
   /** The horse that comes or stands at the fence for you, if one does. */
   get curious(): Horse | null {
     for (const k of this.horses) if (k.state === HorseState.COME || k.state === HorseState.WATCH) return k;
@@ -164,7 +177,38 @@ export class HorseHerd {
     const you = this.g.you();
     this.comeAgainS = Math.max(0, this.comeAgainS - dt);
     if (you && !this.curious && this.comeAgainS <= 0 && this.nearFence(you)) this.sendOne(you);
-    for (const k of this.horses) this.updateHorse(k, you, dt);
+    const where = this.g.where();
+    for (const k of this.horses) {
+      if (k.state === HorseState.RIDDEN) continue; // you steer it
+      if (!pointInPolygon(PADDOCK_CORNERS, k.x, k.z) && Math.hypot(k.x - where.x, k.z - where.z) > HOME_FAR_M)
+        this.sendHome(k);
+      else this.updateHorse(k, you, dt);
+    }
+  }
+
+  /** You get on `k`: it stands for you, and the one coming to you goes back to grazing. */
+  takeUp(k: Horse) {
+    for (const o of this.horses) if (o.state === HorseState.COME || o.state === HorseState.WATCH) this.graze(o);
+    k.state = HorseState.RIDDEN;
+    k.v = k.petS = k.blockedS = 0;
+    k.tx = k.x; // where it was going no longer holds a spot for it (crowded)
+    k.tz = k.z;
+  }
+
+  /** You are off `k`: it stops and grazes where it stands, in the paddock or out of it. */
+  letGo(k: Horse) {
+    k.tx = k.x;
+    k.tz = k.z;
+    this.graze(k);
+    this.comeAgainS = COME_AGAIN_S; // it doesn't walk straight back to you
+  }
+
+  /** `k` is back in the paddock where it stood at the start, grazing, as if it had walked home. */
+  sendHome(k: Horse) {
+    const at = HORSES[this.horses.indexOf(k)]!.at;
+    k.x = k.tx = at.x;
+    k.z = k.tz = at.z;
+    this.graze(k);
   }
 
   /** The horse E would pet where you stand: the nearest within reach, or null. */
@@ -173,7 +217,7 @@ export class HorseHerd {
       bestD = PET_M;
     for (const k of this.horses) {
       const d = Math.hypot(k.x - you.x, k.z - you.z);
-      if (d < bestD) {
+      if (d < bestD && k.state !== HorseState.RIDDEN) {
         best = k;
         bestD = d;
       }
@@ -250,7 +294,8 @@ export class HorseHerd {
       bestD = Infinity;
     for (const h of this.horses) {
       const d = Math.hypot(h.x - you.x, h.z - you.z);
-      if (d < bestD) {
+      // one you left outside the fence can't walk to it from in here: it grazes where it is until it goes home
+      if (d < bestD && pointInPolygon(PADDOCK_CORNERS, h.x, h.z)) {
         k = h;
         bestD = d;
       }

@@ -20,7 +20,10 @@ function setup() {
     shown: (TalkStep | null)[] = [],
     said: string[] = [];
   let showing = false,
-    onFoot = true;
+    onFoot = true,
+    riding = false,
+    inside = false,
+    down = false;
   const talks = new Talks({
     facts: { [Fact.NIGHT]: () => false, [Fact.STARS]: () => 0 },
     speech: {
@@ -38,7 +41,15 @@ function setup() {
     showing: () => showing,
     run: (): Outcome => ({ ok: true, text: '' }),
   });
-  const p = new Pastorn({ you: () => you, onFoot: () => onFoot, talks });
+  const p = new Pastorn({
+    you: () => you,
+    onFoot: () => onFoot,
+    riding: () => riding,
+    inside: () => inside,
+    knockedDown: () => down,
+    offFirst: () => 'Get off the horse first.',
+    talks,
+  });
   return {
     p,
     talks,
@@ -46,7 +57,18 @@ function setup() {
     shown,
     said,
     close: () => (showing = false),
-    drive: () => (onFoot = false),
+    drive: () => {
+      onFoot = false;
+      riding = true;
+    },
+    knockDown: () => {
+      onFoot = false;
+      down = true;
+    },
+    goInside: () => {
+      onFoot = false;
+      inside = true;
+    },
   };
 }
 
@@ -134,6 +156,21 @@ describe('Pastorn', () => {
     expect(p.stillHere()).toBe(false);
     close();
     expect(p.talking).toBe(false);
+  });
+
+  it('says to get off first when you ride, in the car or on a horse', () => {
+    const { p, drive } = setup();
+    drive();
+    expect(p.start()).toMatchObject({ ok: false, text: 'Get off the horse first.' });
+  });
+
+  it('says to get up, or that you are inside, not to get out of a car, as E does elsewhere', () => {
+    const down = setup();
+    down.knockDown();
+    expect(down.p.start()).toMatchObject({ ok: false, text: 'Get up first.', code: 'knocked-down' });
+    const indoors = setup();
+    indoors.goInside();
+    expect(indoors.p.start()).toMatchObject({ ok: false, text: 'You are inside a house.', code: 'indoors' });
   });
 
   it('turns to you steadily, never swinging round the far way, and walks on only once she has turned back', () => {
