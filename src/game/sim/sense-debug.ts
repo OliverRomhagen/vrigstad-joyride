@@ -108,8 +108,8 @@ const _cell = newSightTarget(); // viewCells puts you in each cell in turn
  * `SeenCell`s. Each cell is the real check, `visibleShare`, with you (`pose`) on the ground (`groundAt`) at its
  * middle, `liftM` above it (below, crouched), in the light there as the viewer sees it (`lightAt`) and through
  * `clearLine`: behind a hedge it sees a head where the line to it clears the hedge, and you again further off where
- * the line has come down to clear it. The near
- * range, where it senses you whatever the angle, is left to the drawing, as a circle.
+ * the line has come down to clear it. The near range, where it senses you whatever the angle, is left to the
+ * drawing, as a circle.
  */
 export function viewCells(
   eye: Readonly<Eye>,
