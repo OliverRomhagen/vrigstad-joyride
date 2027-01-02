@@ -4,11 +4,14 @@
 // drift's sparks are (STEP_S).
 import * as THREE from 'three';
 import { col } from '#world/three-legacy';
-import { neverCulled, STEP_S, WARM_AT } from './drift-look';
+import { FIRE_HEX, neverCulled, SPARK_HEX, STEP_S, WARM_AT } from './drift-look';
 import { INK_COLOR } from './ink-flag';
 
-/** Hot things' colours (sRGB): white, orange and red, rimmed in dark red as the drift's fire is, not inked. */
-export const HOT = { WHITE: '#fff2c0', ORANGE: '#ffa51f', RED: '#f2401c', RIM: '#5a1208' } as const;
+/**
+ * Hot things' colours (sRGB), the drift's own: the sparks' white, the boost fire's orange, and the dark red rim its fire
+ * has (drift-flame.ts), which a blade gets unless it is inked.
+ */
+export const HOT = { WHITE: SPARK_HEX[0], ORANGE: FIRE_HEX.mid, RIM: FIRE_HEX.rim } as const;
 /** A ring's ink, outside its last band, as a share of its radius. */
 const RING_INK = 0.07;
 const INK = col(INK_COLOR);
@@ -39,6 +42,9 @@ export interface RingLook {
   readonly lying: boolean;
   /** drawn over what stands in front of it: a wave on the ground that a slope or a road's ribbon would cut */
   readonly always?: boolean;
+  /** its ink no wider than this (m) when the ring is `widestM` in radius, the widest it is drawn: a wide ring's 7 % is a slab */
+  readonly inkMaxM?: number;
+  readonly widestM?: number;
 }
 
 // one band of a ring, a share `from` to `to` of a radius of 1, each edge pushed out and in by its lobes
@@ -72,10 +78,10 @@ export class CelRing {
 
   constructor(scene: THREE.Object3D, look: RingLook) {
     const last = look.bands[look.bands.length - 1],
-      inner = look.bands[0].from;
-    // the ink drawn first and under the bands, across the whole ring and out past it, so only its outside shows
+      ink = look.inkMaxM && look.widestM ? Math.min(RING_INK, look.inkMaxM / look.widestM) : RING_INK;
+    // the ink only outside the last band, not under the bands: a see-through ring's inside would show it through them
     const parts: [number, number, THREE.Color][] = [
-      [inner, last.to * (1 + RING_INK), INK],
+      [last.to, last.to * (1 + ink), INK],
       ...look.bands.map((b): [number, number, THREE.Color] => [b.from, b.to, col(b.colour)]),
     ];
     parts.forEach(([from, to, colour], i) => {
@@ -90,7 +96,7 @@ export class CelRing {
         fog: false,
       });
       const mesh = neverCulled(new THREE.Mesh(bandGeometry(from, to, look), mat));
-      mesh.renderOrder = 1 + i * 0.01; // the ink under the bands, each band over the one inside it
+      mesh.renderOrder = 1 + i * 0.01; // the ink first, each band over the one inside it
       this.mats.push(mat);
       this.root.add(mesh);
     });
@@ -137,7 +143,7 @@ interface Blade {
 const SPARK_GRAVITY_MS2 = 9.8;
 const BLADE_WIDEST = 0.25; // where along a blade it is thickest, as a share of its length
 
-/** Thin hot shards, each along a direction for a step or two, rimmed in dark red. */
+/** Thin hot shards, each along a direction for a step or two, rimmed in dark red or in ink. */
 export class CelBlades {
   private readonly blades: Blade[];
   private readonly mesh: THREE.InstancedMesh;
@@ -149,9 +155,9 @@ export class CelBlades {
   /**
    * `sides` round each blade: four read as a shard from afar, but close to the eyes its flat faces show as squares. With
    * `round`, each is a ball `thickM` in radius centred where it is made instead, unlit, so a flat disc from any side:
-   * the hot core of a flash, where its blades meet.
+   * the hot core of a flash, where its blades meet. `rim` is the colour round each: the fire's dark red, or the ink (INK_COLOR).
    */
-  constructor(scene: THREE.Object3D, max: number, sides = 4, round = false) {
+  constructor(scene: THREE.Object3D, max: number, sides = 4, round = false, rim = col(HOT.RIM)) {
     this.round = round;
     // a spindle along +z, from a point at the root (z 0) to a point at the tip (z 1), thickest a quarter of the way: no
     // flat face anywhere, where a cone's base showed as a polygon in the middle of a flash, at its blades' roots
@@ -164,7 +170,7 @@ export class CelBlades {
     this.mesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ toneMapped: false, fog: false }), max);
     this.rims = new THREE.InstancedMesh(
       geo,
-      new THREE.MeshBasicMaterial({ color: col(HOT.RIM), side: THREE.BackSide, toneMapped: false, fog: false }),
+      new THREE.MeshBasicMaterial({ color: rim, side: THREE.BackSide, toneMapped: false, fog: false }),
       max,
     );
     this.mesh.setColorAt(0, col(HOT.WHITE)); // made now: made later, it changes the shader the renderer built

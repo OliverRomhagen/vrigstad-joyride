@@ -18,8 +18,16 @@ describe('steppedShare (render/cel-shapes.ts)', () => {
   });
 });
 
+// the nearest and farthest a mesh's points lie from its middle, in its plane
+const radii = (mesh: THREE.Mesh) => {
+  const pos = mesh.geometry.getAttribute('position'),
+    r: number[] = [];
+  for (let i = 0; i < pos.count; i++) r.push(Math.hypot(pos.getX(i), pos.getY(i), pos.getZ(i)));
+  return [Math.min(...r), Math.max(...r)];
+};
+
 describe('CelRing (render/cel-shapes.ts)', () => {
-  it('draws its ink under its bands, and starts unseen', () => {
+  it('draws its ink before its bands, and starts unseen', () => {
     const scene = new THREE.Scene(),
       ring = new CelRing(scene, {
         bands: [
@@ -32,6 +40,30 @@ describe('CelRing (render/cel-shapes.ts)', () => {
     expect(ring.root.children).toHaveLength(3); // the ink and two bands
     const [ink, ...bands] = ring.root.children as THREE.Mesh[];
     for (const b of bands) expect(b.renderOrder).toBeGreaterThan(ink.renderOrder);
+  });
+
+  it('inks only outside its last band, 7 % of its radius, so a see-through ring shows no ink through its bands', () => {
+    const ring = new CelRing(new THREE.Scene(), {
+        bands: [
+          { from: 0.7, to: 0.8, colour: '#b8ff6a' },
+          { from: 0.8, to: 1, colour: '#3fd14a' },
+        ],
+        lying: true,
+      }),
+      [inner, outer] = radii(ring.root.children[0] as THREE.Mesh);
+    expect(inner).toBeCloseTo(1);
+    expect(outer).toBeCloseTo(1.07);
+  });
+
+  it('keeps its ink no wider than it is told at its widest', () => {
+    const ring = new CelRing(new THREE.Scene(), {
+        bands: [{ from: 0.8, to: 1, colour: '#9cb43c' }],
+        lying: true,
+        inkMaxM: 0.12,
+        widestM: 3,
+      }),
+      [inner, outer] = radii(ring.root.children[0] as THREE.Mesh);
+    expect((outer - inner) * 3).toBeCloseTo(0.12);
   });
 });
 
@@ -64,6 +96,16 @@ describe('CelBlades (render/cel-shapes.ts)', () => {
     blades.update(STEP * 0.5);
     mesh.getMatrixAt(0, m);
     expect(at.setFromMatrixPosition(m).x).toBeCloseTo(11.5);
+  });
+
+  it('rims its blades in the colour it is given', () => {
+    const scene = new THREE.Scene(),
+      ink = new THREE.Color(0.1, 0.1, 0.2);
+    new CelBlades(scene, 8, 4, false, ink);
+    const rims = scene.children.find(
+      c => c instanceof THREE.InstancedMesh && c.material.side === THREE.BackSide,
+    ) as THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+    expect(rims.material.color.equals(ink)).toBe(true);
   });
 
   it('flies a spark along its way and lets it fall', () => {

@@ -26,10 +26,8 @@ import {
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import type { TslNode as N } from '#world/mesh/tsl';
 import { col } from '#world/three-legacy';
-import { type GlowLook, glowOpacity, neverCulled, STEP_S, stepNoise, WARM_AT } from './drift-look';
+import { FIRE_HEX, type GlowLook, glowOpacity, neverCulled, STEP_S, stepNoise, WARM_AT } from './drift-look';
 
-/** The fire's bands and its rim (sRGB): the rim a dark red, not the ink's blue-black, so it reads as hot. */
-const FIRE_HEX = { core: '#fff4c2', mid: '#ffa51f', outer: '#f2401c', rim: '#5a1208' } as const;
 const CORE = col(FIRE_HEX.core),
   MID = col(FIRE_HEX.mid),
   OUTER = col(FIRE_HEX.outer);
