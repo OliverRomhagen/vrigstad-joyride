@@ -44,6 +44,23 @@ export const TORGET_CROWD: CrowdHours = [
   [23, 0.05],
 ];
 
+/**
+ * Slättsjöbadet's bathers (#2602), as a share of the most there are (BATHERS_MAX in bathers.ts), not of a crowd the
+ * buildings give: nobody before the morning warms up, all of them from lunch through the afternoon, the last gone by
+ * late evening. Starting values, from the issue.
+ */
+export const SLATTSJON_CROWD: CrowdHours = [
+  [2, 0],
+  [8, 0],
+  [10, 0.3],
+  [12, 0.8],
+  [13, 1],
+  [16.5, 1],
+  [18, 0.6],
+  [20, 0.2],
+  [22, 0],
+];
+
 /** The multiplier on a crowd with these hours at `hour` (0 to 24). */
 export function crowdAt(hours: CrowdHours, hour: number): number {
   const last = hours.length - 1;

@@ -136,6 +136,36 @@ describe('the instanced crowd', () => {
     expect(named('crowd blobs').count).toBe(2);
   });
 
+  it('lays someone down about their feet by their tilt, turned across by their roll, with no blob under them', () => {
+    const { crowd, named } = setUp();
+    crowd.begin();
+    crowd.add({ ...pose(0), tilt: Math.PI / 2 }); // on their back, facing the sky
+    crowd.add({ ...pose(10), tilt: Math.PI / 2, roll: 0.1 });
+    crowd.end();
+    const m = new THREE.Matrix4(),
+      head = new THREE.Vector3(),
+      shoulder = new THREE.Vector3();
+    named('crowd body skin').getMatrixAt(0, m);
+    head.set(0, 1.62, 0).applyMatrix4(m); // the head's middle, from the body's pivot at the feet
+    expect(head.toArray().map(v => +v.toFixed(5))).toEqual([0, 2, 1.62]); // behind them, level with their feet
+    named('crowd left-arm shirt').getMatrixAt(1, m);
+    shoulder.setFromMatrixPosition(m);
+    expect(shoulder.y).toBeCloseTo(2 - 0.33 * Math.sin(0.1), 5); // the left side a little lower
+    named('crowd blobs').getMatrixAt(0, m);
+    expect(m.elements[0]).toBe(0);
+  });
+
+  it('draws nothing at all in a frame with nobody in it', () => {
+    const { crowd, scene } = setUp();
+    crowd.begin();
+    crowd.end();
+    expect(scene.children[0].visible).toBe(false);
+    crowd.begin();
+    crowd.add(pose(0));
+    crowd.end();
+    expect(scene.children[0].visible).toBe(true);
+  });
+
   it('leaves the scene when freed', () => {
     const { crowd, scene } = setUp();
     crowd.dispose();

@@ -417,6 +417,17 @@ describe('Input.addControl', () => {
     expect(log).toEqual(['press', 'release']);
   });
 
+  it('keeps its key from the browser while the game is played', () => {
+    const played = input(),
+      before = input({ started: false });
+    played.i.addControl({ codes: ['Slash'] });
+    before.i.addControl({ codes: ['Slash'] });
+    expect(fire(played.win, 'keydown', { code: 'Slash', key: '/' }).defaultPrevented).toBe(true); // no quick find in Firefox
+    expect(fire(before.win, 'keydown', { code: 'Slash', key: '/' }).defaultPrevented).toBe(false);
+    played.i.holdCursor(); // a window is open: its key is the page's again
+    expect(fire(played.win, 'keydown', { code: 'Slash', key: '/' }).defaultPrevented).toBe(false);
+  });
+
   it('leaves its key alone before Start, when a menu takes it, and with ctrl, alt or ⌘ held', () => {
     const before = input({ started: false }),
       menu = input({ menuKey: () => true }),
