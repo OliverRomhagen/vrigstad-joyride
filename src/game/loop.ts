@@ -470,6 +470,17 @@ export class GameLoop {
     this.drawnPaused = false;
   }
 
+  /**
+   * While paused, passes the time of day by the real time since the last frame, as the next frame would: a hidden tab
+   * draws no frames, and a room's host's clock runs on for its guests all the same, as its backup timer calls this
+   * (net/start.ts). The next frame then passes only the time after it.
+   */
+  passTimeUnseen(now = performance.now()) {
+    if (!this.g.game.paused || now <= this.last) return;
+    if (this.g.passPausedTime((now - this.last) / 1000)) this.drawnPaused = false;
+    this.last = now;
+  }
+
   // a line that waits for the toast and any title card to clear, so it doesn't cut off what was just said; lines queued in the same step show one after another
   sayLater = (line: string) => {
     this.laterLines.push(line);
@@ -535,9 +546,9 @@ export class GameLoop {
     } else this.nextDraw = -Infinity;
     this.lapAt = g.perf.startFrame(); // before the pause: a frame drawn while paused is timed but never ended, so the next start drops it
     const workStart = performance.now(),
-      frameS = (now - this.last) / 1000,
+      frameS = Math.max(0, now - this.last) / 1000, // passTimeUnseen may have moved `last` past this frame's stamp
       dt = clamp(frameS, 0, STEP_S * MAX_STEPS_PER_FRAME); // for what is drawn: the camera, the HUD and the effects ease by the frame's time
-    this.last = now;
+    this.last = Math.max(this.last, now);
     if (game.paused) {
       if (g.passPausedTime(frameS)) this.drawnPaused = false; // the time of day doesn't pause: the clock is real time
       // the scene stands still but for the time of day: draw it as the menu opens, and again only when it changed, rather than

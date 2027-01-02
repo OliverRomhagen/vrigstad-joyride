@@ -13,6 +13,7 @@ import { type BeforeJoin, connect } from './connectors';
 import { type Friends, NetPhase } from './friends.svelte';
 import { friendsToasts, showInvitePanel } from './invite-panel';
 import { registerRoomCommands, rulesFromUrl } from './room-rules';
+import type { RoomClock } from './room-time';
 import { Session, type ToyRoom } from './session';
 import type { Pose } from './shared-cars';
 import type { CarLook } from './snapshots';
@@ -127,6 +128,10 @@ export interface MultiplayerDeps {
   dropToast: (text: string) => void;
   /** the tab the menu shows, null while it's closed: the room's toasts are dropped once it shows the Friends tab, which says the same (friendsToasts) */
   menuTab: () => MenuTab | null;
+  /** the game's time of day: a guest's runs at the host's (./room-time.ts) */
+  time: RoomClock;
+  /** passes the time of day while paused with no frames drawn (a hidden tab), so a host's runs on for its guests */
+  passTimeUnseen: () => void;
 }
 
 /** This player in a room, as the game's loop sees it. */
@@ -185,6 +190,7 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     remotes,
     toys: g.toys,
     rules: g.toys ? rulesFromUrl(query) : undefined, // the rules of a room this player hosts: `?toy-hits=paint`
+    time: g.time,
     // every car is drawn between its last two steps: the one this player drives, and the others', which the session
     // moves on the steps (stepCars)
     drawnAt: g.drawnAt,
@@ -256,7 +262,9 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
   // timers run about once a second, inside SILENT_MS; a phone that suspends the page altogether still drops out, and
   // comes back when it returns.
   const backup = setInterval(() => {
-    if (performance.now() - lastUpdate > BACKUP_MS) step();
+    if (performance.now() - lastUpdate <= BACKUP_MS) return;
+    g.passTimeUnseen(); // first, so the snapshot carries the time as it is
+    step();
   }, BACKUP_MS);
   // run by each frame of the game
   function update() {
