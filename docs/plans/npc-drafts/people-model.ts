@@ -885,11 +885,11 @@ const VAKT_SUIT = '#363c4e',
   VAKT_MASK = '#eeece6',
   VAKT_REFLECT = '#c8ccd2',
   VAKT_LENS = '#fff2b8';
-/** Väktaren's V, as two stepped arms of small boxes from the point at `bottomY` up to each shoulder, on his chest's
- * front at `z`. */
+/** Väktaren's V, as two stepped arms of small boxes from the point at `bottomY` up and out, about two thirds of his
+ * chest's width, on its front at `z`. */
 const vee = (bottomY: number, z: number): BoxPart[] =>
-  [0, 1, 2, 3, 4, 5].flatMap(i =>
-    mirrored([0.05, 0.065, 0.012, 0.025 + i * 0.03, bottomY + i * 0.055, z, VAKT_MASK] as BoxPart),
+  [0, 1, 2, 3, 4].flatMap(i =>
+    mirrored([0.04, 0.05, 0.012, 0.02 + i * 0.024, bottomY + i * 0.045, z, VAKT_MASK] as BoxPart),
   );
 
 const IN_GAME = {
@@ -1709,10 +1709,10 @@ const BODIES: Record<DraftKind, CastBody> = {
     ],
     body: [
       [0.36, 0.14, 0.22, 0, 0.94, 0, VAKT_SUIT],
-      [0.38, 0.05, 0.24, 0, 1.0, 0, VAKT_PAD], // a plain belt, no holster: he carries nothing to hurt anyone with
+      [0.38, 0.05, 0.25, 0, 1.0, 0, VAKT_PAD], // a plain belt, no holster: he carries nothing to hurt anyone with
       [0.42, 0.5, 0.24, 0, 1.27, 0, VAKT_SUIT],
-      ...vee(1.19, 0.126), // the V, shoulder to shoulder
-      [0.5, 0.1, 0.26, 0, 1.5, 0, VAKT_SUIT],
+      ...vee(1.24, 0.127), // the V, across the middle of his chest
+      [0.5, 0.1, 0.25, 0, 1.5, 0, VAKT_SUIT], // 5 mm behind the mask's faces, or the two flicker (#2388)
       [0.26, 0.28, 0.26, 0, 1.64, 0, VAKT_MASK], // the mask, over the whole head
       // the left arm hangs, the hand free for the phone
       [0.11, 0.5, 0.13, 0.27, 1.24, 0, VAKT_SUIT],
@@ -1724,7 +1724,7 @@ const BODIES: Record<DraftKind, CastBody> = {
       [0.115, 0.04, 0.135, -0.27, 1.42, 0, VAKT_REFLECT],
       [0.12, 0.08, 0.03, -0.27, 1.25, -0.075, VAKT_PAD],
       [0.11, 0.11, 0.3, -0.27, 1.24, 0.13, VAKT_SUIT],
-      [0.11, 0.11, 0.11, -0.27, 1.24, 0.3, GLOVE],
+      [0.12, 0.12, 0.11, -0.27, 1.24, 0.3, GLOVE], // 5 mm proud of the sleeve all round
       [0.05, 0.05, 0.34, -0.27, 1.31, 0.32, GLOVE], // the long torch, overhand
       [0.08, 0.08, 0.08, -0.27, 1.31, 0.52, GLOVE],
       [0.065, 0.065, 0.01, -0.27, 1.31, 0.565, VAKT_LENS], // its lens
