@@ -345,7 +345,8 @@ export class WitnessLab {
   /**
    * Your shot hit `n`: they know who did it, whatever they faced, and call the police about the shot, quicker than one
    * who saw it, unless you reach them first (startVictim). A shot of a burst is that burst's deed, so it is still one
-   * star. One knocked over by it calls once they are up. Needs no line of sight, but main.ts asks it only once the
+   * star. They see to it in the next step, once the shot has knocked them over or not: one knocked over calls once they
+   * are up, and one it knocked out never does (knockedOut). Needs no line of sight, but main.ts asks it only once the
    * physics world has loaded, as every deed: before, a crime costs what it did without witnesses. `ofBlast`: the last
    * blast (blast(), just before) hit them, not a gun's shot, which can land in the same step.
    */
@@ -363,7 +364,16 @@ export class WitnessLab {
     const w = n.witness;
     if (w.victimDeedId === deed.id) return; // hit again in the same burst: their call isn't started over
     w.victimDeedId = deed.id;
-    if (!n.down) this.victimUp(w);
+  }
+
+  /**
+   * Your shot knocked `n` out (sim/shots.ts knocksOut): they come to knowing nothing of who did it, so they call about
+   * nothing. Only someone who saw it reports the shot.
+   */
+  knockedOut(n: Npc): void {
+    if (!n.witness) return;
+    dropWitness(n.witness);
+    n.witness.victimDeedId = 0;
   }
 
   /** `w`, shot in `w.victimDeedId` and standing, sees to it: they freeze and then call, or keep at the call they make. */

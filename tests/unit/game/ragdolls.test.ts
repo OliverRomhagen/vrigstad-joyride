@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LOST_MAX_S, type Npc } from '#game/pedestrians';
-import { GRUMBLE_NEAR_M, JoltBy, Ragdolls } from '#game/ragdolls';
+import { GRUMBLE_NEAR_M, JoltBy, KNOCKED_OUT_S, Ragdolls } from '#game/ragdolls';
 import { FIGHTER, isUtslagen, newFighter, stepFighter, Team } from '#game/sim/fighter';
 import { DOWN_SHOVE, HIT_MIN_MS, type HitCar } from '#game/sim/ragdoll';
 
@@ -344,6 +344,26 @@ describe('Ragdolls.nudge: a hit on someone already down (#2909)', () => {
     }
     expect(f.n.down).toBe(true);
     expect(f.ragdolls.nudge(f.n, 1, 0, 2)).toBe(true); // and still jolts
+  });
+
+  it('keeps someone a headshot knocked out down KNOCKED_OUT_S, jolts or not, then gets them up (knockOut)', () => {
+    const { ragdolls, n } = downed();
+    expect(ragdolls.knockOut(n)).toBe(true);
+    for (let t = 0; t < KNOCKED_OUT_S - 1; t += 0.3) {
+      ragdolls.nudge(n, 1, 0, 2);
+      tick(ragdolls, 0.3);
+    }
+    expect(n.down).toBe(true); // long past LIE_S and DOWN_MAX_S
+    tick(ragdolls, 5);
+    expect(n.down).toBe(false);
+  });
+
+  it("knocks out no one who isn't down, nor a fighter, whose knock-out is the fight's", () => {
+    const { ragdolls } = setUp();
+    expect(ragdolls.knockOut(person())).toBe(false);
+    const f = downed();
+    f.n.fighter = newFighter(Team.TARGETS, FIGHTER.DUMMY_HP, false);
+    expect(f.ragdolls.knockOut(f.n)).toBe(false);
   });
 
   it('gets a fighter up on his own clock, FIGHTER_DOWN_MAX_S from the fall, however he is hit lying there', () => {
