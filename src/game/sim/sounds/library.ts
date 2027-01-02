@@ -469,6 +469,8 @@ export const SOUND = {
   PROP_POLE: 'prop-pole',
   PROP_WOOD: 'prop-wood',
   PROP_SOFT: 'prop-soft',
+  /** a pane of a bus shelter's glass bursting: by a car, a shot or a swing */
+  PROP_GLASS: 'prop-glass',
   /** a car driving into water */
   SPLASH: 'splash',
   /** an RC toy breaking, and into the water */
@@ -643,6 +645,7 @@ export const SOUNDS = {
   [SOUND.PROP_POLE]: IMPACTS[IMPACT.POLE],
   [SOUND.PROP_WOOD]: IMPACTS[IMPACT.WOOD],
   [SOUND.PROP_SOFT]: IMPACTS[IMPACT.SOFT],
+  [SOUND.PROP_GLASS]: IMPACTS[IMPACT.GLASS],
   [SOUND.SPLASH]: IMPACTS[IMPACT.SPLASH],
   [SOUND.CRASH_TOY]: IMPACTS[IMPACT.TOY],
   [SOUND.SPLASH_TOY]: IMPACTS[IMPACT.TOY_SPLASH],
@@ -706,6 +709,7 @@ export const IMPACT_SOUND: Readonly<Record<ImpactMember, SoundId>> = {
   [IMPACT.POLE]: SOUND.PROP_POLE,
   [IMPACT.WOOD]: SOUND.PROP_WOOD,
   [IMPACT.SOFT]: SOUND.PROP_SOFT,
+  [IMPACT.GLASS]: SOUND.PROP_GLASS,
   [IMPACT.SPLASH]: SOUND.SPLASH,
   [IMPACT.TOY]: SOUND.CRASH_TOY,
   [IMPACT.TOY_SPLASH]: SOUND.SPLASH_TOY,

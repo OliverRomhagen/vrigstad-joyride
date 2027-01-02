@@ -26,6 +26,20 @@ describe('the impact recipe', () => {
     }
   });
 
+  it('keeps the debris at 3300 Hz unless a member names its own, and gives the glass its fine grit', () => {
+    const band = (member: ImpactMember) => {
+      const mod = IMPACTS[member].modules[PART.DEBRIS_BAND];
+      return mod?.kind === KIND.FILTER ? mod.cutoffHz : null;
+    };
+    expect(band(IMPACT.CAR)).toBe(3300);
+    expect(band(IMPACT.GLASS)).toBe(5000);
+  });
+
+  it('bursts the glass unbroken, where a crunch without a crumple is gated', () => {
+    expect(IMPACTS[IMPACT.GLASS].modules[PART.CRUMPLE]).toBeUndefined();
+    expect(IMPACTS[IMPACT.TIN].modules[PART.CRUMPLE]).toBeDefined();
+  });
+
   it('leaves out the layers a member doesn’t name', () => {
     const thud = { hz: 100, q: 1, colour: NOISE.BROWN, releaseS: 0.2, depth: { from: 0.5, to: 1 } };
     const thudOnly = impact({ thud, mix: MIX });
