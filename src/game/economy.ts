@@ -78,6 +78,34 @@ export const TRISS_PLAN: readonly (readonly [number, number])[] = [
   [10_000, 10],
 ];
 
+/** The stakes Janne Vegas, the pizzeria's gaming machine (#2999), plays for (kr a spin): INSATS steps through them between spins. */
+export const SLOT_STAKES_KR = [5, 10, 20] as const;
+/** What goes into Janne Vegas's credit at a time (kr): the coin it takes from your wallet. */
+export const SLOT_COIN_KR = 10;
+/** How many spins the Janne Vegas vinstplan counts its wins in. */
+export const SLOT_SPINS = 10_000;
+/**
+ * The Janne Vegas vinstplan: of every SLOT_SPINS spins, how many win each prize, as [× stake, spins]; the rest lose.
+ * A win on about one spin in four (25.4 %), most of them the stake back, and 87.0 % of the money comes back: a
+ * restaurant machine's return, kinder than the trisslott's.
+ */
+export const SLOT_PLAN: readonly (readonly [number, number])[] = [
+  [1, 1500],
+  [2, 600],
+  [5, 200],
+  [10, 150],
+  [25, 60],
+  [50, 20],
+  [100, 10],
+];
+/** The stake after `kr` as INSATS steps through SLOT_STAKES_KR, round from the highest to the lowest. */
+export function nextSlotStake(kr: number): number {
+  const i = SLOT_STAKES_KR.indexOf(kr as (typeof SLOT_STAKES_KR)[number]);
+  return SLOT_STAKES_KR[(i + 1) % SLOT_STAKES_KR.length];
+}
+/** Janne Vegas's Dubbla stops here (× stake): a double that would win more than this is refused, never cut down. */
+export const SLOT_DOUBLE_CAP = 100;
+
 export interface Wallet {
   kr: number;
 }
@@ -101,15 +129,21 @@ export function earn(w: Wallet, n: number) {
 /** What the kiosk says when you can't pay kr. */
 export const brokeLine = (kr: number) => '”Dä blir ' + fmtKr(kr) + '. Va, har du inga pengar? Nä, då blir dä inget.”';
 
-/** What a ticket pays, from a roll r in [0, 1): 0 for a losing ticket. */
-export function trissPrize(r: number): number {
-  let x = r * TRISS_TICKETS;
-  for (const [kr, n] of TRISS_PLAN) {
-    if (x < n) return kr;
+// what a vinstplan of [prize, count] pays out of `total`, from a roll r in [0, 1): 0 past its last prize
+function fromPlan(plan: readonly (readonly [number, number])[], total: number, r: number): number {
+  let x = r * total;
+  for (const [prize, n] of plan) {
+    if (x < n) return prize;
     x -= n;
   }
   return 0;
 }
+
+/** What a ticket pays, from a roll r in [0, 1): 0 for a losing ticket. */
+export const trissPrize = (r: number): number => fromPlan(TRISS_PLAN, TRISS_TICKETS, r);
+
+/** What a Janne Vegas spin wins, in multiples of the stake, from a roll r in [0, 1): 0 for a losing spin. */
+export const slotTimes = (r: number): number => fromPlan(SLOT_PLAN, SLOT_SPINS, r);
 
 /** What Skroten pays for a car of this type and model at this much damage, less a tyre for a flat one, in round tens; never below scrap; null when it won't buy it. */
 export function carPrice(type: string, model: string | undefined, dmg: number, flat = false): number | null {
