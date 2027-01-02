@@ -1,6 +1,6 @@
 // The barber chair in the hair salon at Torget 11 (#2924): what E offers at it, the `barber-chair` command E runs, and
 // the haircut's price. Sitting down opens the character builder on your hair only, facing the mirror; keeping a new
-// style costs HAIRCUT_KR, within SALON_HOURS. Its door is salon-door.ts's. Where the salon is and what stands in it is world/salon.ts's, its look render/salon.ts's.
+// style costs HAIRCUT_KR, within SALON_HOURS. Its door is shop-door.ts's. Where the salon is and what stands in it is world/salon.ts's, its look render/salon.ts's.
 // No DOM here: the builder and the camera come in as callbacks.
 import type { Room } from '#world/rooms';
 import { BARBER_CHAIR, CHAIR_BEHIND, CHAIR_SIDE, SALON_FACING_BACK, salonPoint, seatFloorAt } from '#world/salon';
