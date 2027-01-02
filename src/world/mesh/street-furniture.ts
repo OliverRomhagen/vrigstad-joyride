@@ -2,11 +2,15 @@ import '#world/three-legacy';
 import * as THREE from 'three';
 import { placementFeet } from '#world/furniture/bales';
 import {
+  BUS_SHELTER,
+  BUS_STOP_SIGN,
   FURNITURE,
   type FurnitureModelId,
   type FurnitureSource,
   GOAL,
   type GoalSize,
+  PALM_PLANTER,
+  PALM_TOP_M,
   PITCH_PANEL_M,
   POLE_WIRES,
   SHELTER,
@@ -470,6 +474,103 @@ function wires(placements: readonly FurniturePlacement[], groundAt: (x: number, 
   return mesh;
 }
 
+// #3057: at the bus stops, in Jönköpings Länstrafik's colours as its stops show them (Gränna, Brandstorp): a white sign
+// and fascia with a red band for the Länstrafiken wordmark, the shelter's frame a dark blue-grey under a pale roof
+const BUS_GLASS = 0xb9cdd3,
+  BUS_FRAME = 0x36404c,
+  BUS_ROOF = 0xc9ccc8,
+  JLT_RED = 0xd3222a,
+  SIGN_WHITE = 0xeeeeea,
+  SIGN_TEXT = 0x2b2f31,
+  TIMETABLE = 0x2b2f31;
+
+/** A busskur: a glass back and ends in a dark frame, a pale flat roof reaching out past them over the open front (+z), a bench along the back. */
+function busShelter(): FurnitureModel {
+  const { widthM: w, depthM: d, heightM: h, roofOverM: over, frameM: t } = BUS_SHELTER,
+    back = -d / 2 + t / 2,
+    front = d / 2 - over - t / 2, // the front posts, under the roof
+    walls = d - over - t, // from the back post's middle to the front one's
+    roof = 0.09,
+    parts: Part[] = [
+      [box(w, roof, d - 0.04, 0, h - roof / 2, -0.02), BUS_ROOF], // stops where the fascia starts, so no faces share a plane
+      // the fascia along the roof's front edge: white for the stop's name, and its last 40 % the red Länstrafiken band
+      [box(w * 0.6, 0.14, 0.04, -w * 0.2, h - 0.07, d / 2 - 0.02), SIGN_WHITE],
+      [box(w * 0.4, 0.14, 0.04, w * 0.3, h - 0.07, d / 2 - 0.02), JLT_RED],
+      [box(w - 2 * t, h - 0.25 - roof, 0.02, 0, 0.1 + (h - 0.25 - roof) / 2, back), BUS_GLASS],
+      [box(w - 0.5, 0.05, 0.38, 0, 0.45, back + 0.24), WOOD],
+      [box(w - 0.5, 0.2, 0.03, 0, 0.75, back + 0.06), WOOD],
+      [box(0.5, 0.7, 0.03, w / 2 - 0.45, 1.5, back + 0.03), TIMETABLE], // the timetable's frame on the back wall
+    ];
+  for (const x of steps(-w / 2 + t / 2, w / 2 - t / 2, 2))
+    parts.push([box(t, h - roof, t, x, (h - roof) / 2, back), BUS_FRAME]);
+  for (const x of steps(-w / 2 + 0.7, w / 2 - 0.7, 2))
+    parts.push([box(0.05, 0.43, 0.3, x, 0.215, back + 0.24), BUS_FRAME]);
+  for (const side of [-1, 1]) {
+    const x = (side * (w - t)) / 2;
+    parts.push([box(t, h - roof, t, x, (h - roof) / 2, front), BUS_FRAME]);
+    parts.push([box(0.02, h - 0.25 - roof, walls - t, x, 0.1 + (h - 0.25 - roof) / 2, (back + front) / 2), BUS_GLASS]);
+  }
+  return { body: merge(parts) };
+}
+
+/**
+ * A stop's sign, as JLT's are: a white plate with a red band at the top for the Länstrafiken wordmark, under it the stop's
+ * name and its lines, the same on both faces, on top of a grey pole with a timetable and a notice panel round it. The pole
+ * ends inside the plate's bottom edge and is no thicker than the plate, so it never shows through.
+ */
+function busStopSign(): FurnitureModel {
+  const { plateW: pw, plateH: ph, plateD: pd, bandH, heightM: top, poleR } = BUS_STOP_SIGN,
+    bottom = top - ph,
+    face = pd / 2 + 0.002, // how far each face's lettering stands off the plate's middle
+    parts: Part[] = [
+      [cylinder(poleR, poleR, bottom + 0.02, 8, 0), POLE],
+      [box(pw, bandH, pd, 0, top - bandH / 2, 0), JLT_RED],
+      [box(pw, ph - bandH, pd, 0, bottom + (ph - bandH) / 2, 0), SIGN_WHITE],
+      [box(0.26, 0.36, 0.1, 0, 1.45, 0), TIMETABLE], // the tidtabell round the pole, read from either side
+      [box(0.2, 0.16, 0.1, 0, 1.12, 0), TIMETABLE], // and a smaller panel for other notices under it
+    ];
+  const body = top - bandH; // the white part's top
+  for (const z of [-face, face]) {
+    parts.push([box(pw * 0.62, 0.045, 0.004, -pw * 0.06, top - bandH / 2, z), SIGN_WHITE]); // the wordmark
+    parts.push([box(pw * 0.66, 0.04, 0.004, 0, body - 0.07, z), SIGN_TEXT]); // the stop's name
+    for (const row of [0, 1, 2]) {
+      const y = body - 0.17 - row * 0.09;
+      parts.push([box(0.08, 0.045, 0.004, -pw / 2 + 0.08, y, z), SIGN_TEXT]); // a line's number
+      parts.push([box(pw * 0.42, 0.025, 0.004, 0.06, y, z), SIGN_TEXT]); // and where it goes
+    }
+  }
+  return { body: merge(parts) };
+}
+
+const PLANTER = 0x8e8c86,
+  PLANTER_SHRUB = 0x9cad3c, // the yellow-green of a clipped golden privet
+  PALM_TRUNK = 0x5b4a3a,
+  PALM_LEAF = 0x567f34;
+/** the palm's fan leaves */
+const PALM_LEAVES = 8; // even, so the fans tip up and down in turn all the way round
+
+/** A windmill palm in a square concrete planter, its foot hidden in a round collar of clipped shrubs, its fans spread round the top. */
+function palmPlanter(): FurnitureModel {
+  const { baseM, baseH, collarR, collarH, trunkH, leafM, leafTilt } = PALM_PLANTER,
+    top = PALM_TOP_M,
+    parts: Part[] = [
+      [box(baseM, baseH, baseM, 0, baseH / 2, 0), PLANTER],
+      [cylinder(collarR * 0.9, collarR, collarH, 10, baseH), PLANTER_SHRUB],
+      [cylinder(0.1, 0.14, trunkH, 7, baseH + collarH * 0.6), PALM_TRUNK],
+    ];
+  for (let i = 0; i < PALM_LEAVES; i++) {
+    // each fan a flat blade out from the trunk's top, turned round it, every other one tipping up and the rest down
+    const droop = i % 2 ? leafTilt : -leafTilt;
+    const leaf = new THREE.BoxGeometry(0.42, 0.03, leafM)
+      .translate(0, 0, leafM / 2)
+      .rotateX(droop)
+      .rotateY((i / PALM_LEAVES) * Math.PI * 2)
+      .translate(0, top, 0);
+    parts.push([leaf, PALM_LEAF]);
+  }
+  return { body: merge(parts) };
+}
+
 /** Every model by id; the registry is the seam where a GLB-backed model could later stand in (#59). */
 export const FURNITURE_MODELS: Readonly<Record<FurnitureModelId, () => FurnitureModel>> = {
   'lamp-arm': () => lamp(6.5, 1.25, 1),
@@ -504,6 +605,9 @@ export const FURNITURE_MODELS: Readonly<Record<FurnitureModelId, () => Furniture
   'ad-board-red': () => adBoard(0xb5322b),
   'ad-board-blue': () => adBoard(0x2d5aa0),
   'ad-board-green': () => adBoard(0x2f7a4a),
+  'bus-shelter': busShelter,
+  'bus-stop-sign': busStopSign,
+  'palm-planter': palmPlanter,
 };
 
 export interface StreetFurnitureOptions {

@@ -13,7 +13,15 @@ function setup({ started = true } = {}) {
   const items = new Items();
   items.register({ id: 'shovel', name: 'Shovel', kind: ItemKind.TOOL, holdable: true });
   items.register({ id: 'cat-treat', name: 'Cat treats', kind: ItemKind.COUNTED, max: 9 });
-  const game = { started, paused: false, ride: null as Rideable | null, inventory: newInventory() };
+  const game = {
+    started,
+    paused: false,
+    ride: null as Rideable | null,
+    get inCar() {
+      return !!this.ride; // what you ride here is a car
+    },
+    inventory: newInventory(),
+  };
   const panels = new Panels({ cursor: { holdCursor() {}, releaseCursor() {}, relockLater() {} } });
   const commands = new Commands();
   registerInventoryCommands(commands, items, game, () => {});

@@ -11,7 +11,7 @@ import { HP_MAX } from '#game/health';
 import type { Place } from '#game/places';
 import { ASHORE_REACH_M, HOME } from '#game/player';
 import { BassBoxMode } from '#game/sim/parts/bass-box';
-import { Keeper } from '#game/sim/riding';
+import { Keeper, type RideControl } from '#game/sim/riding';
 import { toastSecs } from '#game/sim/toast-secs';
 import { ToyKind } from '#game/sim/toy-kinds';
 import { Locomotion, specFor } from '#game/sim/vehicle-spec';
@@ -172,6 +172,8 @@ function actions(
     replaceTaken: () => void calls.push('traffic'),
     drawStolen: () => void calls.push('stolen ' + game.stolen),
     stowForCar: () => void stowed.n++,
+    stowAll: () => void stowed.n++,
+    knockOff: (dx: number, dz: number, hp: number) => void calls.push(`thrown ${dx.toFixed(1)} ${dz.toFixed(1)} ${hp}`),
     drawHealth: () => {},
     titleCard: (t, msg, secs) => {
       calls.push('title card ' + t);
@@ -913,7 +915,7 @@ describe('enter and exit as commands', () => {
     const t = actions();
     expect(t.commands.run('enter now')).toBe('Too many words. Usage: enter');
     expect(t.commands.run('help exit')).toBe(
-      'exit: get out of the car you drive\nWhat E does in a car, once it is slow enough.\nExamples:\n  exit',
+      'exit: get out of the car you drive, or off what you ride\nWhat E does in a car, once it is slow enough, or on a horse (lab horses): at a trot or faster you jump off and land hard.\nExamples:\n  exit',
     );
     const players = new Commands({ allowed: access => access === 'player' });
     new Actions(t.deps).registerCommands(players);
@@ -1153,5 +1155,91 @@ describe('Actions after a chase or a crash', () => {
     expect(Math.sin(t.view.camYaw)).toBeCloseTo(dx / 2.6);
     expect(Math.cos(t.view.camYaw)).toBeCloseTo(-dz / 2.6);
     expect(t.player.h).toBe(t.view.camYaw);
+  });
+});
+
+describe('riding a horse (lab horses)', () => {
+  // a horse ready for you, as the horses lab makes it, recording what is done to it
+  function horse(v = 0) {
+    const done: string[] = [],
+      ride = { x: 0, z: 0, h: 0, v, keeper: Keeper.VILLAGE, dmg: 0 },
+      c: RideControl = {
+        ride,
+        noun: 'horse',
+        name: 'Sir Kaffekask',
+        get tooFastToStepOff() {
+          return ride.v > 3.2;
+        },
+        radiusM: 0.9,
+        view: { distM: 7, distPerMs: 0.1, lookM: 2 },
+        step: () => void done.push('step'),
+        bumped: () => void done.push('bumped'),
+        letGo: () => void done.push('let go'),
+        sendHome: () => void done.push('home'),
+      };
+    return { c, done };
+  }
+
+  it('puts you on it, with your hands empty, looking where it faces', () => {
+    const { a, game, view, stowed } = actions(),
+      { c } = horse();
+    c.ride.h = 1;
+    a.getOnRide(c);
+    expect(game.ride).toBe(c.ride);
+    expect(game.inCar).toBe(false);
+    expect(a.rideControl).toBe(c);
+    expect(stowed.n).toBe(1);
+    expect(view.camYaw).toBe(1);
+  });
+
+  it('refuses a car and what needs you on foot with "Get off the horse first."', () => {
+    const { a, commands } = actions({ cars: [parked()] });
+    a.getOnRide(horse().c);
+    expect(a.offFirst).toBe('Get off the horse first.');
+    expect(commands.execute('enter', 'input')).toMatchObject({ ok: false, text: 'Get off the horse first.' });
+    expect(commands.execute('talk', 'input')).toMatchObject({ ok: false, text: 'Get off the horse first.' });
+  });
+
+  it('exit steps you off at a walk, and at a trot you jump off and land hard', () => {
+    const slow = actions(),
+      walk = horse(1);
+    slow.a.getOnRide(walk.c);
+    expect(slow.commands.execute('exit', 'input')).toMatchObject({ ok: true, text: 'You got off Sir Kaffekask.' });
+    expect(slow.game.ride).toBeNull();
+    expect(slow.a.rideControl).toBeNull();
+    expect(walk.done).toEqual(['let go']);
+    expect(slow.calls.filter(l => l.startsWith('thrown'))).toEqual([]);
+    const fast = actions(),
+      gallop = horse(12);
+    fast.a.getOnRide(gallop.c);
+    expect(fast.commands.execute('exit', 'input')).toMatchObject({ ok: true, text: 'You jumped off Sir Kaffekask.' });
+    expect(fast.calls.filter(l => l.startsWith('thrown'))).toEqual(['thrown 0.0 -3.0 30']); // on, the way it went (north), hurt by how fast
+  });
+
+  it('steps you off on your feet at any speed when a script moves you, and a car hit throws you off', () => {
+    const moved = actions(),
+      gallop = horse(16);
+    moved.a.getOnRide(gallop.c);
+    moved.a.stepOffRide();
+    expect(moved.game.ride).toBeNull();
+    expect(gallop.done).toEqual(['let go']);
+    expect(moved.calls.filter(l => l.startsWith('thrown'))).toEqual([]);
+    const hit = actions(),
+      walk = horse(2);
+    hit.a.getOnRide(walk.c);
+    hit.a.throwOffRide(2, 0, 12);
+    expect(hit.game.ride).toBeNull();
+    expect(walk.done).toEqual(['let go']);
+    expect(hit.calls.filter(l => l.startsWith('thrown'))).toEqual(['thrown 2.0 0.0 12']);
+  });
+
+  it('sends it home when you are caught on it', () => {
+    const { a, game, wanted } = actions({ stars: 2 }),
+      { c, done } = horse(5);
+    a.getOnRide(c);
+    wanted.stars = 2;
+    a.backToTorget();
+    expect(game.ride).toBeNull();
+    expect(done).toEqual(['home']);
   });
 });
