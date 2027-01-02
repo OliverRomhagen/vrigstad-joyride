@@ -65,7 +65,10 @@ import { type HomingSpec, lockHome } from './sim/homing';
 import {
   HOOK_REACH_M,
   type HookHold,
+  hangsFrom,
+  LET_GO_UP_MS,
   type Reel,
+  reachedHold,
   reelTarget,
   startReel,
   startTow,
@@ -1598,7 +1601,8 @@ export class Pickadoll {
       spikes: this.spikes.length,
       limping: this.limping.length,
       throughPhysics: !!this.world.cast, // Rapier's ray casts find the hits
-      reeling: !!this.reel, // Entrahaken's line is reeling you in
+      reeling: !!this.reel && !this.reel.hangAt, // Entrahaken's line is reeling you in
+      hanging: !!this.reel?.hangAt, // and you hang from it, at the end of a reel to a ceiling or a tree
       towing: !!this.tow, // or a car it caught is towing your bike
     };
   }
@@ -1969,6 +1973,7 @@ export class Pickadoll {
         )
           continue;
         if (isLatest && step === ShotStep.HIT) this.catchHook(this.hit, car);
+        else if (isLatest && this.reel?.hangAt) this.letGo(); // it fell away: the line you hung from goes with it
         if (isLatest) this.hookShot = null;
       } else if (step === ShotStep.FLYING) {
         // without room for every smaller one it flies on whole: each carries only its share, so fewer would hit for less.
@@ -2414,8 +2419,11 @@ export class Pickadoll {
       ? { car, ahead: dx * sh - dz * ch, right: dx * ch + dz * sh, dy: hit.y - this.g.world.groundAt(car.x, car.z) }
       : null;
     if (!riding) {
-      const { player, world } = this.g;
-      this.reel = startReel(car ? hit : reelTarget(hit, player.x, player.z, world.groundAt(hit.x, hit.z), LINE_TIE_M));
+      const { player, world } = this.g,
+        groundY = world.groundAt(hit.x, hit.z);
+      this.reel = car
+        ? startReel(hit)
+        : startReel(reelTarget(hit, player.x, player.z, groundY, LINE_TIE_M), hangsFrom(hit, groundY));
       return;
     }
     if (!car) return;
@@ -2483,6 +2491,17 @@ export class Pickadoll {
       }
       this.holdOn(reel.at);
     }
+    // hanging from the line: held where the reel left him, until Space (takeSpace) or a new hook lets go
+    const hung = reel.hangAt;
+    if (hung) {
+      player.x = hung.x;
+      player.y = hung.y;
+      player.z = hung.z;
+      player.vy = player.speed = 0;
+      this.pulledTo.x = hung.x;
+      this.pulledTo.z = hung.z;
+      return;
+    }
     // the line is tied at his hands, so a hook lower than that (on the ground, a low prop) is reached at his hands'
     // height: else he never comes within reach of it and hangs over it
     reel.at.y = Math.max(reel.at.y, world.groundAt(reel.at.x, reel.at.z) + LINE_TIE_M);
@@ -2499,8 +2518,27 @@ export class Pickadoll {
     this.pulledTo.x = player.x;
     this.pulledTo.z = player.z;
     if (letGoUpMs === null) return;
+    // pulled all the way to a hold high off the ground (a ceiling, a tree): he hangs there from the line
+    if (reel.hangs && reachedHold(reel, tie)) {
+      reel.hangAt = { x: player.x, y: player.y, z: player.z };
+      return;
+    }
     player.vy = letGoUpMs;
     this.letGo();
+  }
+
+  /**
+   * Space, while Entrahaken's line has you: hanging from it, you let go with the little hop a reel ends with; while it
+   * reels you in, you let go and drop from where you are; while the hook still flies, it no longer catches. The press is
+   * taken, so it starts no jump. False when the line has nothing to let go of (a tow lets go otherwise: get off).
+   */
+  takeSpace(): boolean {
+    const { reel } = this;
+    if (!reel && !this.hookShot) return false;
+    if (reel) this.g.player.vy = reel.hangAt ? LET_GO_UP_MS : 0;
+    this.hookShot = null;
+    this.letGo();
+    return true;
   }
 
   // the car the hook caught tows the bike you ride, until the line snaps on a hard turn or a hard pull, or the car is
@@ -2624,9 +2662,9 @@ export class Pickadoll {
       s.isTracer = isTracer;
       this.shots.push(s);
       if ('hook' in weapon) {
-        // a new hook lets go of the last one
+        // a new hook lets go of the last one, but one you hang from holds until the new one catches (or falls away)
         this.hookShot = s;
-        this.letGo();
+        if (!this.reel?.hangAt) this.letGo();
         Object.assign(this.hookFrom, this.muzzle);
       }
     }

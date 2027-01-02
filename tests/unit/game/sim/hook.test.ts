@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { reelTarget, startReel, startTow, stepReel, stepTow, tugCar } from '#game/sim/hook';
+import { hangsFrom, reachedHold, reelTarget, startReel, startTow, stepReel, stepTow, tugCar } from '#game/sim/hook';
 
 describe('Entrahaken’s reel', () => {
   it('pulls him along the line, at the winch’s speed', () => {
@@ -104,5 +104,24 @@ describe('where Entrahaken’s reel pulls him', () => {
     expect(at.x).toBeGreaterThan(10.5); // on in from the eave, the way he came
     expect(at.z).toBe(0);
     expect(at.y).toBeGreaterThan(5 + 1.2); // his hands, with his feet over the roof
+  });
+});
+
+describe('hanging from Entrahaken’s line', () => {
+  const hold = (y: number, nx: number, ny: number) => ({ x: 10, y, z: 0, nx, ny, nz: 0 });
+
+  it('at a ceiling, a tree’s crown or high on a wall, but not on a roof he lands on, nor low down', () => {
+    expect(hangsFrom(hold(5, 0, -1), 0)).toBe(true); // a canopy's underside
+    expect(hangsFrom(hold(7, -1, 0), 1)).toBe(true); // a crown's side, or high on a wall
+    expect(hangsFrom(hold(5, 0, 1), 0)).toBe(false); // a roof: he lands on it
+    expect(hangsFrom(hold(2, -1, 0), 0)).toBe(false); // low on a wall: he lets go and stands
+  });
+
+  it('once the reel has brought him all the way to the hold', () => {
+    const reel = startReel({ x: 10, y: 5, z: 0 }, true),
+      him = { x: 0, y: 5, z: 0 };
+    expect(reachedHold(reel, him)).toBe(false);
+    while (stepReel(reel, him, 1 / 60) === null);
+    expect(reachedHold(reel, him)).toBe(true);
   });
 });
