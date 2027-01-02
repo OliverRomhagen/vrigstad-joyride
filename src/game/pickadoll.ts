@@ -225,6 +225,9 @@ const ASSIST_CONE_RAD = 0.3,
   ASSIST_CONE_CAR_RAD = 0.6, // wider from a car: both thumbs are busy driving
   ASSIST_RANGE_M = 45;
 const SCATTERED_SIZE_K = 0.6; // the smaller shots a scatter makes are drawn this much the size of a whole one
+// how big a shot is beside a whole one of its gun's, fired by a full-size pickadoll: its shooter's size, and a scatter's
+// smaller shot smaller (what its impact's chips are sized by)
+const sizeOf = (s: Pick<FlyingShot, 'sizeK' | 'scattered'>) => s.sizeK * (s.scattered ? SCATTERED_SIZE_K : 1);
 // a flare's shot shattering where it lands (a bass box's on the beat, lab crews): its shards this much its size, starting this far off what it hit (m), thrown out at this speed (m/s, from and to)
 // and up at this one (m/s) times SHARD_UP_K (from and to); each leaves its share of the way round, up to SHARD_JITTER of
 // a share late
@@ -1944,7 +1947,7 @@ export class Pickadoll {
           // (docs/plans/cel-fx.md); none off a bass box's beat shot that shatters, nor off its shards, where a dozen at
           // once read as a spray of diamonds over the bass wave
           if (!s.isShard && !s.flare?.shatterInto)
-            fx.celImpact(hit, effectOf(AMMOS[s.ammo], EffectKind.DAMAGE) ? null : this.colourOf(s));
+            fx.celImpact(hit, effectOf(AMMOS[s.ammo], EffectKind.DAMAGE) ? null : this.colourOf(s), sizeOf(s));
         }
       }
       if (!s.isMine) this.othersInAir--;

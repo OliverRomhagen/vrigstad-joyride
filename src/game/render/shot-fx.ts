@@ -747,9 +747,10 @@ export class ShotFx {
 
   /**
    * A shot stopped on the ground or a wall: three small inked chips fly off where it hit, in `paint` (sRGB), or white to
-   * orange for a hard round (null). None with less motion, where nothing flies (docs/plans/cel-fx.md).
+   * orange for a hard round (null), `sizeK` the size of the shot's, as a scatter's pea or a toy's shot is smaller. None
+   * with less motion, where nothing flies (docs/plans/cel-fx.md).
    */
-  celImpact(hit: Pick<ShotHit, 'x' | 'y' | 'z' | 'nx' | 'ny' | 'nz'>, paint: string | null) {
+  celImpact(hit: Pick<ShotHit, 'x' | 'y' | 'z' | 'nx' | 'ny' | 'nz'>, paint: string | null, sizeK = 1) {
     if (this.g.calmMotion.matches) return;
     let colours: readonly THREE.Color[] = HARD_CHIP_COLOURS;
     if (paint) {
@@ -774,7 +775,7 @@ export class ShotFx {
         .multiplyScalar(on)
         .addScaledVector(_side, Math.cos(a) * off)
         .addScaledVector(_up, Math.sin(a) * off);
-      const len = CHIP_LEN_M[0] + this.g.rnd() * (CHIP_LEN_M[1] - CHIP_LEN_M[0]);
+      const len = (CHIP_LEN_M[0] + this.g.rnd() * (CHIP_LEN_M[1] - CHIP_LEN_M[0])) * sizeK;
       this.blades.add(
         this.celS,
         hit.x,
@@ -784,7 +785,7 @@ export class ShotFx {
         _dir.y,
         _dir.z,
         len,
-        CHIP_THICK_M,
+        CHIP_THICK_M * sizeK,
         CHIP_STEPS,
         colours,
         CHIP_SPEED_MS[0] + this.g.rnd() * (CHIP_SPEED_MS[1] - CHIP_SPEED_MS[0]),
