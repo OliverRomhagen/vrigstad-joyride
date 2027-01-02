@@ -24,8 +24,8 @@ Sources: [Polistidningen, 8 Oct 2013](https://polistidningen.se/2013/10/vaktaren
 **What we take and what we don't.** We use the character: the name, the suit, the V, the night walks and the rules he
 set himself. We never use, guess or hint at the person behind the mask. The joke is never on him: the game treats him
 as what he set out to be, the one person in the village who doesn't look away. AGENTS.md asks for the maintainers'
-go-ahead before a real, identifiable person goes in; he is a character, and anonymous, but ask them anyway (Open
-questions, below).
+go-ahead before a real, identifiable person goes in: he is a character, and anonymous, and a maintainer gave it on
+2027-01-02, for the character under his name.
 
 ## Who he is in Vrigstad
 
@@ -138,8 +138,6 @@ Built on the witnesses (senses.md, all of it on `main` since 2026-12-30). New pa
 
 ## Open questions
 
-- **The maintainers' go-ahead** for basing a character on the real Väktaren, under his name (AGENTS.md, "Language and
-  tone"). He's anonymous and it's affectionate, but the rule asks.
 - Does his live statement make him too strong? If a playtest says so, he could send your position every few seconds
   instead of all the time.
 - Should he step in ever, as the real one said he would when a crime was happening? The game has no citizen's arrest;

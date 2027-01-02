@@ -607,6 +607,7 @@ export const BodyKind = {
   POLICE_SWAT: 'police-swat',
   LANDSFISKAL: 'landsfiskal',
   KAPAREN: 'kaparen',
+  VAKTAREN: 'vaktaren',
   GUNNAR: 'gunnar',
   PASTORN: 'pastorn',
   KNALLEN: KnallenCastId.KNALLEN,
@@ -682,6 +683,9 @@ const BODY_NAMES: Partial<Record<AnyKind, string>> = {
   [BodyKind.LANDSFISKAL]: 'Landsfiskalen',
   // the player's own character (a draft): a kapare is a privateer, a pirate with a letter that makes it legal
   [BodyKind.KAPAREN]: 'Kaparen',
+  // Malmö's masked night walker from 2013, come up to Vrigstad: the character under his own name, with a maintainer's
+  // go-ahead; never the person behind the mask (vaktaren.md)
+  [BodyKind.VAKTAREN]: 'Väktaren',
   // the shooting guild's chairman, secretary, treasurer and last living member: the village calls him galen, since he
   // swears his straw members have learned to shoot back
   [BodyKind.GUNNAR]: 'Galne Gunnar',
@@ -874,6 +878,20 @@ const KAPAREN_SLING: BoxPart[] = [0, 1, 2, 3, 4].map(
 );
 
 // the people who have moved into the game (src/game/cast/): their data is the game's, and the tables below leave them out
+// Väktaren's suit is a navy so dark it reads as black, lifted off the ink as the cast's black is; his mask and V are
+// the brightest white in the cast, brighter than the crews' bone
+const VAKT_SUIT = '#363c4e',
+  VAKT_PAD = '#2a2e38',
+  VAKT_MASK = '#eeece6',
+  VAKT_REFLECT = '#c8ccd2',
+  VAKT_LENS = '#fff2b8';
+/** Väktaren's V, as two stepped arms of small boxes from the point at `bottomY` up to each shoulder, on his chest's
+ * front at `z`. */
+const vee = (bottomY: number, z: number): BoxPart[] =>
+  [0, 1, 2, 3, 4, 5].flatMap(i =>
+    mirrored([0.05, 0.065, 0.012, 0.025 + i * 0.03, bottomY + i * 0.055, z, VAKT_MASK] as BoxPart),
+  );
+
 const IN_GAME = {
   [BodyKind.EPA]: () => EPA_GANG[EpaGangId.EPA],
   [BodyKind.EPA_GIRL]: () => EPA_GANG[EpaGangId.EPA_GIRL],
@@ -1676,6 +1694,42 @@ const BODIES: Record<DraftKind, CastBody> = {
       ...KAPAREN_RIFLE,
     ],
   },
+  // Väktaren, 1.78 m and lean: a dark suit head to toe, padded at the knees and elbows, a white mask over the whole
+  // head and a white V across his chest, the two bright things on him, so at night he reads as a white face and a V
+  // coming down the street. His torch held up at the shoulder, pointing where he looks; reflective bands on his arms.
+  // Nothing that says police: no blue, no badge, no cap, no hi-vis. From vaktaren.md.
+  [BodyKind.VAKTAREN]: {
+    hipY: 0.9,
+    legX: 0.1,
+    leg: [
+      [0.16, 0.52, 0.18, 0, -0.26, 0, VAKT_SUIT],
+      [0.17, 0.14, 0.04, 0, -0.5, 0.09, VAKT_PAD], // the knee pad
+      [0.16, 0.34, 0.18, 0, -0.7, 0, VAKT_SUIT],
+      [0.19, 0.1, 0.3, 0, -0.85, 0.05, '#2a2b2e'], // soft boots, for walking all night
+    ],
+    body: [
+      [0.36, 0.14, 0.22, 0, 0.94, 0, VAKT_SUIT],
+      [0.38, 0.05, 0.24, 0, 1.0, 0, VAKT_PAD], // a plain belt, no holster: he carries nothing to hurt anyone with
+      [0.42, 0.5, 0.24, 0, 1.27, 0, VAKT_SUIT],
+      ...vee(1.19, 0.126), // the V, shoulder to shoulder
+      [0.5, 0.1, 0.26, 0, 1.5, 0, VAKT_SUIT],
+      [0.26, 0.28, 0.26, 0, 1.64, 0, VAKT_MASK], // the mask, over the whole head
+      // the left arm hangs, the hand free for the phone
+      [0.11, 0.5, 0.13, 0.27, 1.24, 0, VAKT_SUIT],
+      [0.115, 0.04, 0.135, 0.27, 1.38, 0, VAKT_REFLECT], // the reflective band
+      [0.12, 0.1, 0.03, 0.27, 1.24, -0.075, VAKT_PAD], // the elbow pad
+      [0.11, 0.1, 0.11, 0.27, 0.94, 0.01, GLOVE],
+      // the right arm up, the forearm forward, holding the torch at the shoulder
+      [0.11, 0.28, 0.13, -0.27, 1.36, 0, VAKT_SUIT],
+      [0.115, 0.04, 0.135, -0.27, 1.42, 0, VAKT_REFLECT],
+      [0.12, 0.08, 0.03, -0.27, 1.25, -0.075, VAKT_PAD],
+      [0.11, 0.11, 0.3, -0.27, 1.24, 0.13, VAKT_SUIT],
+      [0.11, 0.11, 0.11, -0.27, 1.24, 0.3, GLOVE],
+      [0.05, 0.05, 0.34, -0.27, 1.31, 0.32, GLOVE], // the long torch, overhand
+      [0.08, 0.08, 0.08, -0.27, 1.31, 0.52, GLOVE],
+      [0.065, 0.065, 0.01, -0.27, 1.31, 0.565, VAKT_LENS], // its lens
+    ],
+  },
 };
 
 // ---------- the cast's shared refinements ----------
@@ -2088,6 +2142,7 @@ const HEADS: Record<DraftKind, BoxPart> = {
   [BodyKind.POLICE_SWAT]: [0.27, 0.29, 0.27, 0, 1.58, 0, SKIN],
   [BodyKind.LANDSFISKAL]: [0.27, 0.29, 0.27, 0, 2.02, 0.01, SKIN],
   [BodyKind.KAPAREN]: [0.26, 0.28, 0.26, 0, 1.64, 0, SKIN],
+  [BodyKind.VAKTAREN]: [0.26, 0.28, 0.26, 0, 1.64, 0, VAKT_MASK],
 };
 
 const FACES: Record<DraftKind, FaceKit | null> = {
@@ -2158,6 +2213,8 @@ const FACES: Record<DraftKind, FaceKit | null> = {
   },
   // only the eyes show between the hood's peak and the bandana: brows low, a squint down the scope
   [BodyKind.KAPAREN]: { brow: '#3b2e24', browH: 0.035, browDy: -0.02, eyeH: 0.55, nose: false, smile: false },
+  // a smooth mask: the eye holes, nothing else
+  [BodyKind.VAKTAREN]: { eyeH: 0.6, nose: false, smile: false },
 };
 
 // ---------- grime, painted into the vertex colours ----------
@@ -2188,6 +2245,7 @@ const GRIME: Record<DraftKind, Grime> = {
   [BodyKind.POLICE_SWAT]: { mudM: 0.3, mud: 0.4, wear: 0.12 },
   [BodyKind.LANDSFISKAL]: { mudM: 0, mud: 0, wear: 0.02 }, // new from the kommun
   [BodyKind.KAPAREN]: { mudM: 0.45, mud: 0.55, wear: 0.16 }, // shale and mud from the track to the knee
+  [BodyKind.VAKTAREN]: { mudM: 0.08, mud: 0.1, wear: 0.04 }, // only ever on the tarmac of his round
 };
 
 /** A person's head box, for what happens to it (the effects' knockout). */
