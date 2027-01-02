@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { ballColour, ballOpacity } from '#game/render/drift-flame';
 import { glowOpacity, nearerEye, STEP_S, stepNoise } from '#game/render/drift-look';
 
 describe('stepNoise', () => {
@@ -37,24 +36,6 @@ describe('glowOpacity', () => {
     expect(glowOpacity(0, 0.3, 0.7)).toBe(0.3);
     expect(glowOpacity(1, 0.3, 0.7)).toBe(0.7);
     expect(glowOpacity(0.5, 0.3, 0.7)).toBeCloseTo(0.5);
-  });
-});
-
-describe('ballColour', () => {
-  it('steps from the core through orange and red to smoke, never fading between them', () => {
-    const hex = (t: number) => ballColour(t).getHex();
-    expect(hex(0)).toBe(hex(0.1)); // the core, for its first steps
-    expect(hex(0.2)).not.toBe(hex(0)); // orange
-    expect(hex(0.4)).not.toBe(hex(0.2)); // red
-    expect(hex(0.9)).not.toBe(hex(0.4)); // smoke
-    expect(hex(0.5)).toBe(hex(0.99)); // smoke to the end
-  });
-  it('is sheer all its life, so it reads as gas, and thins out in steps as smoke', () => {
-    const ts = Array.from({ length: 100 }, (_, i) => i / 100);
-    for (const t of ts) expect(ballOpacity(t)).toBeLessThan(1);
-    for (let i = 1; i < ts.length; i++) expect(ballOpacity(ts[i])).toBeLessThanOrEqual(ballOpacity(ts[i - 1]));
-    expect(ballOpacity(0.99)).toBeLessThan(0.2);
-    expect(new Set(ts.map(ballOpacity)).size).toBeLessThan(8); // steps, not a fade
   });
 });
 

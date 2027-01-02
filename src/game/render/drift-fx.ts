@@ -1,6 +1,6 @@
 // Drift effects: sparks out of the rear tyres (white, then blue and orange as the turbo charges), fire out of the exhaust
-// while boosting and fireballs as the turbo steps up, skid marks, tyre smoke. The sparks and the fire are cel-shaded, in
-// drift-sparks.ts and drift-flame.ts (#2788).
+// while boosting, skid marks, tyre smoke. The sparks and the fire are cel-shaded, in drift-sparks.ts and drift-flame.ts
+// (#2788).
 // Moved from src/game/main.ts (#177); main.ts passes in what the effects read from the rest of the game.
 import * as THREE from 'three';
 import { type CarParts, PART_SLOTS } from '#game/sim/car-part-types';
@@ -35,8 +35,7 @@ const STOCK_SMOKE = tyreLook.color.clone();
 const SMOKE_LOOKS = new Map(Object.entries(SMOKE_COLOURS).map(([id, hex]) => [id, col(hex)])); // by option id; read in the loop, so made once
 const EXHAUST_IN_M = 0.12, // the fire's root this far inside the rear bumper, so it comes out of the car
   EXHAUST_Y_M = 0.3,
-  EXHAUST_SIDE = 0.25, // the pipe this share of the car's width right of its middle
-  SPIT_PER_TIER = 3; // fireballs the exhaust spits as the turbo steps up, and one more each step
+  EXHAUST_SIDE = 0.25; // the pipe this share of the car's width right of its middle
 // a rear tyre moving at least this fast (m/s) throws its sparks against its own way, not the car's line of travel: in a
 // donut the rear swings round far faster than the car goes, and the car's way would throw them under it. A tyre that
 // moved more than TYRE_JUMP_M in a frame was moved there (a teleport, a new car), and keeps to the car's way
@@ -86,7 +85,6 @@ export class DriftFx {
   // where each rear tyre was drawn the frame before, to tell the way it moves; has: whether it was drawn at all
   private readonly tyreWas = [0, 1].map(() => ({ x: 0, z: 0, has: false }));
   private timeS = 0; // the effects' own clock (s), which the fire's and the sparks' steps count
-  private tierWas = 0; // the turbo's step last frame: the exhaust spits as it steps up
   private boostWas = false;
   private burstS = 0; // how long the boost has burned (s)
   private warmed = false; // whether the first frame has drawn the sparks and the fire once, unseen (drift-look.ts WARM_AT)
@@ -211,13 +209,10 @@ export class DriftFx {
       e.y = e.ground + EXHAUST_Y_M;
       e.h = p.h;
     } else for (const was of this.tyreWas) was.has = false; // out of the car: the next one's tyres start afresh
-    // the exhaust spits fireballs as the turbo steps up, and its biggest when the boost fires
-    if (c && sliding && tier > this.tierWas) this.flame.spit(SPIT_PER_TIER + tier, tier, this.exhaust);
-    this.tierWas = sliding ? tier : 0;
     const boosting = !!c && c.boost > 0;
     if (boosting && !this.boostWas) {
       this.burstS = 0;
-      this.flame.fire(this.exhaust);
+      this.flame.fire();
     }
     this.boostWas = boosting;
     this.burstS += dt;

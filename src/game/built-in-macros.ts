@@ -97,7 +97,7 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'in a Volvo 240 at Torget: hold H to sound its horn',
     showcase: true,
   },
-  // the Volvo at Torget, to drift: the sparks out of the rear tyres, fireballs as the turbo charges and the boost's fire (#2788)
+  // the Volvo at Torget, to drift: the sparks out of the rear tyres as the turbo charges, and the boost's fire (#2788)
   {
     name: 'drift',
     title: 'Drift',
