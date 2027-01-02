@@ -7,7 +7,7 @@ import type { Commands } from '#game/commands';
 import type { MenuTab } from '#game/menu-tab';
 import { RemotePlayers, type RemotePlayersDeps } from '#game/render/remote-players';
 import type { AmmoId } from '#game/sim/ammo';
-import type { GameEvents } from '#game/sim/events';
+import type { GameEvents, ShotNoise } from '#game/sim/events';
 import type { WeaponId } from '#game/sim/shots';
 import type { GameState } from '#game/state';
 import { JOIN_NOTICE_ID, joinLine, NetParam } from './connector-names';
@@ -157,8 +157,17 @@ export interface Multiplayer {
    * with this player's own plane shot down
    */
   toyHit(to: string, ammo: AmmoId): boolean;
-  /** this player fired a pull of `weapon`'s trigger from (x, y, z) along yaw and pitch (rad): the others draw it (net/room-shots.ts) */
-  shotFired(weapon: WeaponId, ammo: AmmoId, x: number, y: number, z: number, yaw: number, pitch: number): void;
+  /** this player fired a pull of `weapon`'s trigger, making `noise` at the muzzle, from (x, y, z) along yaw and pitch (rad): the others draw it (net/room-shots.ts) */
+  shotFired(
+    weapon: WeaponId,
+    ammo: AmmoId,
+    noise: ShotNoise,
+    x: number,
+    y: number,
+    z: number,
+    yaw: number,
+    pitch: number,
+  ): void;
 }
 
 /** Joins the room, and shows it in the menu's Friends tab. */
@@ -344,11 +353,11 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     },
     isVillageCar: c => running && session.isVillageCar(c),
     toyHit: (to, ammo) => running && session.toyHit(to, ammo),
-    shotFired: (weapon, ammo, x, y, z, yaw, pitch) => {
+    shotFired: (weapon, ammo, noise, x, y, z, yaw, pitch) => {
       if (!running) return;
       // from where this player's snapshot puts them, as the others draw them: their car, or them on foot
       const o = driven() ?? g.player;
-      volleys.fired(weapon, ammo, x - o.x, y - g.remotes.groundAt(o.x, o.z), z - o.z, yaw, pitch, clock());
+      volleys.fired(weapon, ammo, noise, x - o.x, y - g.remotes.groundAt(o.x, o.z), z - o.z, yaw, pitch, clock());
     },
   };
 }

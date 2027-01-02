@@ -47,6 +47,7 @@ import type { WeaponIcons } from './render/weapon-icons';
 import { AMMOS, type Ammo, AmmoId, accepts, ammoFor, EffectKind, effectOf, nextAmmo } from './sim/ammo';
 import { type BodyKick, bodyRecoil } from './sim/body-recoil';
 import { PERSON_RADIUS_M, pushBodyOut } from './sim/car-body';
+import type { ShotNoise } from './sim/events';
 import { damageFighter, FIGHTER, fighterHpLossOf, hpLossOf } from './sim/fighter';
 import type { Glass } from './sim/glass-panes';
 import { GUN_BUILDS, type GunBuild } from './sim/gun-builds';
@@ -511,10 +512,19 @@ export interface PickadollDeps {
   /** you fired a gun's shot, a crime for whoever sees or hears it; one that isn't `loud` (isLoudShot) is heard only close by: the witnesses' deed (#34) */
   shotFired?(loud: boolean): void;
   /**
-   * you fired a pull of `weapon`'s trigger, of `ammo`, from (x, y, z) (m) along yaw (from north) and pitch (rad): the
-   * others in a multiplayer room see it (lab multiplayer, net/room-shots.ts)
+   * you fired a pull of `weapon`'s trigger, of `ammo`, making `noise` at the muzzle (QUIET_SHOT with a suppressor), from (x, y, z)
+   * (m) along yaw (from north) and pitch (rad): the others in a multiplayer room see it (lab multiplayer, net/room-shots.ts)
    */
-  firedShot?(weapon: WeaponId, ammo: AmmoId, x: number, y: number, z: number, yaw: number, pitch: number): void;
+  firedShot?(
+    weapon: WeaponId,
+    ammo: AmmoId,
+    noise: ShotNoise,
+    x: number,
+    y: number,
+    z: number,
+    yaw: number,
+    pitch: number,
+  ): void;
   /**
    * something you threw where it is a crime went off at (x, z) (m), thrown `thrownAgoS` ago (a grenade): a crime for
    * whoever sees or hears it, as a shot (WitnessLab.blast, #34)
@@ -2200,6 +2210,7 @@ export class Pickadoll {
   fireFriends(
     weapon: WeaponId,
     ammo: AmmoId,
+    noise: ShotNoise,
     x: number,
     y: number,
     z: number,
@@ -2264,8 +2275,10 @@ export class Pickadoll {
       last = s;
     }
     if (!last) return;
+    // a suppressor's shot makes no bang and no puff, as theirs made none: their build's, not the gun as it comes,
+    // so a Tysta Tora rebuilt without one bangs, and any gun fitted with one is quiet
+    if (noise === NoiseKind.QUIET_SHOT) return;
     this.g.sounds.fired(gun.id, x, y, z);
-    if ('suppressed' in gun && gun.suppressed) return; // no puff, as theirs left none
     const cp = Math.cos(pitch),
       dx = Math.sin(yaw) * cp,
       dy = Math.sin(pitch),
@@ -2701,9 +2714,19 @@ export class Pickadoll {
     this.fired++;
     // a suppressor's shot makes no bang, for you as for anyone near: its muffled thud waits on Tysta Tora's sound (#1769)
     if (!('suppressed' in weapon)) this.g.sounds.fired(weapon.id, this.muzzle.x, this.muzzle.y, this.muzzle.z);
-    // the others in a room see it (lab multiplayer): as its gun as it comes, not this player's own build. Not a hook,
-    // whose line runs from a hand they don't draw
-    if (!('hook' in weapon)) this.g.firedShot?.(weapon.id, AMMOS[ammo].id, from.x, from.y, from.z, yaw, pitch);
+    // the others in a room see it (lab multiplayer): as its gun as it comes, but for its noise, which is this player's
+    // own build's (a suppressor's is quiet). Not a hook, whose line runs from a hand they don't draw
+    if (!('hook' in weapon))
+      this.g.firedShot?.(
+        weapon.id,
+        AMMOS[ammo].id,
+        'suppressed' in weapon ? NoiseKind.QUIET_SHOT : NoiseKind.SHOT,
+        from.x,
+        from.y,
+        from.z,
+        yaw,
+        pitch,
+      );
     if (firesShot(weapon)) {
       const loud = isLoudShot(weapon),
         noise = loud ? NoiseKind.SHOT : NoiseKind.QUIET_SHOT;

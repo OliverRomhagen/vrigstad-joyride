@@ -28,6 +28,7 @@ import {
   SHOT_SPAN_MAX_MS,
   SHOTS_PER_EVENT_MAX,
   type ShotFired,
+  type ShotNoise,
 } from '#game/sim/events';
 import type { WeaponId } from '#game/sim/shots';
 import { clamp, wrap } from '#world/math';
@@ -69,10 +70,11 @@ const at01 = (v: number) => Math.round(v * 10) / 10; // to 0.1 m: a shot's start
 const at001 = (v: number) => Math.round(v * 1000) / 1000; // to a milliradian: 5 cm off at 50 m
 const newAim = (): Aim => ({ dx: 0, dy: 0, dz: 0, yaw: 0, pitch: 0 });
 
-/** A stretch of this player's shots waiting to go: its weapon, ammo and count, and its first and last shot. */
+/** A stretch of this player's shots waiting to go: its weapon, ammo, noise, count, and its first and last shot. */
 type Stretch = {
   weapon: WeaponId;
   ammo: AmmoId;
+  noise: ShotNoise;
   shots: number;
   firstMs: number;
   lastMs: number;
@@ -91,21 +93,47 @@ export class ShotVolleys {
   }
 
   /**
-   * This player fired a pull of `weapon`'s trigger at `nowMs`, from (dx, dy, dz) off where their snapshot puts them
-   * (m: east, up from the ground under them, south), along yaw and pitch (rad).
+   * This player fired a pull of `weapon`'s trigger at `nowMs`, making `noise` at the muzzle, from
+   * (dx, dy, dz) off where their snapshot puts them (m: east, up from the ground under them, south), along yaw and
+   * pitch (rad).
    */
-  fired(weapon: WeaponId, ammo: AmmoId, dx: number, dy: number, dz: number, yaw: number, pitch: number, nowMs: number) {
+  fired(
+    weapon: WeaponId,
+    ammo: AmmoId,
+    noise: ShotNoise,
+    dx: number,
+    dy: number,
+    dz: number,
+    yaw: number,
+    pitch: number,
+    nowMs: number,
+  ) {
     const open = this.waiting.at(-1);
-    if (open && open.weapon === weapon && open.ammo === ammo && nowMs - open.firstMs < SHOT_EVENT_GAP_MS) {
+    if (
+      open &&
+      open.weapon === weapon &&
+      open.ammo === ammo &&
+      open.noise === noise &&
+      nowMs - open.firstMs < SHOT_EVENT_GAP_MS
+    ) {
       if (open.shots >= SHOTS_PER_EVENT_MAX) return; // more than drawing needs: the rest of the stretch isn't sent
       open.shots++;
       open.lastMs = nowMs;
       aim(open.last, dx, dy, dz, yaw, pitch);
       return;
     }
-    // another weapon or ammo, or a stretch that's over, starts the next, which waits its turn: the gap still holds
+    // another weapon, ammo or build, or a stretch that's over, starts the next, which waits its turn: the gap still holds
     if (this.waiting.length >= STRETCHES_WAITING_MAX) return;
-    const stretch: Stretch = { weapon, ammo, shots: 1, firstMs: nowMs, lastMs: nowMs, first: newAim(), last: newAim() };
+    const stretch: Stretch = {
+      weapon,
+      ammo,
+      noise,
+      shots: 1,
+      firstMs: nowMs,
+      lastMs: nowMs,
+      first: newAim(),
+      last: newAim(),
+    };
     aim(stretch.first, dx, dy, dz, yaw, pitch);
     aim(stretch.last, dx, dy, dz, yaw, pitch);
     this.waiting.push(stretch);
@@ -125,6 +153,7 @@ export class ShotVolleys {
     this.bus.emit('shot-fired', {
       weapon: s.weapon,
       ammo: s.ammo,
+      noise: s.noise,
       shots: s.shots,
       spanMs: Math.min(SHOT_SPAN_MAX_MS, Math.round(s.lastMs - s.firstMs)),
       dx: a.dx,
@@ -154,12 +183,14 @@ function aim(out: Aim, dx: number, dy: number, dz: number, yaw: number, pitch: n
 }
 
 /**
- * Draws one pull of a friend's trigger: its weapon's pellets, puff and sound, from (x, y, z) along yaw and pitch (rad),
- * each pellet carrying (vx, vz) (m/s), through `car`, the car they drive; harming nobody (Pickadoll.fireFriends).
+ * Draws one pull of a friend's trigger: its weapon's pellets, puff and sound (neither for a QUIET_SHOT `noise`), from
+ * (x, y, z) along yaw and pitch (rad), each pellet carrying (vx, vz) (m/s), through `car`, the car they drive; harming
+ * nobody (Pickadoll.fireFriends).
  */
 export type DrawFriendShot = (
   weapon: WeaponId,
   ammo: AmmoId,
+  noise: ShotNoise,
   x: number,
   y: number,
   z: number,
@@ -243,6 +274,7 @@ export class FriendShots {
     this.g.draw(
       p.weapon,
       p.ammo,
+      p.noise,
       x,
       this.g.groundAt(at.x, at.z) + p.dy + (p.endDy - p.dy) * k,
       z,

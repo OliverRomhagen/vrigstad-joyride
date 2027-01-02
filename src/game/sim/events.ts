@@ -14,6 +14,7 @@
 
 import { AMMOS, type AmmoId } from './ammo';
 import { RadioEvent } from './police-radio';
+import { NoiseKind } from './senses';
 import { WEAPONS, type WeaponId } from './shots';
 
 /**
@@ -80,6 +81,11 @@ export interface ShotFired {
   readonly weapon: WeaponId;
   /** the ammo it fired, for its colour and its splat */
   readonly ammo: AmmoId;
+  /**
+   * how loud it is at the muzzle: QUIET_SHOT when its build has a suppressor (Weapon.suppressed), which makes no bang
+   * and no puff, at the others' as at its player's. Until a build travels with it, the gun as it comes is drawn (#3035)
+   */
+  readonly noise: ShotNoise;
   /** the pulls of the trigger, 1 to SHOTS_PER_EVENT_MAX: each fires its weapon's pellets */
   readonly shots: number;
   /** ms from the first to the last, 0 for one, at most SHOT_SPAN_MAX_MS */
@@ -101,6 +107,9 @@ export interface ShotFired {
   readonly endYaw: number;
   readonly endPitch: number;
 }
+
+/** The noises a shot makes at its muzzle (senses.ts NoiseKind): a shot's, or a suppressed one's. */
+export type ShotNoise = typeof NoiseKind.SHOT | typeof NoiseKind.QUIET_SHOT;
 
 /** Every event's payload, by its name (kebab-case, past tense). */
 export interface GameEventPayloads {
@@ -136,6 +145,7 @@ const isWithin = (v: unknown, min: number, max: number): v is number =>
 export const SHOTS_PER_EVENT_MAX = 32;
 /** The longest stretch one `shot-fired` covers (ms): more than its sender's stretch, for a slow frame. */
 export const SHOT_SPAN_MAX_MS = 1000;
+const SHOT_NOISES: ReadonlySet<unknown> = new Set<ShotNoise>([NoiseKind.SHOT, NoiseKind.QUIET_SHOT]);
 const WEAPON_IDS: ReadonlySet<unknown> = new Set(WEAPONS.map(w => w.id)),
   AMMO_IDS: ReadonlySet<unknown> = new Set(AMMOS.map(a => a.id));
 // π and π/2, rounded up to the milliradian the sender rounds an aim to: it sends yaw within -π..π
@@ -175,6 +185,7 @@ export const GAME_EVENTS = {
     read: p =>
       WEAPON_IDS.has(p.weapon) &&
       AMMO_IDS.has(p.ammo) &&
+      SHOT_NOISES.has(p.noise) &&
       isWhole(p.shots, 1, SHOTS_PER_EVENT_MAX) &&
       isWhole(p.spanMs, 0, SHOT_SPAN_MAX_MS) &&
       isFrom(p.dx, p.dy, p.dz) &&
@@ -184,6 +195,7 @@ export const GAME_EVENTS = {
         ? {
             weapon: p.weapon as WeaponId,
             ammo: p.ammo as AmmoId,
+            noise: p.noise as ShotNoise,
             shots: p.shots,
             spanMs: p.spanMs,
             dx: p.dx as number,

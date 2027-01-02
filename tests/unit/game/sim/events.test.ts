@@ -15,6 +15,7 @@ import {
   type ShotFired,
 } from '#game/sim/events';
 import { RadioEvent } from '#game/sim/police-radio';
+import { NoiseKind } from '#game/sim/senses';
 import { WeaponId } from '#game/sim/shots';
 
 /**
@@ -35,6 +36,7 @@ const SAMPLES: { [K in GameEventName]: GameEventPayloads[K][] } = {
     {
       weapon: WeaponId.PICKADOLL,
       ammo: AmmoId.GEGGA,
+      noise: NoiseKind.SHOT,
       shots: 1,
       spanMs: 0,
       dx: 0.3,
@@ -52,6 +54,7 @@ const SAMPLES: { [K in GameEventName]: GameEventPayloads[K][] } = {
     {
       weapon: WeaponId.GULDARTPUFFRA,
       ammo: AmmoId.FOTANGLAR,
+      noise: NoiseKind.QUIET_SHOT,
       shots: SHOTS_PER_EVENT_MAX,
       spanMs: SHOT_SPAN_MAX_MS,
       dx: -49.9,
@@ -73,6 +76,7 @@ const IDS: ReadonlySet<unknown> = new Set<unknown>([
   ...Object.values(RadioEvent),
   ...Object.values(WeaponId),
   ...Object.values(AmmoId),
+  ...Object.values(NoiseKind),
 ]);
 
 const allNumbersFinite = (v: unknown): boolean =>
@@ -225,6 +229,13 @@ describe('shot-fired', () => {
     expect(with_('weapon', 'raketgevar')).toBeNull();
     expect(with_('weapon', 7)).toBeNull();
     expect(with_('ammo', 'glitter')).toBeNull();
+  });
+
+  it('refuses a shot whose noise is missing or not a shot’s', () => {
+    expect(with_('noise', undefined)).toBeNull();
+    expect(with_('noise', NoiseKind.SIREN)).toBeNull();
+    expect(with_('noise', true)).toBeNull();
+    expect(with_('noise', NoiseKind.QUIET_SHOT)?.noise).toBe('quiet-shot');
   });
 
   it('refuses numbers out of range, not whole where they must be, or not numbers', () => {
