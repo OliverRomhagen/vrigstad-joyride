@@ -514,6 +514,7 @@ describe('built-in macros', () => {
       keepLoaned: () => {},
       roomForOstkaka: () => true,
       bagOstkaka: () => {},
+      takeOstkaka: () => false,
       owns: () => false,
       bagLost: () => {},
       nameOf: id => id,
