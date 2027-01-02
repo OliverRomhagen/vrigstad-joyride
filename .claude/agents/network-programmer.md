@@ -23,7 +23,7 @@ You can't run git either, so a commit or a branch name alone shows you nothing. 
 
 - A guest is trusted for its own player and car, within the host's checks; what's shared (cars nobody drives, money, stars) is the host's to settle. Agree validation with `security-engineer`.
 - Messages are versioned, so an old tab keeps working or is told to reload.
-- **Every game event declares its reach** (`GAME_EVENTS` in `src/game/sim/events.ts`): `ROOM` unless only its player should see it, and an `OWN` one says why. Check a new event's choice, that its payload is ids and numbers a peer can use (no UI text, no roll another machine should make for itself), and that a listener changing a player's own state ignores events not from `EventOrigin.LOCAL`.
+- **Every game event declares its reach** (`GAME_EVENTS` in `src/game/sim/events.ts`): `ROOM` unless only its player should see it, and an `OWN` one says why. Check a new event's choice, that its payload is ids and numbers a peer can use (no UI text, no roll another machine should make for itself), and that a listener changing a player's own state doesn't ask for friends' events (`{ peers: true }` on `GameEvents.on`, which gives it `EventOrigin.PEER` ones too).
 - Determinism: every machine builds the same world from the seed (parked cars get the same ids that way); rolls after that need not stay in step, as each owner sends its state.
 - **One message per player per tick.** The relay (`server/relay/`) is billed by the messages that come into a room,
   not by their size, and passing them on is free (docs/multiplayer.md, "What it costs"). New state rides in the

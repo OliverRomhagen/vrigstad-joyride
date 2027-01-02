@@ -17,9 +17,9 @@ import { RadioEvent } from './police-radio';
 /**
  * Who sees an event in a multiplayer room. Declared for every event, with no default: a room is one village (#737), so
  * `ROOM` is the usual answer, and an `OWN` event says beside it why only its player sees it. Seeing isn't changing: a
- * listener that changes a player's own state (their wallet, their bag) or shows it as theirs (their stars on the HUD,
- * their Gripen! card) acts only on events from `EventOrigin.LOCAL`; one that only shows or plays something happening in
- * the village may act on a friend's too.
+ * listener gets only this game's own events (GameEvents.on); one that only shows or plays something happening in the
+ * village may ask for a friend's too (`{ peers: true }`), and one that changes a player's own state (their wallet, their
+ * bag) or shows it as theirs (their stars on the HUD, their Gripen! card) never asks.
  */
 export const Reach = {
   /** everyone in the room: the room's code sends it on by itself, and a friend's reaches your listeners, marked with their origin */
