@@ -47,7 +47,6 @@ import type { WeaponIcons } from './render/weapon-icons';
 import { AMMOS, type Ammo, AmmoId, accepts, ammoFor, EffectKind, effectOf, nextAmmo } from './sim/ammo';
 import { type BodyKick, bodyRecoil } from './sim/body-recoil';
 import { PERSON_RADIUS_M, pushBodyOut } from './sim/car-body';
-import type { ShotNoise } from './sim/events';
 import { damageFighter, FIGHTER, fighterHpLossOf, hpLossOf } from './sim/fighter';
 import type { Glass } from './sim/glass-panes';
 import { GUN_BUILDS, type GunBuild } from './sim/gun-builds';
@@ -512,19 +511,10 @@ export interface PickadollDeps {
   /** you fired a gun's shot, a crime for whoever sees or hears it; one that isn't `loud` (isLoudShot) is heard only close by: the witnesses' deed (#34) */
   shotFired?(loud: boolean): void;
   /**
-   * you fired a pull of `weapon`'s trigger, of `ammo`, making `noise` at the muzzle (QUIET_SHOT with a suppressor), from (x, y, z)
-   * (m) along yaw (from north) and pitch (rad): the others in a multiplayer room see it (lab multiplayer, net/room-shots.ts)
+   * you fired a pull of `weapon`'s trigger, of `ammo`, from (x, y, z) (m) along yaw (from north) and pitch (rad): the
+   * others in a multiplayer room see it (lab multiplayer, net/room-shots.ts)
    */
-  firedShot?(
-    weapon: WeaponId,
-    ammo: AmmoId,
-    noise: ShotNoise,
-    x: number,
-    y: number,
-    z: number,
-    yaw: number,
-    pitch: number,
-  ): void;
+  firedShot?(weapon: WeaponId, ammo: AmmoId, x: number, y: number, z: number, yaw: number, pitch: number): void;
   /**
    * something you threw where it is a crime went off at (x, z) (m), thrown `thrownAgoS` ago (a grenade): a crime for
    * whoever sees or hears it, as a shot (WitnessLab.blast, #34)
@@ -1124,6 +1114,11 @@ export class Pickadoll {
     else if (was !== null && countOf(inventory, was) > 0) inventory.lastHeld = was;
     // empty hands as it began: putting the lent weapon away and taking it back wiped what H takes out, so it's back
     else if (inventory.held === null && last !== null && countOf(inventory, last) > 0) inventory.lastHeld = last;
+  }
+
+  /** Your own builds of a gun (fit), by its id: the ones a room sends the others (net/room-guns.ts). */
+  get builds(): ReadonlyMap<WeaponId, GunBuild> {
+    return this.fitted;
   }
 
   /** What `weapon` is built of: your own build of it (fit), or its default; none for a weapon not built from parts. */
@@ -2201,16 +2196,16 @@ export class Pickadoll {
   }
 
   /**
-   * Fires a pull of a friend's trigger in a multiplayer room (net/room-shots.ts): `weapon`'s pellets of `ammo` from
-   * (x, y, z) along yaw and pitch (rad), each with its spread and the speed (vx, vz) (m/s) of `car`, the car they fire
-   * from, which they pass through, and its puff and its sound, as theirs looked. They fly and splat as yours do, in the
+   * Fires a pull of a friend's trigger in a multiplayer room (net/room-shots.ts): the pellets of `ammo` of the gun at
+   * `index` (gunAt), as their build has it (net/room-guns.ts), from (x, y, z) along yaw and pitch (rad), each with its
+   * spread and the speed (vx, vz) (m/s) of `car`, the car they fire from, which they pass through, and its puff and its
+   * sound, as theirs looked. They fly and splat as yours do, in the
    * share of the air kept for others' shots (OTHERS_SHOTS_MAX), and harm nothing here (landFriends). A hook, which only
    * its own player draws, fires nothing.
    */
   fireFriends(
-    weapon: WeaponId,
+    index: number,
     ammo: AmmoId,
-    noise: ShotNoise,
     x: number,
     y: number,
     z: number,
@@ -2221,8 +2216,7 @@ export class Pickadoll {
     car: RenderedCar | null,
   ) {
     if (!hasRoomFor(this.shots.length, this.othersInAir, false, SHOTS_MAX)) return; // the air is full of others' shots
-    const index = WEAPONS.findIndex(w => w.id === weapon),
-      gun: Weapon | undefined = WEAPONS[index];
+    const gun: Weapon | undefined = gunAt(index);
     if (!gun || 'hook' in gun) return;
     const rnd = this.friendsRnd,
       // an ammo the weapon doesn't fire is drawn as the first it does, whatever the friend's game said: caltrops as
@@ -2274,10 +2268,9 @@ export class Pickadoll {
       this.shots.push(s);
       last = s;
     }
-    if (!last) return;
-    // a suppressor's shot makes no bang and no puff, as theirs made none: their build's, not the gun as it comes,
-    // so a Tysta Tora rebuilt without one bangs, and any gun fitted with one is quiet
-    if (noise === NoiseKind.QUIET_SHOT) return;
+    // a suppressor's shot makes no bang and no puff, as theirs made none: their build's, so any gun they fitted with
+    // one is quiet, as their Tysta Tora is
+    if (!last || ('suppressed' in gun && gun.suppressed)) return;
     this.g.sounds.fired(gun.id, x, y, z);
     const cp = Math.cos(pitch),
       dx = Math.sin(yaw) * cp,
@@ -2714,19 +2707,9 @@ export class Pickadoll {
     this.fired++;
     // a suppressor's shot makes no bang, for you as for anyone near: its muffled thud waits on Tysta Tora's sound (#1769)
     if (!('suppressed' in weapon)) this.g.sounds.fired(weapon.id, this.muzzle.x, this.muzzle.y, this.muzzle.z);
-    // the others in a room see it (lab multiplayer): as its gun as it comes, but for its noise, which is this player's
-    // own build's (a suppressor's is quiet). Not a hook, whose line runs from a hand they don't draw
-    if (!('hook' in weapon))
-      this.g.firedShot?.(
-        weapon.id,
-        AMMOS[ammo].id,
-        'suppressed' in weapon ? NoiseKind.QUIET_SHOT : NoiseKind.SHOT,
-        from.x,
-        from.y,
-        from.z,
-        yaw,
-        pitch,
-      );
+    // the others in a room see it (lab multiplayer): as its gun as it comes, not this player's own build. Not a hook,
+    // whose line runs from a hand they don't draw
+    if (!('hook' in weapon)) this.g.firedShot?.(weapon.id, AMMOS[ammo].id, from.x, from.y, from.z, yaw, pitch);
     if (firesShot(weapon)) {
       const loud = isLoudShot(weapon),
         noise = loud ? NoiseKind.SHOT : NoiseKind.QUIET_SHOT;

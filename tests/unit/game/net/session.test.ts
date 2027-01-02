@@ -3,12 +3,15 @@ import { type Car, newCar } from '#game/cars';
 import { type Link, LoopbackHub } from '#game/net/loopback';
 import { MAX_ROOM, MessageRate, RateVerdict, tooBig } from '#game/net/relay-protocol';
 import { RoomEvents } from '#game/net/room-events';
-import { Session, SILENT_MS } from '#game/net/session';
+import { FriendGunBuilds, GUN_BUILDS_REFRESH_MS } from '#game/net/room-guns';
+import { Session, type SessionDeps, SILENT_MS } from '#game/net/session';
 import { type CarLook, INTERP_DELAY_MS, type Snapshot } from '#game/net/snapshots';
 import { type CarHold, carry, holdCar, type PlayerState } from '#game/player';
 import { Smoothing } from '#game/render/smoothing';
 import { EventOrigin, GameEvents } from '#game/sim/events';
 import { FixedStep, STEP_S, stepTimeMs } from '#game/sim/fixed-step';
+import { GUN_BUILDS, type GunBuild, GunMuzzle } from '#game/sim/gun-builds';
+import { WEAPONS, WeaponId } from '#game/sim/shots';
 import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 
 const look: CarLook = { type: 'volvo', model: null, color: '#27406b' };
@@ -30,8 +33,8 @@ function room(link: Partial<Link> = {}, warn: (line: string) => void = () => {})
     }[] = [];
   let now = 0;
 
-  /** `skewMs`: how far this player's computer clock is from the true time; a test can change it on `p`. `events`: the room's events, with the game's bus */
-  function join(me: string, skewMs = 0, events?: RoomEvents) {
+  /** `skewMs`: how far this player's computer clock is from the true time; a test can change it on `p`. `events`: the room's events, with the game's bus. `guns`: their gun builds and the others' */
+  function join(me: string, skewMs = 0, events?: RoomEvents, guns?: SessionDeps['guns']) {
     const cars: Car[] = [0, 10].map(x => newCar('volvo', x, 0, 0, 'parked', VEHICLE_SPECS.volvo, look.color)),
       seen = new Map<string, Snapshot>(), // the other players as last drawn
       p = {
@@ -48,6 +51,7 @@ function room(link: Partial<Link> = {}, warn: (line: string) => void = () => {})
     const session = new Session({
       transport,
       events,
+      guns,
       clock: () => now + p.skewMs,
       local: () => ({
         x: p.driven?.x ?? p.x,
@@ -150,6 +154,29 @@ describe('Session over the loopback connector', () => {
     expect(got[1]).toEqual([`${EventOrigin.PEER} a 400`]);
     expect(got[2]).toEqual([`${EventOrigin.PEER} a 400`]); // from a only: b never sent it on
     expect(rooms[1].toSend()).toBeUndefined();
+  });
+
+  it('draws a player’s shots as their gun builds at the others’, a late one’s too, and forgets them when they leave', () => {
+    const { join, run } = room(BAD),
+      standard = GUN_BUILDS[WeaponId.ALGSTUDSARE] as GunBuild,
+      mine = new Map<WeaponId, GunBuild>(),
+      friends = { a: new FriendGunBuilds(), b: new FriendGunBuilds(), c: new FriendGunBuilds() },
+      stock = WEAPONS.findIndex(w => w.id === WeaponId.ALGSTUDSARE);
+    const a = join('a', 0, undefined, { mine: () => mine, friends: friends.a });
+    join('b', 0, undefined, { mine: () => new Map(), friends: friends.b });
+    run(1000);
+    expect(friends.b.weaponOf('a', WeaponId.ALGSTUDSARE)).toBe(stock); // nothing refitted, nothing sent
+    mine.set(WeaponId.ALGSTUDSARE, { ...standard, muzzle: GunMuzzle.SUPPRESSOR });
+    run(1000);
+    const fitted = friends.b.weaponOf('a', WeaponId.ALGSTUDSARE);
+    expect(fitted).toBeGreaterThanOrEqual(WEAPONS.length);
+    // someone new has it long before the next refresh would bring it
+    join('c', 0, undefined, { mine: () => new Map(), friends: friends.c });
+    run(GUN_BUILDS_REFRESH_MS / 2);
+    expect(friends.c.weaponOf('a', WeaponId.ALGSTUDSARE)).toBe(fitted);
+    a.session.leave();
+    run(SILENT_MS + 500);
+    expect(friends.b.weaponOf('a', WeaponId.ALGSTUDSARE)).toBe(stock);
   });
 
   it('keeps a game event once when its sender goes silent partway through its repeats and comes back', () => {

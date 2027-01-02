@@ -8,7 +8,7 @@ import { FIGHTER, isUtslagen, newFighter, Team } from '#game/sim/fighter';
 import { GUN_BUILDS, GunMuzzle } from '#game/sim/gun-builds';
 import { countOf, give, hold, Items, newInventory } from '#game/sim/inventory';
 import { NOISE_RADIUS_M, NoiseKind, NoiseSource } from '#game/sim/senses';
-import { downJoltMsOf, HitKind, knockbackOf, WEAPONS, WeaponId } from '#game/sim/shots';
+import { downJoltMsOf, fitWeapon, HitKind, knockbackOf, WEAPONS, WeaponId } from '#game/sim/shots';
 import { SHOVEL } from '#game/sim/shovel';
 import { OTHERS_SHOTS_MAX } from '#game/sim/toy-guns';
 import { newGameState } from '#game/state';
@@ -32,6 +32,8 @@ vi.mock('#game/ui/weapon-hud.svelte', () => ({
 }));
 
 // anything the weapons only draw, sound or ask about: every property is a function doing nothing
+/** the row (gunAt) of `id` as it comes, which a friend's shot is drawn as until their build of it comes */
+const rowOf = (id: string) => WEAPONS.findIndex(w => w.id === id);
 const anything: unknown = new Proxy(() => undefined, { get: (_t, key) => (key === 'then' ? undefined : anything) });
 const element = () => ({
   hidden: true,
@@ -843,7 +845,6 @@ describe('your body and your shots on foot', () => {
     expect(firedShot).toHaveBeenCalledExactlyOnceWith(
       WeaponId.ALGSTUDSARE,
       expect.any(String),
-      NoiseKind.SHOT, // the Älgstudsare as it comes has no suppressor: its shot bangs
       expect.any(Number),
       expect.any(Number),
       expect.any(Number),
@@ -858,34 +859,42 @@ describe('your body and your shots on foot', () => {
       sounds = new Proxy({ fired }, { get: (t, key) => (key === 'fired' ? t.fired : anything) }),
       { p, steps } = shooting({ sounds: sounds as unknown as PickadollDeps['sounds'] });
     steps(2);
-    p.fireFriends(WeaponId.HAGELBOSSA, AmmoId.GEGGA, NoiseKind.SHOT, 0, 1.4, 0, 0, 0, 0, 0, null);
+    p.fireFriends(rowOf(WeaponId.HAGELBOSSA), AmmoId.GEGGA, 0, 1.4, 0, 0, 0, 0, 0, null);
     expect(fired).toHaveBeenCalledExactlyOnceWith(WeaponId.HAGELBOSSA, 0, 1.4, 0);
-    p.fireFriends(WeaponId.ENTRAHAKEN, AmmoId.GEGGA, NoiseKind.SHOT, 0, 1.4, 0, 0, 0, 0, 0, null); // a hook's line is its own player's to draw
+    p.fireFriends(rowOf(WeaponId.ENTRAHAKEN), AmmoId.GEGGA, 0, 1.4, 0, 0, 0, 0, 0, null); // a hook's line is its own player's to draw
     expect(fired).toHaveBeenCalledOnce();
     steps(120);
     expect(p.state.fired).toBe(0);
   });
 
-  it('fires a friend’s suppressed shot without a bang, whatever its gun as it comes', () => {
+  it('fires a friend’s suppressed build with no bang, and their gun as it comes with one', () => {
     const fired = vi.fn(),
       sounds = new Proxy({ fired }, { get: (t, key) => (key === 'fired' ? t.fired : anything) }),
       { p, steps } = shooting({ sounds: sounds as unknown as PickadollDeps['sounds'] });
     steps(2);
+    const standard = GUN_BUILDS[WeaponId.ALGSTUDSARE];
+    if (!standard) throw new Error('the älgstudsare is built from parts');
+    const quiet = fitWeapon(WeaponId.ALGSTUDSARE, { ...standard, muzzle: GunMuzzle.SUPPRESSOR });
+    if (quiet === null) throw new Error('a suppressor fits the älgstudsare');
     const shots = (p as unknown as { shots: unknown[] }).shots;
-    p.fireFriends(WeaponId.ALGSTUDSARE, AmmoId.PANG, NoiseKind.QUIET_SHOT, 0, 1.4, 0, 0, 0, 0, 0, null);
-    expect(shots.length).toBeGreaterThan(0); // the shot still flies
+    p.fireFriends(quiet, AmmoId.GEGGA, 0, 1.4, 0, 0, 0, 0, 0, null);
+    expect(shots.length).toBeGreaterThan(0); // its pellets fly
     expect(fired).not.toHaveBeenCalled();
+    p.fireFriends(rowOf(WeaponId.TYSTA_TORA), AmmoId.GEGGA, 0, 1.4, 0, 0, 0, 0, 0, null);
+    expect(fired).not.toHaveBeenCalled();
+    p.fireFriends(rowOf(WeaponId.HAGELBOSSA), AmmoId.GEGGA, 0, 1.4, 0, 0, 0, 0, 0, null);
+    expect(fired).toHaveBeenCalledExactlyOnceWith(WeaponId.HAGELBOSSA, 0, 1.4, 0);
   });
 
   it('fires a friend’s caltrops as caltrops, and any other ammo as the weapon’s own when it fires only that', () => {
     const { p, steps } = shooting();
     steps(2);
     const shots = (p as unknown as { shots: { ammo: number }[] }).shots;
-    p.fireFriends(WeaponId.FOTANGLAR, AmmoId.FOTANGLAR, NoiseKind.SHOT, 0, 1.4, 0, 0, 0.3, 0, 0, null);
+    p.fireFriends(rowOf(WeaponId.FOTANGLAR), AmmoId.FOTANGLAR, 0, 1.4, 0, 0, 0.3, 0, 0, null);
     expect(shots.length).toBeGreaterThan(0);
     expect(shots.every(s => AMMOS[s.ammo].id === AmmoId.FOTANGLAR)).toBe(true);
     shots.length = 0;
-    p.fireFriends(WeaponId.FOTANGLAR, AmmoId.GEGGA, NoiseKind.SHOT, 0, 1.4, 0, 0, 0.3, 0, 0, null); // not an ammo it throws
+    p.fireFriends(rowOf(WeaponId.FOTANGLAR), AmmoId.GEGGA, 0, 1.4, 0, 0, 0.3, 0, 0, null); // not an ammo it throws
     expect(shots.length).toBeGreaterThan(0);
     expect(shots.every(s => AMMOS[s.ammo].id === AmmoId.FOTANGLAR)).toBe(true);
   });
@@ -895,8 +904,7 @@ describe('your body and your shots on foot', () => {
     p.borrow(WeaponId.ARTPUFFRA);
     steps(2);
     // the Ärtpuffra's peas split as they top their lob, seven each: thirty fired up by friends would be 210
-    for (let i = 0; i < 30; i++)
-      p.fireFriends(WeaponId.ARTPUFFRA, AmmoId.GEGGA, NoiseKind.SHOT, 0, 1.4, 0, 0, 0.6, 0, 0, null);
+    for (let i = 0; i < 30; i++) p.fireFriends(rowOf(WeaponId.ARTPUFFRA), AmmoId.GEGGA, 0, 1.4, 0, 0, 0.6, 0, 0, null);
     const shots = (p as unknown as { shots: { scattered: boolean }[] }).shots;
     let most = 0,
       split = 0;
