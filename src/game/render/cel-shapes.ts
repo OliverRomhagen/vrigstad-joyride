@@ -143,9 +143,10 @@ export class CelBlades {
   private readonly rims: THREE.InstancedMesh;
   private next = 0;
 
-  constructor(scene: THREE.Object3D, max: number) {
+  /** `sides` round each blade: four read as a shard from afar, but close to the eyes its flat faces show as squares. */
+  constructor(scene: THREE.Object3D, max: number, sides = 4) {
     // thickest at the root, pointed at the far end: a cone along +z, its base at the root
-    const geo = new THREE.ConeGeometry(1, 1, 4).rotateX(Math.PI / 2).translate(0, 0, 0.5);
+    const geo = new THREE.ConeGeometry(1, 1, sides).rotateX(Math.PI / 2).translate(0, 0, 0.5);
     this.mesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ toneMapped: false, fog: false }), max);
     this.rims = new THREE.InstancedMesh(
       geo,

@@ -24,7 +24,7 @@ Lessons from building it, for whoever ports it:
 
 ## The four effects
 
-1. **Muzzle flash** (new: the game draws none today; beside the shots in `src/game/render/shot-fx.ts`): five hot blades out of the muzzle for two steps, 0.34 m long and 0.06 m thick (the draft's 0.25 m for one step went by unseen from behind the shoulder), fanned round the barrel's axis (about 0.55 off it), with a 0.8 m halo for the same steps. The shot's puff is gone (see Decided, above).
+1. **Muzzle flash** (new: the game draws none today; beside the shots in `src/game/render/shot-fx.ts`): four hot blades, all white on the first step and orange on the second, starting 0.1 m out from the muzzle so the flash bursts in front of it, for two steps, 0.34 m long and 0.06 m thick (the draft's 0.25 m for one step went by unseen from behind the shoulder), fanned round the barrel's axis (about 0.55 off it), with a 0.8 m halo for the same steps. The shot's puff is gone (see Decided, above).
 2. **Paint impact** (`shot-fx.ts`): a paint ball leaves a lobed splat on the wall (five lobes, about 0.2 m, in the round's paint colour with an ink edge) that stays, and a hard round leaves a soot mark instead. Either throws three small sparks, white to orange, 0.16 to 0.26 m long, flying off at 2.5 to 4.5 m/s and falling, for three steps, with no glow; held still at the hit, at the draft's 0.13 m, none could be seen from the firing line. **Changed (2027-01-02):** sparks only for now: the draft's flat paint ring out of the splat didn't read in the game. Each splat sits a hair off the last so they don't z-fight.
 3. **The EPA kids' bass wave** (`src/game/render/bass-waves.ts`): three inked green hoops (`#3fd14a`, ink outside) fly out of the speakers 70 ms apart along the wave's arc, their radius jumping from 0.35 to 1.2 m over eight steps. Where they land, one flat shockwave on the ground jumps from 0.6 to 3.4 m over five steps, banded `#b8ff6a` inner edge, `#3fd14a` body, ink outside. At night, a 5 m green light pool under it for one step.
 4. **Conny's slam** (`src/game/render/conny-fx.ts`): three flat waves on the ground, 90 ms apart, each from 0.45 m out to 2.2, 2.9 and 3.6 m over six steps, `#9cb43c` inside, `#7d8a2e` outside, inked, with seven gentle lobes. Seven inked yellow stars (`#ffd84a`) fly out and up from the body and spin, living 0.8 s. His gas cloud stays today's; the draft's two wavy ink "stink ticks" rising from it are optional.
@@ -33,6 +33,6 @@ Lessons from building it, for whoever ports it:
 
 - The four effects are drawn this way on WebGPU and its WebGL 2 fallback, with the tyre, damage and gas smoke unchanged.
 - Each steps on twos like the sparks, and only fades under reduced motion.
-- The glows follow the "Spark and fire glow" setting.
+- The glows follow the "Spark and fire glow" setting, the one the drift sparks and boost fire follow: the same family of effects shares its settings.
 - No shader stall on the first shot, impact, bass wave or slam.
 - Looked at at 390 px and 1280 px, by day and at night.

@@ -50,7 +50,11 @@ const TRAIL_GAP_M = 0.5, // a ball about this far apart along the way: one a fra
 // white then orange, with no glow (sparks only for now: a paint ring out of the splat was tried and didn't read)
 // larger and a step longer than the draft's 0.25 m for one step, which seen close in the draft read, but from behind
 // your shoulder in the game went by unseen
-const FLASH_BLADES = 5,
+// four blades, all one colour each step (white, then orange), read calmer than five in alternating colours; they start
+// FLASH_GAP_M out from the tip, so the flash bursts in front of the barrel rather than sitting stuck on it
+const FLASH_BLADES = 4,
+  FLASH_GAP_M = 0.1,
+  FLASH_NEAR_SIDES = 8, // round enough, before your eyes, that no blade shows as a square
   FLASH_LEN_M = 0.34,
   FLASH_THICK_M = 0.06,
   FLASH_STEPS = 2,
@@ -177,8 +181,7 @@ const _side = new THREE.Vector3(),
   _up = new THREE.Vector3(),
   _dir = new THREE.Vector3();
 // a blade's colour for each step it lives: the flash's alternate white and orange, a chip goes white to orange
-const HOT_WHITE = [col(HOT.WHITE)],
-  HOT_ORANGE = [col(HOT.ORANGE)],
+const FLASH_COLOURS = [col(HOT.WHITE), col(HOT.ORANGE)],
   CHIP_COLOURS = [col(HOT.WHITE), col(HOT.ORANGE)];
 
 /** Shots, splats and the aim mark. */
@@ -242,7 +245,7 @@ export class ShotFx {
     const nearOrder = new THREE.Group();
     nearOrder.renderOrder = VIEW_ORDER + 1;
     g.scene.add(nearOrder);
-    this.nearBlades = new CelBlades(nearOrder, FLASH_BLADES * 2);
+    this.nearBlades = new CelBlades(nearOrder, FLASH_BLADES * 2, FLASH_NEAR_SIDES);
     const glowLook = new GlowLook(document);
     for (let i = 0; i < HALOS_MAX; i++) {
       const halo = glowLook.halo(col(HOT.ORANGE));
@@ -688,7 +691,11 @@ export class ShotFx {
     if (step === this.flashedStep) return;
     this.flashedStep = step;
     const k = isNear ? this.g.viewScale() : 1,
-      blades = isNear ? this.nearBlades : this.blades;
+      blades = isNear ? this.nearBlades : this.blades,
+      gap = FLASH_GAP_M * k,
+      bx = x + dx * gap,
+      by = y + dy * gap,
+      bz = z + dz * gap;
     _n.set(dx, dy, dz);
     _side.set(-dz, 0, dx);
     if (_side.lengthSq() < 1e-6) _side.set(1, 0, 0); // straight up or down: any side will do
@@ -706,16 +713,16 @@ export class ShotFx {
         .addScaledVector(_up, Math.sin(a) * off);
       blades.add(
         this.celS,
-        x,
-        y,
-        z,
+        bx,
+        by,
+        bz,
         _dir.x,
         _dir.y,
         _dir.z,
         FLASH_LEN_M * k,
         FLASH_THICK_M * k,
         FLASH_STEPS,
-        i % 2 ? HOT_ORANGE : HOT_WHITE,
+        FLASH_COLOURS,
         0,
         ride,
       );
@@ -724,7 +731,7 @@ export class ShotFx {
     const h = this.halos[this.nextHalo];
     this.nextHalo = (this.nextHalo + 1) % HALOS_MAX;
     h.bornS = this.celS;
-    h.halo.position.set(x + dx * FLASH_HALO_M * 0.3, y + dy * FLASH_HALO_M * 0.3, z + dz * FLASH_HALO_M * 0.3);
+    h.halo.position.set(bx + dx * FLASH_HALO_M * 0.3, by + dy * FLASH_HALO_M * 0.3, bz + dz * FLASH_HALO_M * 0.3);
     h.halo.scale.setScalar(FLASH_HALO_M);
     h.ride = ride;
     if (ride) h.off.set(h.halo.position.x - ride.x, h.halo.position.y - ride.y, h.halo.position.z - ride.z);
