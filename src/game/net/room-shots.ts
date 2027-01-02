@@ -193,12 +193,16 @@ export class FriendShots {
 
   constructor(g: FriendShotsDeps) {
     this.g = g;
-    this.off = g.bus.on('shot-fired', (shot, origin, peer) => {
-      // this player's own were drawn as they fired; a friend's while paused would all be due at once on return
-      if (origin !== EventOrigin.PEER || peer === undefined || g.paused) return;
-      if (this.streams.length >= FRIEND_STREAMS_MAX) this.streams.shift();
-      this.streams.push({ shot, peer, startMs: g.clock(), drawn: 0 });
-    });
+    this.off = g.bus.on(
+      'shot-fired',
+      (shot, origin, peer) => {
+        // this player's own were drawn as they fired; a friend's while paused would all be due at once on return
+        if (origin !== EventOrigin.PEER || peer === undefined || g.paused) return;
+        if (this.streams.length >= FRIEND_STREAMS_MAX) this.streams.shift();
+        this.streams.push({ shot, peer, startMs: g.clock(), drawn: 0 });
+      },
+      { peers: true },
+    );
   }
 
   /** How many stretches are being drawn. */
