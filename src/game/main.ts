@@ -538,7 +538,7 @@ const keepStartTap = (e: MouseEvent) => { startTap = e; loadingView.keepStart();
 $('go').addEventListener('click', keepStartTap);
 // ?lab=multiplayer&net=relay: what joining tells the relay shows above Start before this code keeps any tap, so a tap kept from here on was made with it in view (net/start.ts takes the line over, and joins only after Start)
 const relayJoin = lab.on('multiplayer') && new URLSearchParams(location.search).get(NetParam.NET) === Connector.RELAY;
-if (relayJoin) { const line = document.createElement('p'); line.id = JOIN_NOTICE_ID; line.className = 'fine'; line.textContent = joinLine(relayNotice()); $('go').before(line); }
+if (relayJoin) { const line = document.createElement('p'); line.id = JOIN_NOTICE_ID; line.className = 'fine'; line.textContent = joinLine(relayNotice()); $('go-box').before(line); }
 // a tap before this code had arrived: the page marked Start with how it was pressed (its markEarlyTap). Not with the relay's notice, which wasn't on the page yet: the player taps again with it in view
 const earlyTap = ($('go') as HTMLButtonElement).dataset.tapped; if (earlyTap !== undefined && !relayJoin) keepStartTap(new PointerEvent('click', { pointerType: earlyTap }));
 // ---------- settings: the player's, saved in the browser (src/game/settings.svelte.ts, #78) ----------
@@ -562,7 +562,7 @@ let started = await startOnCanvas(canvas, gpuSearch, wantsMsaa(drawPixelRatio));
 // which would only start it again; a rescue that hangs isn't tried on WebGL 2 a second time (#2498)
 if (!started.gpu && forcedWebGL2 && searchAfterLoss(location.search, tabStore) === location.search && loadingQs.get(GPU_PARAM) !== GpuBackend.WEBGL2) started = await startOnCanvas(started.canvas, location.search, wantsMsaa(drawPixelRatio), { retryOnWebGL2: false });
 canvas = started.canvas;
-if (!started.gpu) { $('fail').hidden = false; $('ui').hidden = true; $('intro').hidden = true; return; }
+if (!started.gpu) { $('fail').hidden = false; $('ui').hidden = true; $('intro').hidden = true; $('intro').inert = true; return; }
 const gpu: WebGPUStart = started.gpu;
 // typed as a WebGLRenderer, which it stands in for: every call the game makes on one, it has too, but for the two
 // capabilities read below and renderer.info, which come from gpu instead
