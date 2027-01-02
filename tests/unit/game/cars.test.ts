@@ -76,6 +76,7 @@ function fleet(
   };
   const player = { x: 0, z: -800 };
   const walkers: { x: number; z: number; down?: boolean }[] = []; // the crowd: nobody until a test puts someone in
+  const you = { riding: false, inCar: false }; // on foot until a test puts you on something
   const cars: Fleet = new Fleet({
     roads,
     onTrack,
@@ -104,10 +105,16 @@ function fleet(
     canPark,
     boundariesTouching,
     player,
-    riding: false,
+    get riding() {
+      return you.riding;
+    },
+    get inCar() {
+      return you.inCar;
+    },
+    offFirst: () => (you.inCar ? 'Get out of the car first.' : 'Get off the horse first.'), // as Actions.offFirst
     walkers,
   });
-  return { cars, log, player, walkers, rolls: () => rolls };
+  return { cars, log, player, walkers, you, rolls: () => rolls };
 }
 
 /** A traffic car of `type` on road 0, `t` m along it from vertex 0, keeping `pace`: every field a TrafficCar needs. */
@@ -1163,7 +1170,7 @@ describe('traffic and people walking', () => {
   type Walker = (typeof Walker)[keyof typeof Walker];
   // a traffic car up to speed, and someone `ahead` m in front of it and `side` m to its right (its left is (-cos h, -sin h))
   const withWalker = (ahead: number, side: number, down = false, who: Walker = Walker.SOMEONE) => {
-    const { cars, walkers, player } = fleet();
+    const { cars, walkers, player, you } = fleet();
     const c = trafficCar('volvo', 0, 500, 400);
     cars.add(c);
     for (let t = 0; t < 3; t += DT) cars.updateTraffic(c, DT); // up to speed
@@ -1172,7 +1179,7 @@ describe('traffic and people walking', () => {
     const at = { x: c.x + fx * ahead - fz * side, z: c.z + fz * ahead + fx * side };
     if (who === Walker.YOU) Object.assign(player, at);
     else walkers.push({ ...at, down });
-    return { cars, c, walker: who === Walker.YOU ? player : walkers[0]! };
+    return { cars, c, you, walker: who === Walker.YOU ? player : walkers[0]! };
   };
 
   it.each([Walker.SOMEONE, Walker.YOU])(
@@ -1188,6 +1195,19 @@ describe('traffic and people walking', () => {
       expect(c.v).toBeGreaterThan(1);
     },
   );
+
+  it('stops for you on a horse in its lane, but not for you in your car, which it sees among the cars', () => {
+    const onHorse = withWalker(8, 0.5, false, Walker.YOU);
+    onHorse.you.riding = true;
+    for (let t = 0; t < 2; t += DT) onHorse.cars.updateTraffic(onHorse.c, DT);
+    expect(onHorse.c.v).toBe(0);
+    // in your car where you stand: the car, not you, is what it stops for (none here, so it drives on)
+    const inCar = withWalker(8, 0.5, false, Walker.YOU);
+    inCar.you.riding = inCar.you.inCar = true;
+    const v = inCar.c.v;
+    inCar.cars.updateTraffic(inCar.c, DT);
+    expect(inCar.c.v).toBeGreaterThanOrEqual(v);
+  });
 
   it('stops short of someone standing in its lane on a main road, from its top speed there', () => {
     const { cars, c, walker } = withWalker(40, 0);
@@ -1385,6 +1405,14 @@ describe('the car command', () => {
     expect(specFor('volvo').cols).toContain(log.colours.at(-1)); // one of the type's own, rolled by the command
     c.run('car traktor');
     expect(log.models.at(-1)).toBeUndefined(); // a type: main.ts picks one of its models
+  });
+
+  it('parks nothing while you ride, and says to get off what you ride first', () => {
+    const { cars, you, c } = withCommand(),
+      before = cars.cars.length;
+    you.riding = true; // on a horse
+    expect(c.run('car volvo240')).toBe('Get off the horse first.');
+    expect(cars.cars).toHaveLength(before);
   });
 
   it("parks someone's car, not yours, with someones, in any order: taking it is a theft", () => {
