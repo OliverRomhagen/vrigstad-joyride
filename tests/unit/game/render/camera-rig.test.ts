@@ -242,6 +242,32 @@ describe('CameraRig', () => {
     expect(head.y).toBeLessThan(-0.5);
   });
 
+  it('looking up zoomed out, comes down no further below its level height than it does close in', () => {
+    const { r, camera, view } = rig();
+    r.zoom(10); // all the way out
+    view.camPitch = CAM_PITCH_UP_MIN_RAD;
+    r.update({ x: 0, z: 0, floor: 0 }, 0, DT);
+    expect(camera.position.y).toBeGreaterThanOrEqual(1.5 - 0.45 - 1e-6); // its level height, less LOOK_UP_DROP_M
+  });
+
+  it('looking up in water, stays over its surface behind you', () => {
+    // wading 1 m deep, the jetty ahead of you and the camera behind, to the north
+    const { r, camera, view } = rig(true, false, undefined, jetty, -1);
+    view.camYaw = Math.PI;
+    view.camPitch = CAM_PITCH_UP_MIN_RAD;
+    r.update({ x: 0, z: 0, floor: 0 }, 0, DT);
+    expect(camera.position.z).toBeLessThan(0);
+    expect(camera.position.y).toBeGreaterThanOrEqual(0.3 - 1e-6); // EYE_ABOVE_WATER_M over the surface, at 0
+  });
+
+  it('keeps the look above level in the character builder, where the camera has no stop below it', () => {
+    const { r, view, camY } = rig(true, true);
+    view.camPitch = CAM_PITCH_UP_MIN_RAD;
+    r.update({ x: 0, z: 0, floor: 0 }, 0, DT);
+    expect(view.camPitch).toBe(CAM_PITCH_MIN_RAD);
+    expect(camY()).toBeGreaterThan(1.5); // over your head, not under your chin
+  });
+
   it('stands where it did before at a pitch the look had before, and tilts no further than the look asks', () => {
     const { r, camera, view } = rig();
     view.camPitch = CAM_PITCH_MIN_RAD;
