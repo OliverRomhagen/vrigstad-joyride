@@ -103,11 +103,12 @@ const NEW = [
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast();
       if (i === 15) G.keys.up = true;
       // Space with W held, as the smoke test dives; again each beat until it takes, in case a step carried you short
-      if (i >= 15 && i <= 45 && i % 15 === 0 && !window.__joyride.state().dive.active && slow < 0) { X.key('Space', true); X.key('Space', false); }
+      // queued as Space queues it (main.ts's jump), since a key sent to the page can be claimed by another control first
+      if (i >= 15 && i <= 45 && i % 15 === 0 && !window.__joyride.state().dive.active && slow < 0) { G.game.jumpQ = true; X.mark('jump' + i / 15, i); }
       if (slow < 0 && i > 18 && p.y < top - 0.25 && !p.swimming) { slow = i; X.slow(0.25); X.mark('leap', i); }
       if (slow >= 0 && (p.swimming || i - slow > 54) && window.__speed < 1) { X.slow(1); X.mark('splash', i); G.keys.up = false; }
       const d = window.__joyride.state().dive;
-      if (i === 46 && !d.active && !d.last) throw new Error('v04_dive: Space on the platform took no dive');
+      if (i === 46 && !d.active && !d.last) { const t = window.__joyride.state(); throw new Error('v04_dive: the jump took no dive: ' + JSON.stringify({ y: t.y, floor: t.floor, climb: t.climb, dive: d, queued: G.game.jumpQ, top, at: [p.x.toFixed(2), p.z.toFixed(2)] })); }
       if (d.last && score < 0) { score = i; X.mark('score', i); X.hideToast(); }
       X.hideToast();
       if (score < 0) ${tag('New', 'The diving tower', 8, 'n - 2')}
