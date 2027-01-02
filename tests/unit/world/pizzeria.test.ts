@@ -12,7 +12,8 @@ import {
   pizzeriaPoint,
   pizzeriaRoom,
   pizzeriaSolids,
-  SLOTS_FRONT,
+  SLOTS_A_FRONT,
+  SLOTS_B_FRONT,
 } from '#world/pizzeria';
 import { inFrame, pointInPolygon, segmentDistance } from '#world/polygon';
 import { inRoom, ROOM_WALKER_R_M, ROOM_WALL_M, roomWalls } from '#world/rooms';
@@ -57,7 +58,7 @@ describe('the pizzeria', () => {
     const solids = pizzeriaSolids();
     for (const { p } of solids)
       for (let i = 0; i < p.length; i += 2) expect(inRoom(room, p[i]!, p[i + 1]!, undefined, 1e-6)).toBe(true);
-    for (const { u, v } of [SLOTS_FRONT, ARCADE_FRONT, PIZZERIA_ENTRANCE]) {
+    for (const { u, v } of [SLOTS_A_FRONT, SLOTS_B_FRONT, ARCADE_FRONT, PIZZERIA_ENTRANCE]) {
       const p = pizzeriaPoint(u, v);
       expect(inRoom(room, p.x, p.z)).toBe(true);
       for (const s of solids) {

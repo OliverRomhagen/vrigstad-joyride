@@ -66,15 +66,19 @@ export const PIZZERIA_FURNITURE = {
   booth: { u0: 4.2, u1: 7.0, v0: 5.0, v1: 6.3, hM: 1.1 },
   /** the coat stand in the corner by the door */
   coatStand: { u0: 0.1, u1: 0.5, v0: 0.2, v1: 0.6, hM: 1.75 },
-  /** the gaming machine, Janne Vegas, on the back wall facing the door: E will play it (#2999) */
-  slots: { u0: 0.3, u1: 0.95, v0: 5.65, v1: 6.3, hM: 1.85 },
-  /** the arcade cabinet, Polisjakt, on the back wall facing the door, its control ledge included: E will play it (#3002) */
-  arcade: { u0: 1.9, u1: 2.65, v0: 5.4, v1: 6.3, hM: 1.8 },
+  /** a potted palm in the back corner by the machines, its pot what you walk round */
+  palm: { u0: 0.08, u1: 0.52, v0: 5.82, v1: 6.26, hM: 0.45 },
+  /** two gaming machines, Janne Vegas, side by side on the back wall facing the door: E will play them (#2999) */
+  slotsA: { u0: 0.65, u1: 1.3, v0: 5.65, v1: 6.3, hM: 1.85 },
+  slotsB: { u0: 1.35, u1: 2.0, v0: 5.65, v1: 6.3, hM: 1.85 },
+  /** the arcade cabinet, Polisjakt, beside them, its control ledge included: E will play it (#3002) */
+  arcade: { u0: 2.15, u1: 2.9, v0: 5.4, v1: 6.3, hM: 1.8 },
 } as const;
 
 /** Where you stand to play each machine (m, in the room's frame): in front of its screen, facing it (PIZZERIA_FACING_IN). */
-export const SLOTS_FRONT = { u: 0.625, v: 4.95 } as const;
-export const ARCADE_FRONT = { u: 2.275, v: 4.6 } as const;
+export const SLOTS_A_FRONT = { u: 0.975, v: 4.95 } as const;
+export const SLOTS_B_FRONT = { u: 1.675, v: 4.95 } as const;
+export const ARCADE_FRONT = { u: 2.525, v: 4.6 } as const;
 /** Where the `pizzeria` mode stands you: a couple of steps in from the door, with room behind you for the camera,
  * looking in at both machines. */
 export const PIZZERIA_ENTRANCE = { u: 1.4, v: 2.1 } as const;

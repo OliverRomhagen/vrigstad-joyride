@@ -78,6 +78,10 @@ const WALL = '#efe3cc',
   BLACK = '#0e0e12',
   POLICE_BLUE = '#1f3f8f',
   TOPPER_RED = '#b3161f',
+  POT = '#b2603c',
+  SOIL = '#3a2a1e',
+  TRUNK = '#7a5a3a',
+  FRONDS = ['#3f7a35', '#4f8f3f'],
   FRAME = '#33302d',
   DOOR = '#5b4337',
   STEP = '#8d8f8b',
@@ -479,7 +483,7 @@ function roomBoxes(openings: readonly Opening[]): Box[] {
   boxes.push(
     span(F.coatStand.u0 + 0.05, F.coatStand.u1 - 0.05, 0, 0.04, F.coatStand.v0 + 0.05, F.coatStand.v1 - 0.05, TRIM),
   );
-  boxes.push(...slotsBoxes(), ...arcadeBoxes());
+  boxes.push(...SLOTS.flatMap(slotsBoxes), ...arcadeBoxes());
   return boxes;
 }
 
@@ -533,9 +537,8 @@ function chair(u: number, v: number, du: number, dv: number): Box[] {
 // Janne Vegas: a restaurant gaming terminal of the kind Swedish pizzerias had from the late 90s, black with silver edges
 // and a silver band under its lit red name topper, a black bezel round its touch screen, a sloped button ledge and a
 // payout tray; its buttons glow (shineBoxes), its topper and screen are printed (printedPanes)
-function slotsBoxes(): Box[] {
-  const s = PIZZERIA_FURNITURE.slots,
-    face = s.v0;
+function slotsBoxes(s: Slots): Box[] {
+  const face = s.v0;
   return [
     span(s.u0, s.u1, 0, s.hM - 0.35, face, s.v1, BLACK),
     span(s.u0, s.u1, s.hM - 0.35, s.hM, face + 0.05, s.v1, TOPPER_RED),
@@ -563,13 +566,75 @@ function arcadeBoxes(): Box[] {
   ];
 }
 
-// the pendant shades over the tables, closed under so the ceiling doesn't show through, their lamps just below and the reds of the joystick's ball, as rounds
+/** the two gaming machines, drawn alike */
+type Slots = {
+  readonly u0: number;
+  readonly u1: number;
+  readonly v0: number;
+  readonly v1: number;
+  readonly hM: number;
+};
+const SLOTS: readonly Slots[] = [PIZZERIA_FURNITURE.slotsA, PIZZERIA_FURNITURE.slotsB];
+/** the palm's fronds: how many, and how long each half of one is (m), the inner half rising, the outer drooping */
+const FRONDS_N = 8,
+  FROND_IN_M = 0.42,
+  FROND_OUT_M = 0.5;
+
+// the pendant shades over the tables, closed under so the ceiling doesn't show through, their lamps just below, the reds
+// of the joystick's ball, and the palm, as rounds
 function roundParts() {
-  const parts: [THREE.BufferGeometry, string][] = [];
+  const parts: [THREE.BufferGeometry, string][] = [...palmParts()];
   for (const [u, v] of allTables())
     parts.push([new THREE.CylinderGeometry(0.12, 0.22, 0.2, 14).translate(u, 2.1, v), RED]);
   const a = PIZZERIA_FURNITURE.arcade;
   parts.push([new THREE.SphereGeometry(0.035, 10, 8).translate(a.u0 + 0.22, 1.14, a.v0 + 0.15), BUTTON_RED]);
+  return parts;
+}
+
+// the palm: a terracotta pot with its soil, a trunk in three rings narrowing up, and fronds that rise then droop
+function palmParts(): [THREE.BufferGeometry, string][] {
+  const p = PIZZERIA_FURNITURE.palm,
+    u = (p.u0 + p.u1) / 2,
+    v = (p.v0 + p.v1) / 2,
+    r = (p.u1 - p.u0) / 2,
+    parts: [THREE.BufferGeometry, string][] = [
+      [new THREE.CylinderGeometry(r, r * 0.75, p.hM, 14).translate(u, p.hM / 2, v), POT],
+      [new THREE.CylinderGeometry(r * 0.92, r * 0.92, 0.02, 14).translate(u, p.hM - 0.03, v), SOIL],
+    ];
+  let y = p.hM - 0.04;
+  for (const [r0, r1, h] of [
+    [0.06, 0.05, 0.45],
+    [0.05, 0.045, 0.45],
+    [0.045, 0.04, 0.4],
+  ] as const) {
+    parts.push([new THREE.CylinderGeometry(r1, r0, h, 8).translate(u, y + h / 2, v), TRUNK]);
+    y += h;
+  }
+  const rise = 0.35,
+    droop = -0.75,
+    tipX = FROND_IN_M * Math.cos(rise),
+    tipY = FROND_IN_M * Math.sin(rise);
+  for (let i = 0; i < FRONDS_N; i++) {
+    const turn = (i / FRONDS_N) * Math.PI * 2 + (i % 2) * 0.2,
+      k = FRONDS[i % 2];
+    parts.push([
+      new THREE.BoxGeometry(FROND_IN_M, 0.012, 0.15)
+        .translate(FROND_IN_M / 2, 0, 0)
+        .rotateZ(rise)
+        .rotateY(turn)
+        .translate(u, y, v),
+      k,
+    ]);
+    parts.push([
+      new THREE.BoxGeometry(FROND_OUT_M, 0.012, 0.12)
+        .translate(FROND_OUT_M / 2, 0, 0)
+        .rotateZ(droop)
+        .translate(tipX, tipY, 0)
+        .rotateY(turn)
+        .translate(u, y, v),
+      k,
+    ]);
+  }
   return parts;
 }
 
@@ -619,7 +684,7 @@ function lampBoxes(): Box[] {
 
 // what glows in its own colour: the oven's embers, the fridge's header and its shelves of cans, the machines' buttons
 function shineBoxes(): Box[] {
-  const { oven: o, fridge: f, slots: s, arcade: a } = PIZZERIA_FURNITURE,
+  const { oven: o, fridge: f, arcade: a } = PIZZERIA_FURNITURE,
     om = (o.v0 + o.v1) / 2,
     boxes: Box[] = [
       span(o.u0 - 0.065, o.u0 - 0.06, 0.8, 0.9, om - 0.27, om + 0.27, EMBER),
@@ -629,12 +694,14 @@ function shineBoxes(): Box[] {
     const y = 0.35 + i * 0.38;
     boxes.push(span(f.u0 + 0.12, f.u0 + 0.2, y, y + 0.13, f.v0 + 0.06, f.v1 - 0.06, k));
   });
-  const ledge = s.v0 - 0.1;
-  for (let i = 0; i < 4; i++) {
-    const u = s.u0 + 0.08 + i * 0.1;
-    boxes.push(span(u, u + 0.07, 0.98, 1.0, ledge - 0.035, ledge + 0.035, BUTTON_YELLOW));
+  for (const s of SLOTS) {
+    const ledge = s.v0 - 0.1;
+    for (let i = 0; i < 4; i++) {
+      const u = s.u0 + 0.08 + i * 0.1;
+      boxes.push(span(u, u + 0.07, 0.98, 1.0, ledge - 0.035, ledge + 0.035, BUTTON_YELLOW));
+    }
+    boxes.push(span(s.u1 - 0.14, s.u1 - 0.05, 0.98, 1.0, ledge - 0.035, ledge + 0.035, BUTTON_RED));
   }
-  boxes.push(span(s.u1 - 0.14, s.u1 - 0.05, 0.98, 1.0, ledge - 0.035, ledge + 0.035, BUTTON_RED));
   for (const [du, k] of [
     [0.42, BUTTON_YELLOW],
     [0.55, BUTTON_RED],
@@ -668,12 +735,14 @@ function printedPane(rect: PrintRect, a0: number, a1: number, y0: number, y1: nu
 // booth, the menu, the cloths, a cloth's a little in from its edges so the cloth's ink shows, and the cabinet's sides
 function printedPanes(glowing: boolean): THREE.BufferGeometry[] {
   const { depthM: d, widthM: w } = PIZZERIA_SIZE,
-    { slots: s, arcade: a } = PIZZERIA_FURNITURE,
+    { arcade: a } = PIZZERIA_FURNITURE,
     back = a.v0 + 0.3;
   if (glowing)
     return [
-      printedPane(PRINT.slotsHeader, s.u0 + 0.02, s.u1 - 0.02, s.hM - 0.33, s.hM - 0.02, s.v0 + 0.045, Facing.BACK),
-      printedPane(PRINT.slotsScreen, s.u0 + 0.07, s.u1 - 0.07, 1.03, 1.43, s.v0 - 0.035, Facing.BACK),
+      ...SLOTS.flatMap(s => [
+        printedPane(PRINT.slotsHeader, s.u0 + 0.02, s.u1 - 0.02, s.hM - 0.33, s.hM - 0.02, s.v0 + 0.045, Facing.BACK),
+        printedPane(PRINT.slotsScreen, s.u0 + 0.07, s.u1 - 0.07, 1.03, 1.43, s.v0 - 0.035, Facing.BACK),
+      ]),
       printedPane(PRINT.marquee, a.u0 + 0.02, a.u1 - 0.02, 1.57, a.hM - 0.02, back - 0.105, Facing.BACK),
       printedPane(PRINT.arcadeScreen, a.u0 + 0.08, a.u1 - 0.08, 1.12, 1.53, back - 0.035, Facing.BACK),
     ];
