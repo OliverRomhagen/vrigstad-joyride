@@ -25,6 +25,12 @@ export interface CrowdPose {
   look: Look;
   /** how far a part is turned about its pivot's x axis (rad): a leg's swing. Parts it doesn't name hang straight */
   turn(part: BodyPartName): number;
+  /**
+   * lying down (#2602): how far the whole person is tipped back about their feet's x axis (rad, π/2 on their back, -π/2
+   * on their front), then how far turned about the way they face, to lie along the ground's slope across them
+   */
+  tilt?: number;
+  roll?: number;
 }
 
 /** What the instanced crowd is drawn with. */
@@ -63,9 +69,9 @@ const _person = new THREE.Matrix4(),
   _part = new THREE.Matrix4(),
   _turn = new THREE.Matrix4(),
   _q = new THREE.Quaternion(),
+  _e = new THREE.Euler(),
   _p = new THREE.Vector3(),
-  _s = new THREE.Vector3(),
-  UP = new THREE.Vector3(0, 1, 0);
+  _s = new THREE.Vector3();
 
 /** Draws everyone on their feet with a few instanced meshes: begin, add each person, end, once a frame. */
 export class InstancedCrowd {
@@ -122,8 +128,10 @@ export class InstancedCrowd {
    */
   add(pose: CrowdPose): number {
     if (this.count >= this.max) return -1;
-    const i = this.count++;
-    _q.setFromAxisAngle(UP, -pose.h);
+    const i = this.count++,
+      tilt = pose.tilt ?? 0;
+    // turned to face their way, then across, then tipped: Y, Z, X
+    _q.setFromEuler(_e.set(tilt, -pose.h, pose.roll ?? 0, 'YZX'));
     _person.compose(_p.set(pose.x, pose.y, pose.z), _q, _s.setScalar(pose.scale));
     for (const { mesh, part, pivot, slot } of this.pieces) {
       _part.makeTranslation(pivot);
@@ -132,8 +140,10 @@ export class InstancedCrowd {
       mesh.setMatrixAt(i, _part.premultiply(_person));
       mesh.setColorAt(i, this.colours.get(slot === LookSlot.SKIN ? SKIN : pose.look[slot]));
     }
-    _part.makeScale(this.blobM, 1, this.blobM).setPosition(0, this.blobY, 0);
-    this.blobs.setMatrixAt(i, _part.premultiply(_person));
+    // lying down, their towel is what's under them: a blob tipped with them would stand on end
+    if (tilt) _part.makeScale(0, 0, 0);
+    else _part.makeScale(this.blobM, 1, this.blobM).setPosition(0, this.blobY, 0).premultiply(_person);
+    this.blobs.setMatrixAt(i, _part);
     return i;
   }
 
@@ -162,6 +172,7 @@ export class InstancedCrowd {
     }
     this.blobs.count = n;
     uploadFirst(this.blobs.instanceMatrix, n * 16);
+    this.group.visible = n > 0; // no draw calls for a crowd nobody is in: the bathers' away from the beach
   }
 
   /** How many draw calls the crowd costs, however many people are in it. */

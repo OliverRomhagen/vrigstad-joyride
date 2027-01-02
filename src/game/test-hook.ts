@@ -76,6 +76,7 @@ export interface TestHookDeps {
   readonly drops: { readonly lying: readonly string[]; readonly placed: number }; // what lies dropped, by kind, oldest first, and the ostkaka still set out in the village (src/game/drops.ts)
   readonly thrownOff: boolean; // you thrown off the bike as a ragdoll, until you are up (thrown-rider.ts)
   readonly pedestrians: number; // people in the crowd around the player, as many as the area and the hour want (#1779)
+  readonly bathers: number; // of them, the bathers at Slättsjöbadet (#2602)
   readonly speech: Pick<Speech, 'now'>; // what is being said just now (#213): the hook's `sayings`
   readonly rapier: RapierLabState | null; // Rapier's world, once it has loaded (#54)
   readonly loader: Pick<Loader, 'parts' | 'isStartReady' | 'startProgress'>; // what the game is loading (#542)
@@ -422,6 +423,7 @@ export function installTestHook(g: TestHookDeps) {
         drops: g.drops,
         thrownOff: g.thrownOff,
         pedestrians: g.pedestrians,
+        bathers: g.bathers,
         // who says which line now, oldest first: a speaker's kind and id, and the line's id
         sayings: g.speech.now.map(s => ({ kind: s.speaker.kind, id: s.speaker.id, line: s.line.id })),
         loading: {
