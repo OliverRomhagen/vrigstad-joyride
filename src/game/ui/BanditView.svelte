@@ -3,11 +3,7 @@
 // with the red win line, or Dubbla's two cards, the one you guess face down; on the deck, the three HÅLL buttons under the reels, SPELA, and
 // TA VINST and DUBBLA. The machine around it (credit, stake, coins, leaving) is SlotMachineScreen.svelte's. What is
 // printed on the machine is Swedish; what a screen reader hears is English.
-import Club from '@lucide/svelte/icons/club';
-import Diamond from '@lucide/svelte/icons/diamond';
-import Heart from '@lucide/svelte/icons/heart';
 import Play from '@lucide/svelte/icons/play';
-import Spade from '@lucide/svelte/icons/spade';
 import { cubicOut } from 'svelte/easing';
 import { Tween } from 'svelte/motion';
 import { BanditSymbol, DoubleGuess, REEL_STRIP, REELS } from '#game/sim/bandit';
@@ -26,7 +22,38 @@ const PRINTED: Record<BanditSymbol, string> = {
   [BanditSymbol.LEMON]: 'CITRON',
   [BanditSymbol.CHERRY]: 'KÖRSBÄR',
 };
-const SUIT_ICON = { [Suit.HEARTS]: Heart, [Suit.DIAMONDS]: Diamond, [Suit.CLUBS]: Club, [Suit.SPADES]: Spade };
+// A card is drawn on a 60 × 84 grid. The pips of a number card stand where a deck's do: three columns, and the ones
+// below the middle upside down.
+const PIP_L = 19;
+const PIP_C = 30;
+const PIP_R = 41;
+const PIP_TOP = 17;
+const PIP_BOTTOM = 67;
+const PIP_MID = 42;
+const ROW_4 = [17, 33.7, 50.3, 67];
+const PIPS: Record<number, readonly (readonly [number, number])[]> = {
+  2: [[PIP_C, PIP_TOP], [PIP_C, PIP_BOTTOM]],
+  3: [[PIP_C, PIP_TOP], [PIP_C, PIP_MID], [PIP_C, PIP_BOTTOM]],
+  4: [[PIP_L, PIP_TOP], [PIP_R, PIP_TOP], [PIP_L, PIP_BOTTOM], [PIP_R, PIP_BOTTOM]],
+  5: [[PIP_L, PIP_TOP], [PIP_R, PIP_TOP], [PIP_C, PIP_MID], [PIP_L, PIP_BOTTOM], [PIP_R, PIP_BOTTOM]],
+  6: [PIP_TOP, PIP_MID, PIP_BOTTOM].flatMap(y => [[PIP_L, y] as const, [PIP_R, y] as const]),
+  7: [...[PIP_TOP, PIP_MID, PIP_BOTTOM].flatMap(y => [[PIP_L, y] as const, [PIP_R, y] as const]), [PIP_C, 29.5]],
+  8: [
+    ...[PIP_TOP, PIP_MID, PIP_BOTTOM].flatMap(y => [[PIP_L, y] as const, [PIP_R, y] as const]),
+    [PIP_C, 29.5],
+    [PIP_C, 54.5],
+  ],
+  9: [...ROW_4.flatMap(y => [[PIP_L, y] as const, [PIP_R, y] as const]), [PIP_C, PIP_MID]],
+  10: [...ROW_4.flatMap(y => [[PIP_L, y] as const, [PIP_R, y] as const]), [PIP_C, 25.3], [PIP_C, 58.7]],
+};
+const PIP_SIZE = 11;
+const ACE_SIZE = 26;
+/** The court cards' robes: a black suit's court wears blue, as in a deck. */
+const ROBE_BLACK = '#2a4d9b';
+const GOLD = '#e0a92b';
+const SKIN = '#f2cfa6';
+const INK = '#1d1d22';
+const HAIR = '#6b3b1f';
 const at = (i: number) => REEL_STRIP[(i + REEL_STRIP.length) % REEL_STRIP.length];
 // the symbols a still reel shows: the one on the line and its neighbours above and below
 const window3 = (reel: number) => [-1, 0, 1].map(d => at(play.bandit.stops[reel] + d));
@@ -53,20 +80,107 @@ const card = $derived(
 );
 </script>
 
-<!-- a playing card: its rank and suit in two corners, the second upside down, and a big pip in the middle, or for a
-  jack, queen or king its letter framed as a court card's picture -->
+<!-- a suit's shape, drawn in a box one unit wide centred on 0,0, at (x, y) and size wide, upside down when flipped -->
+{#snippet suitShape(suit: Suit, x: number, y: number, size: number, flipped = false)}
+  <g transform="translate({x} {y}) rotate({flipped ? 180 : 0}) scale({size})" fill="currentColor">
+    {#if suit === Suit.HEARTS}
+      <path
+        d="M0 .45C-.1 .33-.5 .1-.5-.15-.5-.35-.35-.45-.22-.45-.1-.45-.03-.38 0-.3 .03-.38 .1-.45 .22-.45 .35-.45 .5-.35 .5-.15 .5 .1 .1 .33 0 .45Z"
+      />
+    {:else if suit === Suit.DIAMONDS}
+      <path d="M0-.5Q.18-.2 .38 0 .18 .2 0 .5-.18 .2-.38 0-.18-.2 0-.5Z" />
+    {:else if suit === Suit.SPADES}
+      <path
+        d="M0-.5C.1-.35 .5-.15 .5 .1 .5 .28 .36 .36 .24 .36 .14 .36 .06 .31 .03 .25 .05 .36 .1 .44 .18 .5H-.18C-.1 .44-.05 .36-.03 .25-.06 .31-.14 .36-.24 .36-.36 .36-.5 .28-.5 .1-.5-.15-.1-.35 0-.5Z"
+      />
+    {:else}
+      <circle cx="0" cy="-.24" r=".22" />
+      <circle cx="-.25" cy=".1" r=".22" />
+      <circle cx=".25" cy=".1" r=".22" />
+      <path d="M-.08 0H.08C.06 .28 .1 .42 .18 .5H-.18C-.1 .42-.06 .28-.08 0Z" />
+    {/if}
+  </g>
+{/snippet}
+
+<!-- one half of a court card's picture, above its middle: the king with his crown, beard and sword, the queen with her
+  tiara, long hair and a flower, the knave with his cap and halberd; the other half is the same turned round -->
+{#snippet courtHalf(rank: number, suit: Suit, robe: string)}
+  <!-- what they hold, behind them, on their right -->
+  {#if rank === 13}
+    <path d="M20 40V19" stroke="#8d8d95" stroke-width="1.4" />
+    <path d="M17.5 35H22.5" stroke={GOLD} stroke-width="1.2" />
+  {:else if rank === 12}
+    <path d="M20 40V27" stroke="#3f7d3a" stroke-width=".8" />
+    <circle cx="20" cy="26" r="1.8" fill={robe} />
+    <circle cx="20" cy="26" r=".7" fill={GOLD} />
+  {:else}
+    <path d="M20 40V16" stroke="#7a5228" stroke-width="1" />
+    <path d="M20 16L18 20H22Z" fill="#8d8d95" />
+    <path d="M20 21C17 21 17 24 20 24" fill="none" stroke="#8d8d95" stroke-width=".9" />
+  {/if}
+  <!-- the robe, its gold yoke and the other colour under it -->
+  <path d="M16 42L18 33Q30 27.5 42 33L44 42Z" fill={robe} />
+  <path d="M27 42L28.5 33H31.5L33 42Z" fill={rank === 12 ? ROBE_BLACK : GOLD} opacity=".9" />
+  <path d="M20 33.6Q30 28.4 40 33.6L39.2 35.6Q30 31 20.8 35.6Z" fill={GOLD} stroke={INK} stroke-width=".3" />
+  {#if rank === 12}
+    <!-- her hair, falling to the shoulders -->
+    <path d="M24.6 21Q24 29 22 33L26 32Q26 27 26.5 23ZM35.4 21Q36 29 38 33L34 32Q34 27 33.5 23Z" fill={HAIR} />
+  {/if}
+  <!-- the face -->
+  <ellipse cx="30" cy="24.5" rx="4.2" ry="5" fill={SKIN} stroke={INK} stroke-width=".4" />
+  <circle cx="28.4" cy="23.6" r=".45" fill={INK} />
+  <circle cx="31.6" cy="23.6" r=".45" fill={INK} />
+  <path d="M28.9 27.3Q30 28 31.1 27.3" fill="none" stroke="#a3161f" stroke-width=".5" />
+  {#if rank === 13}
+    <!-- his beard and his crown -->
+    <path d="M25.9 25.5Q26.5 32 30 32.6 33.5 32 34.1 25.5 33 28.6 30 28.8 27 28.6 25.9 25.5Z" fill={HAIR} />
+    <path d="M25.6 20.5L25.2 14.5 27.6 17.2 30 13.2 32.4 17.2 34.8 14.5 34.4 20.5Z" fill={GOLD} stroke={INK} stroke-width=".35" />
+    <circle cx="30" cy="18.8" r=".8" fill="#a3161f" />
+  {:else if rank === 12}
+    <!-- her tiara, over the hair's parting -->
+    <path d="M25.2 21Q30 17 34.8 21Q30 19.6 25.2 21Z" fill={HAIR} />
+    <path d="M26.2 19.8Q26.6 16.6 28.2 17.8 30 14.6 31.8 17.8 33.4 16.6 33.8 19.8Z" fill={GOLD} stroke={INK} stroke-width=".35" />
+    <circle cx="30" cy="17.6" r=".7" fill={ROBE_BLACK} />
+  {:else}
+    <!-- his moustache, and his cap with a feather -->
+    <path d="M28.2 26.4Q30 25.4 31.8 26.4" fill="none" stroke={HAIR} stroke-width=".7" />
+    <path d="M25.4 21.4Q25.6 16.4 30.4 16.6 35.6 16.8 36.4 21.4Z" fill={robe} stroke={INK} stroke-width=".35" />
+    <path d="M24.8 21.6H36.8" stroke={GOLD} stroke-width="1.1" />
+    <path d="M34.6 17.4Q39 13 40.6 14.6 38 16 35.4 18.6Z" fill={GOLD} />
+  {/if}
+  <!-- the suit, by the head, as on a deck's court cards -->
+  {@render suitShape(suit, 39, 14.5, 5)}
+{/snippet}
+
+<!-- a playing card as a deck's: its rank and suit in two corners, the second upside down, and between them the pips
+  where a deck puts them, one big pip for an ace, or the picture of a jack, queen or king in a frame clear of the
+  corners -->
 {#snippet playingCard(rank: number, turned: boolean)}
   {@const suit = play.suitOf(rank, turned)}
-  {@const Icon = SUIT_ICON[suit]}
   {@const printed = rankPrinted(rank)}
+  {@const robe = isRedSuit(suit) ? '#c8232c' : ROBE_BLACK}
   <div class={{ card: true, turned, red: isRedSuit(suit) }}>
-    <span class="corner"><span>{printed}</span><Icon size="0.8em" fill="currentColor" /></span>
-    {#if rank > 10}
-      <span class="court"><span>{printed}</span><Icon size="0.45em" fill="currentColor" /></span>
-    {:else}
-      <Icon class="pip" size="1em" fill="currentColor" />
-    {/if}
-    <span class="corner end"><span>{printed}</span><Icon size="0.8em" fill="currentColor" /></span>
+    <svg viewBox="0 0 60 84" aria-hidden="true">
+      {#each [false, true] as flipped (flipped)}
+        <g transform={flipped ? 'rotate(180 30 42)' : undefined}>
+          <text x="6.5" y="11" text-anchor="middle" class="rank">{printed}</text>
+          {@render suitShape(suit, 6.5, 16.5, 6)}
+        </g>
+      {/each}
+      {#if rank > 10}
+        <rect x="13" y="8" width="34" height="68" rx="1.5" fill="#fbf8ee" stroke="currentColor" stroke-width=".8" />
+        {#each [false, true] as flipped (flipped)}
+          <g transform={flipped ? 'rotate(180 30 42)' : undefined}>{@render courtHalf(rank, suit, robe)}</g>
+        {/each}
+        <path d="M13 42H47" stroke="currentColor" stroke-width=".5" />
+      {:else if rank === 1}
+        {@render suitShape(suit, 30, 42, ACE_SIZE)}
+      {:else}
+        {#each PIPS[rank] as [x, y] (`${x},${y}`)}
+          {@render suitShape(suit, x, y, PIP_SIZE, y > PIP_MID)}
+        {/each}
+      {/if}
+    </svg>
   </div>
 {/snippet}
 
@@ -409,50 +523,24 @@ const card = $derived(
 }
 .card {
   position: relative;
-  display: grid;
-  place-items: center;
   width: 92px;
   height: 128px;
   border-radius: 8px;
   background: #f4f1e6;
   color: #1d1d22;
-  font-size: 48px;
-  font-weight: 900;
   box-shadow: 0 2px 0 #9a968a;
 }
 .card.red {
   color: #c8232c;
 }
-/* the rank over its suit, top left, and the same turned round in the bottom right */
-.corner {
-  position: absolute;
-  top: 6px;
-  left: 7px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  font-size: 18px;
-  line-height: 1;
+.card svg {
+  width: 100%;
+  height: 100%;
 }
-.corner.end {
-  top: auto;
-  left: auto;
-  bottom: 6px;
-  right: 7px;
-  transform: rotate(180deg);
-}
-/* a court card's picture: its letter over its suit in a thin frame */
-.court {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  width: 54px;
-  height: 80px;
-  border: 2px solid currentColor;
-  border-radius: 4px;
-  font-size: 40px;
-  line-height: 1;
+.card .rank {
+  fill: currentColor;
+  font-size: 9.5px;
+  font-weight: 900;
 }
 .card.back {
   /* the machine's red back, a lattice inside a white border, as a deck's */
