@@ -52,10 +52,11 @@ import type { Glass } from './sim/glass-panes';
 import { GUN_BUILDS, type GunBuild } from './sim/gun-builds';
 import {
   blastShake,
+  flashScale,
+  flashScaleOf,
   GUN_FEEL,
   hitStopOf,
   kickOf,
-  puffOf,
   pushViewKick,
   stepViewKick,
   type ViewKick,
@@ -228,12 +229,13 @@ const ASSIST_CONE_RAD = 0.3,
   ASSIST_CONE_CAR_RAD = 0.6, // wider from a car: both thumbs are busy driving
   ASSIST_RANGE_M = 45;
 const SCATTERED_SIZE_K = 0.6; // the smaller shots a scatter makes are drawn this much the size of a whole one
-// a flare's shot shattering where it lands (a bass box's on the beat, lab crews): its pop of paint this big (m, at sizeK
-// 1), its shards this much its size, starting this far off what it hit (m), thrown out at this speed (m/s, from and to)
+// how big a shot is beside a whole one of its gun's, fired by a full-size pickadoll: its shooter's size, and a scatter's
+// smaller shot smaller (what its impact's chips are sized by)
+const sizeOf = (s: Pick<FlyingShot, 'sizeK' | 'scattered'>) => s.sizeK * (s.scattered ? SCATTERED_SIZE_K : 1);
+// a flare's shot shattering where it lands (a bass box's on the beat, lab crews): its shards this much its size, starting this far off what it hit (m), thrown out at this speed (m/s, from and to)
 // and up at this one (m/s) times SHARD_UP_K (from and to); each leaves its share of the way round, up to SHARD_JITTER of
 // a share late
-const SHATTER_POP_M = 0.45,
-  SHARD_SIZE_K = 0.3,
+const SHARD_SIZE_K = 0.3,
   SHARD_LIFT_M = 0.15,
   SHARD_MS = [3, 6] as const,
   SHARD_UP_MS = 3,
@@ -340,7 +342,8 @@ const SCOPED_AHEAD_M = 0.5,
   SCOPED_BELOW_M = 0.05;
 /** how thick a body lying on the ground is to a shot, about its middle line from head to feet (m): a person's chest */
 const LYING_RADIUS_M = 0.22;
-const PUFF_FROM_CAR_M = 2; // a shot from a car puffs this far out from the car's middle, clear of its body
+const PUFF_FROM_CAR_M = 2; // a shot from a car flashes this far out from the car's middle, clear of its body
+const FLARE_FLASH_AT_M = 0.3; // a flare's puff that draws its flash at its own size (flashScale): an RC toy's missile's
 const FLARE_MARK_S = 0.4; // a bass box's stream ticks a hit at most this often: once a beat of its music's 150 bpm
 const HIT_MARK_S = 0.15; // the crosshair's ticks stay this long after a hit on a person or a car, then fade (the game's page): 0.1 s was missed on one hit far off
 // a headshot (onHead): the crosshair stays red this long, and the hit does more: a harder throw, a longer stare or dance
@@ -626,6 +629,7 @@ export class Pickadoll {
   private readonly body = { x: 0, y: 0, z: 0 };
   private readonly lastBody = { x: 0, y: 0, z: 0 };
   private readonly barrel = { x: 0, y: 0, z: 0 }; // where a shot on foot leaves: the end of the gun's barrel as drawn (barrelEnd)
+  private readonly barrelDir = { x: 0, y: 0, z: -1 }; // and the way it points, a unit vector, for a flash to turn with
   private isBarrelInView = false; // that barrel is the gun drawn before your eyes in first person, as barrelEnd last found
   private readonly barrelHit = newHit(); // what stands between your shoulder and the barrel, if anything
   // Entrahaken: the hook in flight and where it left from, the reel once it caught, and the car it caught on, with
@@ -1963,10 +1967,13 @@ export class Pickadoll {
           (hit.kind === HitKind.GROUND || hit.kind === HitKind.WALL) &&
           !hit.wentOff &&
           !effectOf(AMMOS[s.ammo], EffectKind.SPIKES)
-        )
-          fx.impact(hit, this.radiusOf(s), this.flightColourOf(s)); // at the size it flew, a scattered pea's smaller
-        // a few droplets fly off whatever it hit, in its splat's colour; not off one that went off, nor a fotangel
-        if (!hit.wentOff && !effectOf(AMMOS[s.ammo], EffectKind.SPIKES)) fx.spray(hit, this.colourOf(s), s.sizeK);
+        ) {
+          // the cel-shaded impact: three chips, in a paint round's paint, or hot off a hard one, the round that damages
+          // (docs/plans/cel-fx.md); none off a bass box's beat shot that shatters, nor off its shards, where a dozen at
+          // once read as a spray of diamonds over the bass wave
+          if (!s.isShard && !s.flare?.shatterInto)
+            fx.celImpact(hit, effectOf(AMMOS[s.ammo], EffectKind.DAMAGE) ? null : this.colourOf(s), sizeOf(s));
+        }
       }
       if (!s.isMine) this.othersInAir--;
       s.flare = undefined; // the next to fire it has its weapon's look, unless it brings its own
@@ -2151,17 +2158,19 @@ export class Pickadoll {
     if (!isMine) this.othersInAir++;
     this.shots.push(s);
     if (flare?.sound) this.g.sounds.firedOwn(flare.sound, shot.x, shot.y, shot.z);
-    if (!flare?.puffM) return;
+    if (!flare?.puffM) return; // a gun that would puff flashes instead (docs/plans/cel-fx.md), sized by its puff
     const speed = Math.hypot(shot.vx, shot.vy, shot.vz) || 1;
-    this.g.fx.puff(
+    // one flash a step for each shooter: a bass box's is its car's, the RC toys' the shot they aim through
+    this.g.fx.flash(
+      from ?? shot,
+      flashScale(flare.puffM, FLARE_FLASH_AT_M),
+      this.flightColourOf(s),
       shot.x,
       shot.y,
       shot.z,
       shot.vx / speed,
       shot.vy / speed,
       shot.vz / speed,
-      flare.puffM,
-      this.colourOf(s),
     );
   }
 
@@ -2501,6 +2510,14 @@ export class Pickadoll {
   private barrelEnd(yaw: number) {
     const { muzzle, barrel, world, body, lastBody } = this;
     this.isBarrelInView = this.isScoped ? this.scopedBarrel(barrel) : this.g.firstPersonMuzzle(MUZZLE_AHEAD_M, barrel);
+    {
+      // along the arm as the stance draws it, the kick's tip included, as fire aims the flash
+      const pitch = this.armPitch + this.kickUp * GUN_FEEL.ARM_KICK_K,
+        cp = Math.cos(pitch);
+      this.barrelDir.x = Math.sin(yaw) * cp;
+      this.barrelDir.y = Math.sin(pitch);
+      this.barrelDir.z = -Math.cos(yaw) * cp;
+    }
     if (this.isBarrelInView) {
       // placed with last frame's camera: on with you, or a shot on the run leaves from behind the barrel
       barrel.x += body.x - lastBody.x;
@@ -2626,21 +2643,29 @@ export class Pickadoll {
       dz = -Math.cos(yaw) * cp,
       { muzzle } = this,
       at = car ? null : this.barrel;
-    // a suppressed weapon's shot leaves no puff, so nobody sees where it came from. Through the scope none either: its
-    // shot leaves half a metre before your eye (scopedBarrel), where a puff magnified twelve times would hide the hit
-    if (!('suppressed' in weapon && weapon.suppressed) && !this.isScoped)
-      this.g.fx.puff(
+    // a suppressed weapon's shot leaves no flash, so nobody sees where it came from, and a throw leaves the hand with
+    // none (flashScaleOf). Through the scope none either: its shot leaves half a metre before your eye (scopedBarrel),
+    // where a flash magnified twelve times would hide the hit
+    const flashK = flashScaleOf(weapon);
+    if (flashK && !('suppressed' in weapon && weapon.suppressed) && !this.isScoped && last) {
+      const near = at !== null && this.isBarrelInView;
+      // the cel-shaded flash at the muzzle (docs/plans/cel-fx.md): on foot it rides with the barrel and turns with it,
+      // which aiming and the kick move every frame, and before your eyes it is drawn at the gun's scale there. Its second step is the round's colour
+      this.g.fx.flash(
+        this,
+        flashK,
+        this.flightColourOf(last),
         at ? at.x : muzzle.x + dx * PUFF_FROM_CAR_M,
         at ? at.y : muzzle.y + dy * PUFF_FROM_CAR_M,
         at ? at.z : muzzle.z + dz * PUFF_FROM_CAR_M,
         dx,
         dy,
         dz,
-        puffOf(weapon),
-        this.colourOf({ seed: last?.seed ?? 0, ammo }),
-        at, // on foot it rides with the barrel, which aiming moves every frame
-        at !== null && this.isBarrelInView, // and before your eyes, at the gun's scale there
+        at ?? muzzle, // from a car, the window you lean out of, moved on with the car every frame
+        near,
+        at && this.barrelDir,
       );
+    }
     // feel() ran before this shot, so the gun jerks back now, in the frame the arm tips up and the puff shows
     this.g.fx.kickGun(this.kickUp * GUN_FEEL.GUN_BACK_M_PER_RAD);
     // last, so the shot has left before your body moves
@@ -2750,13 +2775,11 @@ export class Pickadoll {
     }
   }
 
-  // a flare's shot goes off where it lands: a pop of its paint, and shards of it thrown out all round, up off what it hit,
+  // a flare's shot goes off where it lands: shards of it thrown out all round, up off what it hit,
   // that splat about the spot. Small shots of their own, not a scatter's shares: each pushes as a small one does
   private shatter(s: FlyingShot, n: number, hit: ShotHit) {
-    const { rnd, fx } = this.g,
-      colour = this.colourOf(s);
+    const { rnd } = this.g;
     this.g.sounds.shattered(hit.x, hit.y, hit.z);
-    fx.puff(hit.x, hit.y, hit.z, hit.nx, hit.ny, hit.nz, SHATTER_POP_M * s.sizeK, colour);
     for (let k = 0; k < n && this.shots.length < SHOTS_MAX; k++) {
       const c = this.spareShots.pop() ?? {
           ...this.flown,

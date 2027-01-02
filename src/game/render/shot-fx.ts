@@ -4,8 +4,11 @@ import * as THREE from 'three';
 import { AMMOS, AmmoId } from '#game/sim/ammo';
 import { HitKind, SHOTS_MAX, type Shot, type ShotHit } from '#game/sim/shots';
 import { SPIKES_MAX } from '#game/sim/spikes';
-import { ColourCache } from '#world/three-legacy';
-import { VIEW_ORDER, VIEW_SCALE } from './gun-view';
+import { ColourCache, col } from '#world/three-legacy';
+import { CelBlades, HOT } from './cel-shapes';
+import { STEP_S } from './drift-look';
+import { VIEW_ORDER } from './gun-view';
+import { INK_COLOR } from './ink-flag';
 
 const SPLATS_MAX = 600,
   SPLATS_MAX_COARSE = 220; // splats on the ground and the walls; the oldest is painted over first. On a touch screen
@@ -19,6 +22,11 @@ const SPLAT_ORDER = 9.5,
   GROUND_SPLAT_PULL = -36, // polygonOffsetUnits for the splats on the ground and walls: past the centre line's -32
   STUCK_SPLAT_PULL = -2; // and on cars and people, whose surfaces have none
 const LIFT_M = 0.03; // a splat sits this far off its surface, so the two don't flicker
+// a splat is drawn this share of its blot's radius (sim/splat.ts), which is the paint's push and stays as tuned: at 1 the
+// Pickadoll's 0.6 m blot painted a mark over a metre across. A real paintball leaves 10 to 20 cm with a few drops round
+// it, and at this share the Pickadoll's core is about 15 cm, the Älgstudsare's about 25 cm and a grenade's about 45 cm.
+// No floor for distance: a small one far off is as small as a real one (2027-01-02)
+const SPLAT_DRAWN_K = 0.25;
 const SHOT_R_M = 0.07;
 // a fast shot is its paintball stretched along its flight: motion blur, so it reads as one shot, not dots far apart
 const HOOK_LINE_M = 0.025; // how thick Entrahaken's line is drawn: twine, thicker than life so it shows a street away
@@ -28,35 +36,11 @@ const SHOT_MIN_PX = 1.5;
 const STREAK_MIN_R_M = 0.004, // and in the world no thinner than this either, close up
   STREAK_S = 0.07, // the last stretch of a fast shot's streak stays this long where it ended
   STREAKS_MAX = 24; // of those at once; the oldest goes first
-// an impact: a shot is drawn where it was when the frame began, so the last place it is seen is up to a frame's flight
-// short of what it hits. It is drawn on the surface instead for a moment, squashing flat, and its splat grows in
-const IMPACT_S = 0.05,
-  IMPACT_FLAT = 0.35, // the squashed ball's depth, as a share of its round one
-  IMPACTS_MAX = 32, // at once; the oldest goes first
-  POP_S = 0.08, // a new splat grows to its size in this long,
+// a splat grows in where a shot stops
+const POP_S = 0.08, // a new splat grows to its size in this long,
   POP_FROM = 0.6, // from this share of it
   POPS_MAX = 48;
-// droplets: a few bits fly off where a shot stops, out from the surface and falling, and shrink away
-const DROPS_PER_HIT = 5,
-  DROPS_MAX = 120, // at once; the oldest goes first
-  DROP_R_M = 0.025,
-  DROP_S = [0.15, 0.25], // each lasts between these
-  DROP_OUT_MS = [1.5, 3.5], // out from the surface, between these
-  DROP_SIDE_MS = 2, // and along it, up to this
-  DROP_GRAVITY_MS2 = 9.8;
-// a puff at the muzzle: a few balls of paint mist that swell and shrink away, in the ammo's colour paled towards white.
-// Not see-through: solid balls read as the cel-shaded style's smoke, and need no sorting; only your own in first
-// person is (PUFF_NEAR_OPACITY), so close to your eyes it doesn't hide what you aim at
-const PUFF_BALLS = 3,
-  PUFF_S = 0.16,
-  PUFFS_MAX = 16, // at once; the oldest goes first
-  PUFF_PALE = 0.45, // share of white mixed into the ammo's colour
-  PUFF_DRIFT_MS = 1.6, // the mist drifts on along the shot's way
-  PUFF_SPREAD = 0.6; // its balls sit up to this share of its size apart
-// your own puff in first person, before the gun drawn at your eyes: at that gun's scale (viewScale), or a puff the size
-// of the one from behind covered half the view; a little see-through, and quicker gone
-const PUFF_NEAR_S = 0.12,
-  PUFF_NEAR_OPACITY = 0.7;
+const PUFF_PALE = 0.45; // share of white mixed into the ammo's colour, for a homing pea's trail and a flash's second step
 // a homing pea's trail: small balls dropped along its way that shrink to nothing where they lie, so a player sees it
 // curve. Solid and lit like the puffs, in the pea's colour paled as theirs is; they stay put, so they suit less motion
 const TRAIL_GAP_M = 0.5, // a ball about this far apart along the way: one a frame at the pea's 30 m/s and 60 fps
@@ -66,6 +50,30 @@ const TRAIL_GAP_M = 0.5, // a ball about this far apart along the way: one a fra
   TRAIL_K = 0.6, // starting at this share of the pea's radius
   TRAIL_BRIGHT_K = 0.85, // or larger, on the new line a pea locked onto off a bounce (at 1 the newest dot pokes through the pea),
   TRAIL_BRIGHT_PALE = 0.75; // and paled further, towards white: lighter, whatever its hue
+// the cel-shaded flash and impacts (docs/plans/cel-fx.md), on twos as the drift's sparks are: four blades out of the
+// muzzle for two steps, fanned round the barrel's axis, alone: a round core where they met read as a ball stuck on the
+// barrel, and a soft halo round them added little; and three small blades off where any
+// round stops, with no glow (sparks only for now: a paint ring out of the splat was tried and didn't read). All inked as
+// the drift's sparks are: the game's thread is paint, so only the boost's fire keeps the dark red rim
+// four blades, white on the first step and the round's paint on the second, read calmer than five in alternating
+// colours; they start FLASH_GAP_M out from the tip, so the flash bursts just in front of the barrel rather than sitting
+// stuck on it. The sizes are for a flash at its own size: each gun's is scaled by its push (flashScaleOf, 0.6 to 1.4)
+const FLASH_BLADES = 4,
+  FLASH_GAP_M = 0.04,
+  FLASH_NEAR_SIDES = 8, // round enough, before your eyes, that no blade shows as a square
+  FLASH_LEN_M = 0.22,
+  FLASH_THICK_M = 0.03,
+  FLASH_STEPS = 2,
+  FLASH_FAN_RAD = 0.45; // each blade this far off the barrel's axis
+// the draft's sparks flew off at 2 to 4 m/s: held still at the hit, at its 0.13 m, none could be seen from the firing line.
+// A paint round's chips are its paint; a hard round's (pang) go white to orange
+const CHIPS = 3,
+  CHIP_LEN_M = [0.16, 0.26],
+  CHIP_THICK_M = 0.028,
+  CHIP_FAN_RAD = 0.7, // how far off the surface's normal a chip flies
+  CHIP_SPEED_MS = [2.5, 4.5],
+  CHIP_STEPS = 3;
+const BLADES_MAX = 48;
 const ARC_MAX = 64, // dots in a throw's arc
   ARC_DOT_M = 0.045;
 /** How a gun model sits in the hand (ShotFx.lookGun). */
@@ -95,6 +103,8 @@ const SPIKE_M = 0.16;
 const FOTANGEL_COLOUR = AMMOS.find(a => a.id === AmmoId.FOTANGLAR)?.colours[0] ?? '#b4bcc3'; // as it flew
 const SLOPE_STEP_M = 0.5; // the ground's slope under a splat is read over this distance
 const TEX_PX = 128;
+const SPLAT_INK_PX = 2, // the splat's ink edge, in the texture's pixels: about 3 % of a splat's radius
+  SPLAT_INK_MIN_PX = 4; // a drop smaller than this (radius, px) has none, or it reads as a dark dot
 // where a splat lands on a person: on the front, the back or a side of the body's box (m, as personParts builds it)
 const BODY_HALF_DEPTH_M = 0.15,
   BODY_HALF_WIDTH_M = 0.26,
@@ -116,8 +126,8 @@ export interface ShotFxDeps {
   rnd(): number; // its own stream: the shape of the splat
   calmMotion: { readonly matches: boolean }; // prefers-reduced-motion: an impact doesn't squash, and a splat doesn't grow
   readonly jolt: Readonly<{ x: number; y: number; z: number }>; // m the game's camera shakes this frame (camera-rig.ts)
-  viewScale(): number; // the scale first person's gun is drawn at (GunView.scale): your puff there is drawn at it
   viewHeightPx(): number; // how tall the picture is drawn, in device pixels: a shot keeps SHOT_MIN_PX of it
+  viewScale(): number; // the scale first person's gun is drawn at (GunView.scale): your own flash there is drawn at it
 }
 
 /** A box someone lying down is drawn with, for a splat to sit on one of its faces (RagdollMeshes.partNear). */
@@ -130,39 +140,6 @@ export interface SplatBox {
   /** how high its top face is, in the same axes: above halfY where something sits on it (a head's hair) */
   topY: number;
   isHead: boolean;
-}
-
-/** A shot that landed, drawn on the surface it hit for a moment. */
-interface Impact {
-  at: THREE.Vector3;
-  normal: THREE.Vector3;
-  scale: number; // of the shot ball's geometry
-  colour: THREE.Color;
-  leftS: number;
-}
-
-/** A muzzle puff: PUFF_BALLS balls swelling and shrinking where a shot left. */
-interface Puff {
-  at: THREE.Vector3;
-  dir: THREE.Vector3; // the shot's way, a unit vector
-  offsets: THREE.Vector3[]; // each ball's place, as a share of sizeM
-  sizeM: number;
-  driftK: number; // how far it drifts, times a puff's from behind: less before your eyes, with the gun's scale there
-  colour: THREE.Color;
-  leftS: number;
-  lifeS: number; // all it lasts: PUFF_S, or PUFF_NEAR_S in first person
-  ride: Readonly<{ x: number; y: number; z: number }> | null; // the barrel it rides with, moved every frame; null stays put
-  isNear: boolean; // your own, in first person: drawn in nearPuffMesh, smaller and see-through
-}
-
-/** A droplet in the air. */
-interface Drop {
-  at: THREE.Vector3;
-  v: THREE.Vector3; // m/s
-  colour: THREE.Color;
-  sizeK: number; // its size as a share of DROP_R_M: its shot's, an RC toy's smaller
-  lifeS: number;
-  leftS: number;
 }
 
 /** A ball of a homing pea's trail, shrinking where it was dropped. */
@@ -196,6 +173,27 @@ const _m = new THREE.Matrix4(),
   _c = new THREE.Color(),
   Z = new THREE.Vector3(0, 0, 1),
   UP = new THREE.Vector3(0, 1, 0);
+const _side = new THREE.Vector3(),
+  _up = new THREE.Vector3(),
+  _dir = new THREE.Vector3();
+// a hard round's chip's colour for each step it lives: white, then orange
+const HARD_CHIP_COLOURS = [col(HOT.WHITE), col(HOT.ORANGE)];
+const FLASH_WHITE = col(HOT.WHITE);
+
+/**
+ * One muzzle flash a step for each shooter, so a fast gun's don't pile up, while two shooters' flashes in one step both
+ * show: your own, a bass box's and an RC toy's missiles don't take each other's place.
+ */
+export class FlashGate {
+  private readonly stepBy = new WeakMap<object, number>();
+
+  /** Whether `by` may flash on `step`, which it then has. */
+  pass(by: object, step: number): boolean {
+    if (this.stepBy.get(by) === step) return false;
+    this.stepBy.set(by, step);
+    return true;
+  }
+}
 
 /** Shots, splats and the aim mark. */
 export class ShotFx {
@@ -203,17 +201,8 @@ export class ShotFx {
   private readonly shots: THREE.InstancedMesh;
   private readonly ended: { at: THREE.Matrix4; colour: THREE.Color; leftS: number }[] = []; // streaks of shots that have landed
   private nextEnded = 0;
-  private readonly impacts: Impact[] = [];
-  private nextImpact = 0;
   private readonly pops: Pop[] = [];
   private nextPop = 0;
-  private readonly drops: Drop[] = [];
-  private nextDrop = 0;
-  private readonly dropMesh: THREE.InstancedMesh;
-  private readonly puffs: Puff[] = [];
-  private nextPuff = 0;
-  private readonly puffMesh: THREE.InstancedMesh;
-  private readonly nearPuffMesh: THREE.InstancedMesh; // first person's, see-through (PUFF_NEAR_OPACITY)
   private readonly trailPool: TrailDot[] = []; // the whole pool, filled once
   private nextTrailDot = 0;
   private readonly trailMesh: THREE.InstancedMesh;
@@ -247,6 +236,14 @@ export class ShotFx {
   private minPerM = 0; // the radius per metre away a shot keeps on screen this frame (minRadiusPerM)
   private readonly fov: number; // the camera's usual field of view
   private next = 0; // the splat painted over next
+  private celS = 0; // the cel-shaded flash and impacts' own clock (s), which their steps count
+  private celWarmed = false; // whether the first frame has drawn them once, unseen (drift-look.ts WARM_AT)
+  private readonly blades: CelBlades;
+  private readonly nearBlades: CelBlades; // your own flash in first person, over the gun drawn before your eyes
+  private readonly flashGate = new FlashGate();
+  private readonly flashColours = new Map<string, readonly THREE.Color[]>(); // a flash's steps, by its round's colour
+  private readonly calmFlashColours = new Map<string, readonly THREE.Color[]>(); // and with less motion: one colour
+  private readonly chipColours = new Map<string, readonly THREE.Color[]>(); // a paint round's chips, by its paint
   /** splats left so far, the painted-over ones included */
   splatted = 0;
 
@@ -254,6 +251,14 @@ export class ShotFx {
     this.g = g;
     this.fov = g.camera.fov;
     this.texture = splatTexture(g.rnd);
+    const ink = col(INK_COLOR);
+    this.blades = new CelBlades(g.scene, BLADES_MAX, 4, ink);
+    // after the first-person gun, which it is always ahead of (VIEW_ORDER): its own Group, as three sorts by a Group's
+    // order before a mesh's
+    const nearOrder = new THREE.Group();
+    nearOrder.renderOrder = VIEW_ORDER + 1;
+    g.scene.add(nearOrder);
+    this.nearBlades = new CelBlades(nearOrder, FLASH_BLADES * 2, FLASH_NEAR_SIDES, ink);
     const max = g.coarse ? SPLATS_MAX_COARSE : SPLATS_MAX;
     this.stuckMax = g.coarse ? STUCK_MAX_COARSE : STUCK_MAX;
     this.shots = new THREE.InstancedMesh(
@@ -292,49 +297,13 @@ export class ShotFx {
     this.hookLine.visible = false;
     g.scene.add(this.hookLine);
     g.scene.add(this.arc, this.arcEnd);
-    this.dropMesh = new THREE.InstancedMesh(
-      new THREE.IcosahedronGeometry(DROP_R_M, 0),
-      new THREE.MeshBasicMaterial(),
-      DROPS_MAX,
-    );
-    this.dropMesh.setColorAt(0, _c.set('#ffffff')); // the colour buffer, before the first frame compiles the material
-    this.dropMesh.count = 0;
-    this.dropMesh.visible = false; // none in the air: no draw call
-    this.dropMesh.frustumCulled = false;
-    this.dropMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    g.scene.add(this.dropMesh);
-    this.puffMesh = new THREE.InstancedMesh(
-      new THREE.IcosahedronGeometry(1, 1),
-      new THREE.MeshLambertMaterial(), // lit, unlike the splats: a flat disc of mist read as a sticker, a shaded ball as a cloud
-      PUFFS_MAX * PUFF_BALLS,
-    );
-    this.puffMesh.setColorAt(0, _c.set('#ffffff'));
-    this.puffMesh.count = 0;
-    this.puffMesh.visible = false; // none in the air: no draw call
-    this.puffMesh.frustumCulled = false;
-    this.puffMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    g.scene.add(this.puffMesh);
-    // see-through, so it needs its own material, and writes no depth, so the view behind it still draws; at most a few
-    // balls at once, all near the camera, so their order hardly shows
-    this.nearPuffMesh = new THREE.InstancedMesh(
-      this.puffMesh.geometry,
-      new THREE.MeshLambertMaterial({ transparent: true, opacity: PUFF_NEAR_OPACITY, depthWrite: false }),
-      PUFFS_MAX * PUFF_BALLS,
-    );
-    this.nearPuffMesh.setColorAt(0, _c.set('#ffffff'));
-    this.nearPuffMesh.count = 0;
-    this.nearPuffMesh.visible = false;
-    this.nearPuffMesh.frustumCulled = false;
-    this.nearPuffMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    // after the first-person gun's glass ammo canister, which it is always ahead of, and so after every see-through
-    // thing in the world (VIEW_ORDER): its own Group, as three sorts by a Group's order before a mesh's
-    const nearOrder = new THREE.Group();
-    nearOrder.renderOrder = VIEW_ORDER + 1;
-    nearOrder.add(this.nearPuffMesh);
-    g.scene.add(nearOrder);
     for (let i = 0; i < TRAILS_MAX; i++)
       this.trailPool.push({ at: new THREE.Vector3(), radiusM: 0, colour: new THREE.Color(), leftS: 0 });
-    this.trailMesh = new THREE.InstancedMesh(this.puffMesh.geometry, this.puffMesh.material, TRAILS_MAX);
+    this.trailMesh = new THREE.InstancedMesh(
+      new THREE.IcosahedronGeometry(1, 1),
+      new THREE.MeshLambertMaterial(), // lit, unlike the splats: a shaded ball reads as one
+      TRAILS_MAX,
+    );
     this.trailMesh.setColorAt(0, _c.set('#ffffff'));
     this.trailMesh.count = 0;
     this.trailMesh.visible = false; // no trail: no draw call
@@ -367,8 +336,8 @@ export class ShotFx {
     });
   }
 
-  // a colour paled towards white for a puff, mixed as written (sRGB) and then converted: mixed in linear, white took over
-  // `bright`: paled further, for a re-locked pea's trail
+  // a colour paled towards white for a trail or a flash, mixed as written (sRGB) and then converted: mixed in linear,
+  // white took over. `bright`: paled further, for a re-locked pea's trail
   private pale(colour: string, bright = false) {
     const cache = bright ? this.brightened : this.paled;
     let c = cache.get(colour);
@@ -393,9 +362,8 @@ export class ShotFx {
     dt: number,
   ) {
     this.growSplats(dt);
-    this.flyDrops(dt);
-    this.swellPuffs(dt);
     this.fadeTrail(dt);
+    this.drawCel(dt);
     this.minPerM = this.minRadiusPerM();
     const n = Math.min(shots.length, SHOTS_MAX);
     if (!n && !this.shots.count) return; // nothing in the air, and nothing was: no buffers to send
@@ -422,21 +390,6 @@ export class ShotFx {
       if (e.leftS <= 0) continue;
       if (balls < SHOTS_MAX) {
         this.shots.setMatrixAt(balls, e.at);
-        this.shots.setColorAt(balls++, e.colour);
-      }
-      e.leftS -= dt;
-    }
-    // the shots that just landed, on the surface they hit: flattening against it, quick to start and slowing
-    const calm = this.g.calmMotion.matches;
-    for (const e of this.impacts) {
-      if (e.leftS <= 0) continue;
-      if (balls < SHOTS_MAX) {
-        const t = 1 - e.leftS / IMPACT_S,
-          flat = calm ? 1 : 1 - (1 - IMPACT_FLAT) * (1 - (1 - t) * (1 - t)),
-          scale = this.atLeastPx(e.scale * SHOT_R_M, e.at.x, e.at.y, e.at.z) / SHOT_R_M; // seen landing, far off too
-        _q.setFromUnitVectors(Z, e.normal);
-        _p.copy(e.at).addScaledVector(e.normal, SHOT_R_M * scale * flat); // resting on the surface, not in it
-        this.shots.setMatrixAt(balls, _m.compose(_p, _q, _s.set(scale, scale, scale * flat)));
         this.shots.setColorAt(balls++, e.colour);
       }
       e.leftS -= dt;
@@ -498,121 +451,6 @@ export class ShotFx {
   }
 
   /**
-   * A shot of radius `radiusM` stopped on what `hit` says: it is drawn there for a moment, squashing against the surface,
-   * so it is seen to arrive rather than to vanish a little short of it.
-   */
-  impact(hit: Pick<ShotHit, 'x' | 'y' | 'z' | 'nx' | 'ny' | 'nz'>, radiusM: number, colour: string) {
-    if (this.impacts.length < IMPACTS_MAX)
-      this.impacts.push({
-        at: new THREE.Vector3(),
-        normal: new THREE.Vector3(),
-        scale: 1,
-        colour: new THREE.Color(),
-        leftS: 0,
-      });
-    const e = this.impacts[this.nextImpact];
-    this.nextImpact = (this.nextImpact + 1) % IMPACTS_MAX;
-    e.at.set(hit.x, hit.y, hit.z);
-    e.normal.set(hit.nx, hit.ny, hit.nz);
-    if (e.normal.lengthSq() < 1e-6) e.normal.copy(UP);
-    e.normal.normalize();
-    e.scale = radiusM / SHOT_R_M;
-    e.colour.copy(this.colours.get(colour));
-    e.leftS = IMPACT_S;
-    this.shots.count = Math.max(this.shots.count, 1); // so the next drawShots doesn't take the air for empty
-  }
-
-  /**
-   * A few droplets fly off where a shot stopped: out from the surface `hit` faces and a little along it, falling, in
-   * `colour`, `sizeK` the size of a full shot's (an RC toy's are smaller). None for someone who asked for less motion.
-   */
-  spray(hit: Pick<ShotHit, 'x' | 'y' | 'z' | 'nx' | 'ny' | 'nz'>, colour: string, sizeK = 1) {
-    if (this.g.calmMotion.matches) return;
-    const { rnd } = this.g;
-    _n.set(hit.nx, hit.ny, hit.nz);
-    if (_n.lengthSq() < 1e-6) _n.copy(UP);
-    _n.normalize();
-    for (let k = 0; k < DROPS_PER_HIT; k++) {
-      if (this.drops.length < DROPS_MAX)
-        this.drops.push({
-          at: new THREE.Vector3(),
-          v: new THREE.Vector3(),
-          colour: new THREE.Color(),
-          sizeK: 1,
-          lifeS: 0,
-          leftS: 0,
-        });
-      const d = this.drops[this.nextDrop];
-      this.nextDrop = (this.nextDrop + 1) % DROPS_MAX;
-      d.sizeK = sizeK;
-      d.at.set(hit.x, hit.y, hit.z).addScaledVector(_n, DROP_R_M * 2 * sizeK);
-      d.v.set(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1).multiplyScalar(DROP_SIDE_MS);
-      d.v.addScaledVector(_n, DROP_OUT_MS[0] + rnd() * (DROP_OUT_MS[1] - DROP_OUT_MS[0]) - d.v.dot(_n));
-      d.v.y = Math.max(0, d.v.y); // off a wall, a car or a person none starts downwards, into the ground below
-      d.colour.copy(this.colours.get(colour));
-      d.lifeS = d.leftS = DROP_S[0] + rnd() * (DROP_S[1] - DROP_S[0]);
-    }
-    this.dropMesh.visible = true;
-  }
-
-  /**
-   * A puff of `sizeM` at (x, y, z), where a shot left going along (dx, dy, dz), a unit vector, in the ammo's `colour`.
-   * With less motion it only shrinks away, without swelling or drifting. With `ride`, a point moved every frame (your
-   * gun's barrel), it goes along with it for its short life: left in the air, a gun walked or turned into it went
-   * through it. `isNear` is your own in first person: at the gun's scale there (viewScale), see-through and quicker gone.
-   */
-  puff(
-    x: number,
-    y: number,
-    z: number,
-    dx: number,
-    dy: number,
-    dz: number,
-    sizeM: number,
-    colour: string,
-    ride: Readonly<{ x: number; y: number; z: number }> | null = null,
-    isNear = false,
-  ) {
-    if (sizeM <= 0) return;
-    const { rnd } = this.g;
-    if (this.puffs.length < PUFFS_MAX)
-      this.puffs.push({
-        at: new THREE.Vector3(),
-        dir: new THREE.Vector3(),
-        offsets: Array.from({ length: PUFF_BALLS }, () => new THREE.Vector3()),
-        sizeM: 0,
-        driftK: 1,
-        colour: new THREE.Color(),
-        leftS: 0,
-        lifeS: 0,
-        ride: null,
-        isNear: false,
-      });
-    const e = this.puffs[this.nextPuff];
-    this.nextPuff = (this.nextPuff + 1) % PUFFS_MAX;
-    e.at.set(x, y, z);
-    e.dir.set(dx, dy, dz);
-    // the first ball at the muzzle, the others a little ahead along the shot's way and to the sides. One that rides with
-    // a gun sends none back towards it, and draws each its own size ahead of its place (swellPuffs), clear of the barrel
-    for (let i = 0; i < PUFF_BALLS; i++) {
-      const o = e.offsets[i]
-        .set(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1)
-        .multiplyScalar(PUFF_SPREAD * (i ? 1 : 0.3));
-      o.addScaledVector(e.dir, (ride ? Math.max(0, -o.dot(e.dir)) : 0) + i * PUFF_SPREAD);
-    }
-    e.ride = ride;
-    e.isNear = isNear;
-    // the near one shrunk with the gun and its drift with it, as the gun is shrunk to keep out of walls: the picture as
-    // at the gun's usual scale
-    const nearK = isNear ? this.g.viewScale() : 1;
-    e.sizeM = sizeM * nearK;
-    e.driftK = isNear ? nearK / VIEW_SCALE : 1;
-    e.colour.copy(this.pale(colour));
-    e.lifeS = e.leftS = isNear ? PUFF_NEAR_S : PUFF_S;
-    (isNear ? this.nearPuffMesh : this.puffMesh).visible = true;
-  }
-
-  /**
    * Drops a homing pea's trail along the stretch it flew this frame, from (x0, y0, z0) to (x1, y1, z1): balls a little
    * smaller than its `radiusM`, in its `colour` paled. The last sits where it got to, inside it until it flies on.
    * `bright`: just after it locked onto a new target off a bounce, as big as the pea and paler still, so the new line
@@ -643,6 +481,19 @@ export class ShotFx {
     this.trailMesh.visible = true;
   }
 
+  // the flash's blades and the chips, on the effects' own clock, each a step at a time
+  private drawCel(dt: number) {
+    this.celS += dt;
+    if (!this.celWarmed) {
+      this.celWarmed = true;
+      this.blades.warm();
+      this.nearBlades.warm();
+      return;
+    }
+    this.blades.update(this.celS, this.g.calmMotion.matches);
+    this.nearBlades.update(this.celS);
+  }
+
   private fadeTrail(dt: number) {
     const mesh = this.trailMesh;
     if (!mesh.visible) return;
@@ -659,62 +510,6 @@ export class ShotFx {
     mesh.visible = n > 0;
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }
-
-  private swellPuffs(dt: number) {
-    const { puffMesh, nearPuffMesh } = this;
-    if (!puffMesh.visible && !nearPuffMesh.visible) return;
-    const calm = this.g.calmMotion.matches;
-    let n = 0,
-      nNear = 0;
-    for (const e of this.puffs) {
-      if (e.leftS <= 0) continue;
-      e.leftS -= dt;
-      const t = 1 - Math.max(0, e.leftS) / e.lifeS,
-        // swells fast to its size and shrinks away; with less motion it only shrinks
-        k = calm ? 1 - t : Math.sin(Math.PI * Math.min(1, t * 1.1 + 0.15)) * (1 - t * 0.5),
-        drift = calm ? 0 : PUFF_DRIFT_MS * t * e.lifeS * e.driftK,
-        mesh = e.isNear ? nearPuffMesh : puffMesh;
-      if (e.ride) e.at.set(e.ride.x, e.ride.y, e.ride.z);
-      for (let i = 0; i < PUFF_BALLS; i++) {
-        const r = e.sizeM * k * (i ? 0.7 : 1);
-        if (r <= 0.001) continue;
-        // riding with a gun, its own radius ahead of its place, so the ball's back is at the muzzle and not over the barrel
-        _p.copy(e.at)
-          .addScaledVector(e.offsets[i], e.sizeM)
-          .addScaledVector(e.dir, e.ride ? drift + r : drift);
-        const at = e.isNear ? nNear++ : n++;
-        mesh.setMatrixAt(at, _m.makeScale(r, r, r).setPosition(_p));
-        mesh.setColorAt(at, e.colour);
-      }
-    }
-    ShotFx.finishPuffs(puffMesh, n);
-    ShotFx.finishPuffs(nearPuffMesh, nNear);
-  }
-
-  private static finishPuffs(mesh: THREE.InstancedMesh, count: number) {
-    mesh.count = count;
-    mesh.visible = count > 0;
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }
-
-  private flyDrops(dt: number) {
-    if (!this.dropMesh.visible) return;
-    let n = 0;
-    for (const d of this.drops) {
-      if (d.leftS <= 0) continue;
-      d.leftS -= dt;
-      d.v.y -= DROP_GRAVITY_MS2 * dt;
-      d.at.addScaledVector(d.v, dt);
-      const k = Math.max(0, d.leftS / d.lifeS) * d.sizeK; // shrinks away as it goes
-      this.dropMesh.setMatrixAt(n, _m.makeScale(k, k, k).setPosition(d.at));
-      this.dropMesh.setColorAt(n++, d.colour);
-    }
-    this.dropMesh.count = n;
-    this.dropMesh.visible = n > 0;
-    this.dropMesh.instanceMatrix.needsUpdate = true;
-    if (this.dropMesh.instanceColor) this.dropMesh.instanceColor.needsUpdate = true;
   }
 
   // a splat just left starts small and grows to its size, quick at first: `index` in the splats' mesh, or a mesh of its own
@@ -869,7 +664,136 @@ export class ShotFx {
     this.spikes.instanceMatrix.needsUpdate = true;
   }
 
-  /** Leaves a splat of radius `r` (m) where a shot hit the ground or a wall; `turn` (0..1) turns it, so no two look the same. */
+  // a flash's colour for each step: white, then the round's colour paled; with less motion, that one colour throughout
+  private flashStepsOf(colour: string): readonly THREE.Color[] {
+    const calm = this.g.calmMotion.matches,
+      cache = calm ? this.calmFlashColours : this.flashColours;
+    let steps = cache.get(colour);
+    if (!steps) {
+      steps = calm ? [this.pale(colour)] : [FLASH_WHITE, this.pale(colour)];
+      cache.set(colour, steps);
+    }
+    return steps;
+  }
+
+  /**
+   * A shot leaves `shooter`'s muzzle at (x, y, z) along (dx, dy, dz), a unit vector: four inked blades fanned round the
+   * barrel's axis for FLASH_STEPS, white and then `colour` (the round's, paled), drawn `k` times their own size (0.6 to
+   * 1.4, flashScale; the fan's angle keeps its own). With `ride`, the barrel, moved every frame, it goes where the gun
+   * goes rather than hanging where the shot left, and with `turn`, the way the barrel points, also every frame, it turns
+   * with the gun as you aim and it kicks. `isNear` is your own in first person: at the gun's scale there (viewScale),
+   * drawn over it. One a step at most for each `shooter` (FlashGate), and it takes the place of that shooter's last.
+   */
+  flash(
+    shooter: object,
+    k: number,
+    colour: string,
+    x: number,
+    y: number,
+    z: number,
+    dx: number,
+    dy: number,
+    dz: number,
+    ride: Readonly<{ x: number; y: number; z: number }> | null = null,
+    isNear = false,
+    turn: Readonly<{ x: number; y: number; z: number }> | null = null,
+  ) {
+    if (!this.flashGate.pass(shooter, Math.floor(this.celS / STEP_S))) return;
+    // one flash showing a shooter at a time: a fast gun's last, still in its second step, hung off the barrel's old
+    // place and angle, so it read as trailing behind the gun
+    this.blades.end(shooter);
+    this.nearBlades.end(shooter);
+    const size = k * (isNear ? this.g.viewScale() : 1),
+      blades = isNear ? this.nearBlades : this.blades,
+      steps = this.flashStepsOf(colour),
+      gap = FLASH_GAP_M * size,
+      bx = x + dx * gap,
+      by = y + dy * gap,
+      bz = z + dz * gap;
+    _n.set(dx, dy, dz);
+    _side.set(-dz, 0, dx);
+    if (_side.lengthSq() < 1e-6) _side.set(1, 0, 0); // straight up or down: any side will do
+    _side.normalize();
+    _up.crossVectors(_side, _n);
+    const twist = this.g.rnd() * Math.PI * 2;
+    for (let i = 0; i < FLASH_BLADES; i++) {
+      const a = twist + (i / FLASH_BLADES) * Math.PI * 2,
+        off = Math.sin(FLASH_FAN_RAD),
+        on = Math.cos(FLASH_FAN_RAD);
+      _dir
+        .copy(_n)
+        .multiplyScalar(on)
+        .addScaledVector(_side, Math.cos(a) * off)
+        .addScaledVector(_up, Math.sin(a) * off);
+      blades.add(
+        this.celS,
+        bx,
+        by,
+        bz,
+        _dir.x,
+        _dir.y,
+        _dir.z,
+        FLASH_LEN_M * size,
+        FLASH_THICK_M * size,
+        FLASH_STEPS,
+        steps,
+        0,
+        ride,
+        turn,
+        shooter,
+      );
+    }
+  }
+
+  /**
+   * A shot stopped on the ground or a wall: three small inked chips fly off where it hit, in `paint` (sRGB), or white to
+   * orange for a hard round (null), `sizeK` the size of the shot's, as a scatter's pea or a toy's shot is smaller. None
+   * with less motion, where nothing flies (docs/plans/cel-fx.md).
+   */
+  celImpact(hit: Pick<ShotHit, 'x' | 'y' | 'z' | 'nx' | 'ny' | 'nz'>, paint: string | null, sizeK = 1) {
+    if (this.g.calmMotion.matches) return;
+    let colours: readonly THREE.Color[] = HARD_CHIP_COLOURS;
+    if (paint) {
+      let own = this.chipColours.get(paint);
+      if (!own) {
+        own = [this.colours.get(paint)];
+        this.chipColours.set(paint, own);
+      }
+      colours = own;
+    }
+    _n.set(hit.nx, hit.ny, hit.nz);
+    _side.set(-hit.nz, 0, hit.nx);
+    if (_side.lengthSq() < 1e-6) _side.set(1, 0, 0);
+    _side.normalize();
+    _up.crossVectors(_side, _n);
+    for (let i = 0; i < CHIPS; i++) {
+      const a = this.g.rnd() * Math.PI * 2,
+        off = Math.sin(CHIP_FAN_RAD * (0.5 + this.g.rnd() * 0.5)),
+        on = Math.sqrt(1 - off * off);
+      _dir
+        .copy(_n)
+        .multiplyScalar(on)
+        .addScaledVector(_side, Math.cos(a) * off)
+        .addScaledVector(_up, Math.sin(a) * off);
+      const len = (CHIP_LEN_M[0] + this.g.rnd() * (CHIP_LEN_M[1] - CHIP_LEN_M[0])) * sizeK;
+      this.blades.add(
+        this.celS,
+        hit.x,
+        hit.y,
+        hit.z,
+        _dir.x,
+        _dir.y,
+        _dir.z,
+        len,
+        CHIP_THICK_M * sizeK,
+        CHIP_STEPS,
+        colours,
+        CHIP_SPEED_MS[0] + this.g.rnd() * (CHIP_SPEED_MS[1] - CHIP_SPEED_MS[0]),
+      );
+    }
+  }
+
+  /** Leaves the splat of a blot of radius `r` (m, drawn SPLAT_DRAWN_K of it) where a shot hit the ground or a wall; `turn` (0..1) turns it, so no two look the same. */
   splat(hit: Pick<ShotHit, 'kind' | 'x' | 'y' | 'z' | 'nx' | 'ny' | 'nz'>, r: number, colour: string, turn: number) {
     _n.set(hit.nx, hit.ny, hit.nz);
     if (hit.kind === HitKind.GROUND) {
@@ -893,11 +817,11 @@ export class ShotFx {
     this.pop(i, null, _p, _q, _s);
   }
 
-  // _m: a quad of radius r at the hit, facing along _n and turned about it
+  // _m: a quad for a blot of radius r at the hit, drawn SPLAT_DRAWN_K of it, facing along _n and turned about it
   private place(at: { x: number; y: number; z: number }, r: number, turn: number) {
     _q.setFromUnitVectors(Z, _n).multiply(_spin.setFromAxisAngle(Z, turn * Math.PI * 2));
     _p.set(at.x, at.y, at.z).addScaledVector(_n, LIFT_M);
-    _m.compose(_p, _q, _s.set(r * 2, r * 2, 1));
+    _m.compose(_p, _q, _s.set(r * SPLAT_DRAWN_K * 2, r * SPLAT_DRAWN_K * 2, 1));
   }
 
   /** Leaves a splat on something that moves, a car's mesh: it goes where the car goes. */
@@ -947,7 +871,7 @@ export class ShotFx {
     else p.z = _n.z * part.halfZ;
     mesh.position.copy(p).addScaledVector(_n, lift);
     mesh.quaternion.setFromUnitVectors(Z, _n).multiply(_spin.setFromAxisAngle(Z, turn * Math.PI * 2));
-    mesh.scale.setScalar((Math.min(r, part.isHead ? HEAD_SPLAT_MAX_M : BODY_SPLAT_MAX_M) * 2) / scale);
+    mesh.scale.setScalar((Math.min(r * SPLAT_DRAWN_K, part.isHead ? HEAD_SPLAT_MAX_M : BODY_SPLAT_MAX_M) * 2) / scale);
     box.add(mesh);
     this.pop(-1, mesh, mesh.position, mesh.quaternion, mesh.scale);
   }
@@ -982,7 +906,7 @@ export class ShotFx {
       _n.set(Math.sign(_n.x), 0, 0);
     }
     mesh.quaternion.setFromUnitVectors(Z, _n).multiply(_spin.setFromAxisAngle(Z, turn * Math.PI * 2));
-    mesh.scale.setScalar(Math.min(r, isHead ? HEAD_SPLAT_MAX_M : BODY_SPLAT_MAX_M) * 2);
+    mesh.scale.setScalar(Math.min(r * SPLAT_DRAWN_K, isHead ? HEAD_SPLAT_MAX_M : BODY_SPLAT_MAX_M) * 2);
     person.add(mesh);
     this.pop(-1, mesh, mesh.position, mesh.quaternion, mesh.scale);
   }
@@ -1106,13 +1030,9 @@ function splatTexture(rnd: () => number) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = TEX_PX;
   const ctx = canvas.getContext('2d')!,
-    mid = TEX_PX / 2;
-  ctx.fillStyle = '#fff';
-  const dot = (x: number, y: number, r: number) => {
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-  };
+    mid = TEX_PX / 2,
+    dots: [number, number, number][] = [];
+  const dot = (x: number, y: number, r: number) => dots.push([x, y, r]);
   dot(mid, mid, TEX_PX * 0.24);
   for (let i = 0; i < 11; i++) {
     const a = (i / 11) * Math.PI * 2 + rnd() * 0.4,
@@ -1124,6 +1044,20 @@ function splatTexture(rnd: () => number) {
       reach = TEX_PX * (0.36 + rnd() * 0.1);
     dot(mid + Math.cos(a) * reach, mid + Math.sin(a) * reach, TEX_PX * (0.012 + rnd() * 0.025));
   }
+  // the ink edge (docs/plans/cel-fx.md): every dot but the smallest drops drawn a little bigger in ink first, then every
+  // dot in white over it. The splat's colour tints the white and leaves the ink dark, so each splat keeps its edge
+  // whatever its paint
+  const fill = (colour: string, grow: number) => {
+    ctx.fillStyle = colour;
+    for (const [x, y, r] of dots) {
+      if (grow && r < SPLAT_INK_MIN_PX) continue;
+      ctx.beginPath();
+      ctx.arc(x, y, r + grow, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
+  fill(`#${INK_COLOR.toString(16).padStart(6, '0')}`, SPLAT_INK_PX); // the ink as written: a canvas is sRGB
+  fill('#fff', 0);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   return texture;

@@ -195,7 +195,7 @@ export const SETTINGS = {
     id: 'effect-glow',
     kind: SettingKind.TOGGLE,
     label: 'Spark and fire glow',
-    help: 'A soft light round the drift sparks and the boost fire, and its pool on the road, strongest in the dark. Off: the sparks and fire without it, a little lighter to draw.',
+    help: 'A soft light round the drift sparks, the boost fire and the bass wave, and its pool on the road, strongest in the dark. Off: the same effects without it, a little lighter to draw.',
     group: SETTING_GROUPS.GRAPHICS,
     default: true,
     needsReload: false, // read every frame

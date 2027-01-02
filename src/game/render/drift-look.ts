@@ -10,7 +10,9 @@ import { smokeTexture } from './puffs';
 export const STEP_S = 1 / 12;
 
 /** The sparks' colours as the turbo charges (sRGB): white, blue past the first turbo, orange past the second. */
-const SPARK_HEX = ['#fff2c0', '#4aa8ff', '#ff8a1f'] as const;
+export const SPARK_HEX = ['#fff2c0', '#4aa8ff', '#ff8a1f'] as const;
+/** The boost fire's bands and its rim (sRGB, drift-flame.ts): the rim a dark red, not the ink's blue-black, so it reads as hot. */
+export const FIRE_HEX = { core: '#fff4c2', mid: '#ffa51f', outer: '#f2401c', rim: '#5a1208' } as const;
 export const SPARK_COLS = SPARK_HEX.map(hex => col(hex));
 /** The hulls' ink, the toon style's lines' colour. */
 const INK = col(INK_COLOR);
@@ -75,6 +77,11 @@ export class GlowLook {
   constructor(doc: Pick<Document, 'createElement'>) {
     this.texture = smokeTexture(doc);
     this.texture.colorSpace = THREE.SRGBColorSpace;
+  }
+
+  /** Frees the soft disc's texture, once nothing draws with it any more. */
+  dispose() {
+    this.texture.dispose();
   }
 
   halo(color: THREE.Color) {

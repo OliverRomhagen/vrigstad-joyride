@@ -84,7 +84,7 @@ describe('BassBoxBeat', () => {
     expect(rings()[0].scale.x).toBeLessThan(big);
   });
 
-  it("turns the box's turret as the car's turretYaw says, the rays out of its speakers with it", () => {
+  it("turns the box's turret as the car's turretYaw says, the rings out of its speakers with it", () => {
     const { frame, box } = setup();
     frame(0.9, 0.016, 1.2);
     expect(bassBoxTurret(box)?.rotation.y).toBeCloseTo(1.2);
@@ -234,48 +234,8 @@ describe('bassBoxCones', () => {
   });
 });
 
-describe('the rays', () => {
-  const seen = (all: THREE.InstancedMesh[]) =>
-    all.filter(f => f.visible && (f.material as THREE.MeshBasicMaterial).opacity > 0);
-  const fans = (scene: THREE.Object3D) =>
-    (scene.getObjectByName('bassbox_rays') as THREE.Group).children as THREE.InstancedMesh[];
-
-  it('fly with the ring, out the way the box faces, and are gone with it', () => {
-    const { beat, box, frame } = setup();
-    const scene = box.parent as THREE.Scene;
-    box.rotation.y = Math.PI / 2; // the car faces west (-x), so its back faces east (+x)
-    scene.updateMatrixWorld();
-    frame(0.9);
-    expect(seen(fans(scene))).toHaveLength(0);
-    frame(1.1);
-    const fan = seen(fans(scene))[0];
-    expect(fan).toBeDefined();
-    const at = new THREE.Vector3();
-    const cones = new THREE.Vector3();
-    (bassBoxCones(box) as THREE.Object3D).getWorldPosition(cones);
-    const m = new THREE.Matrix4();
-    for (let i = 0; i < fan.count; i++) {
-      fan.getMatrixAt(i, m);
-      at.setFromMatrixPosition(m);
-      expect(at.x - cones.x).toBeGreaterThan(0.2); // out behind the car, every one
-    }
-    frame(1.5, 0.16);
-    frame(1.95, 0.18);
-    expect(seen(fans(scene))).toHaveLength(0);
-    expect(beat).toBeDefined();
-  });
-
-  it('don’t fly with less motion asked for', () => {
-    const { box, frame } = setup({ calm: true });
-    const scene = box.parent as THREE.Scene;
-    frame(3.95);
-    frame(4.04);
-    expect(seen(fans(scene))).toHaveLength(0);
-  });
-});
-
 describe('freeing the beat (dispose)', () => {
-  it('takes every ring and ray out of the scene', () => {
+  it('takes every ring out of the scene', () => {
     const { beat, box } = setup();
     const scene = box.parent as THREE.Scene;
     expect(scene.children.length).toBeGreaterThan(1);

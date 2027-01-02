@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   blastShake,
+  flashScale,
+  flashScaleOf,
   GUN_FEEL,
   hitStopOf,
   kickOf,
@@ -76,9 +78,19 @@ describe('kickOf', () => {
     }
   });
 
-  it('gives a throw none, and no puff', () => {
+  it('gives a throw none, and no puff or muzzle flash', () => {
     expect(kickOf(weapon(WeaponId.GRANAT))).toBe(0);
     expect(puffOf(weapon(WeaponId.FOTANGLAR))).toBe(0);
+    expect(flashScaleOf(weapon(WeaponId.GRANAT))).toBe(0);
+    expect(flashScaleOf(weapon(WeaponId.FOTANGLAR))).toBe(0);
+  });
+
+  it('sizes the muzzle flash by the puff, at its own size for a 0.12 m one, and within 0.6 to 1.4 of it', () => {
+    expect(flashScale(0.12)).toBeCloseTo(1);
+    expect(flashScale(0.03)).toBe(0.6);
+    expect(flashScale(0.5)).toBe(1.4);
+    expect(flashScale(0.3, 0.3)).toBeCloseTo(1); // a flare's, at its own puff
+    expect(flashScaleOf(weapon(WeaponId.HAGELBOSSA))).toBeGreaterThan(flashScaleOf(weapon(WeaponId.ARTPUFFRA)));
   });
 
   it('follows the tunable', () => {

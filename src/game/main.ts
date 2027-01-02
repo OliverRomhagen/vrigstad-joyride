@@ -2050,7 +2050,7 @@ if (lab.on('heist')) labLoad(Promise.all([import('./heist-lab'), import('./heist
 // Shoot or ram their car and their DJ fires the bass box at you as the bass cannon (#2136, bass-cannon-blasts.ts)
 let crews: CrewsLab | null = null;
 if (lab.on('crews')) labLoad(Promise.all([import('./crews-lab'), import('./render/crew-members'), import('./bass-cannon-blasts'), import('./sim/bass-cannon'), import('./render/bass-waves')])).then(([m, r, b, k, bb]) => {
-  const waves: BassWaves = new bb.BassWaves({ scene, calmMotion, coarse });
+  const waves: BassWaves = new bb.BassWaves({ scene, calmMotion, coarse, doc: document, glow: () => settings.get(SETTINGS.EFFECT_GLOW), dark: () => dark });
   const blasts = new b.BassCannonBlasts({ crowd, ragdolls, player, get pcar() { return game.inCar ? game.pcar : null; }, shovePlayer, shake, knockDown: knockPlayer, groundAt, burst: (x, y, z) => waves.burst(x, y, z),
     shoveCar: (c, dvx, dvz) => { if (inGarage()) return; if (liveRapierDrive() && !isRidden(c.T)) rapierDrive!.shoveBy(dvx, dvz); else tugCar(c, dvx, dvz, 1); },   // over a step of 1 s, tugCar adds the whole shove at once; in the garage the car stands still; the bike is drive()'s, as the drive above
     damageCar: (c, n) => { if (!health.god && !inGarage()) damageCar(c, n); } });

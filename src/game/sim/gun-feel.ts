@@ -1,5 +1,5 @@
-// How firing feels (#17): the gun's kick, the camera following it, the crosshair opening up, the gun jerking back, the puff
-// at the muzzle and the punch of a big hit. Each weapon's feel comes from its push (knockbackOf), so a pea barely
+// How firing feels (#17): the gun's kick, the camera following it, the crosshair opening up, the gun jerking back, the size
+// of the flash at the muzzle and the punch of a big hit. Each weapon's feel comes from its push (knockbackOf), so a pea barely
 // moves the view and the Älgstudsare snaps it up, and a new weapon feels right without a row of its own. The numbers
 // are in the tunables registry (#217), as `feel.*`. Pure: no DOM, no three.js; the drawing is in ../render/shot-fx.ts.
 
@@ -32,7 +32,8 @@ export const GUN_FEEL = {
   ARM_KICK_K: 4,
   // and the gun jerks back along the arm, m per rad of kick: 9 cm for the Älgstudsare
   GUN_BACK_M_PER_RAD: 1.5,
-  // the muzzle's puff: its size by push, between a pea's and a shotgun's
+  // the muzzle's puff: its size by push, between a pea's and a shotgun's. No puff is drawn any more; the muzzle flash is
+  // sized by it (flashScaleOf), so a pea's flash is small and a shotgun's big
   PUFF_M_PER_NS: 0.001,
   PUFF_MIN_M: 0.06,
   PUFF_MAX_M: 0.18,
@@ -130,11 +131,29 @@ export function stepViewKick(v: ViewKick, dt: number): void {
   if (Math.abs(v.angle) < 1e-6 && Math.abs(v.speed) < 1e-4) v.angle = v.speed = 0;
 }
 
-/** The muzzle puff's size (m) when `w` fires; 0 for a throw. */
+/** The muzzle puff's size (m) when `w` fires, which its flash is sized by (flashScaleOf); 0 for a throw. */
 export function puffOf(w: Pick<Weapon, 'shotMassKg' | 'speedMs' | 'pellets' | 'thrown'>): number {
   if (w.thrown) return 0;
   const push = knockbackOf(w) * w.pellets;
   return Math.min(GUN_FEEL.PUFF_MAX_M, Math.max(GUN_FEEL.PUFF_MIN_M, push * GUN_FEEL.PUFF_M_PER_NS));
+}
+
+// a muzzle flash is drawn at its own size for a puff of this size (m), between the smallest and the largest, and no
+// smaller or larger than these shares of it: a pea's still shows, and a shotgun's doesn't swallow the gun. With today's
+// puffs (0.06 to 0.18 m) the light guns draw it at 0.6, the shotgun, the Älgstudsare and Tysta Tora at 1.4
+const FLASH_AT_PUFF_M = 0.12,
+  FLASH_K_MIN = 0.6,
+  FLASH_K_MAX = 1.4;
+
+/** How big a muzzle flash is drawn for a puff of `puffM` (m), as a share of its own size: `atM` draws it at 1. */
+export function flashScale(puffM: number, atM = FLASH_AT_PUFF_M): number {
+  return Math.min(FLASH_K_MAX, Math.max(FLASH_K_MIN, puffM / atM));
+}
+
+/** How big `w`'s muzzle flash is drawn (flashScale), or 0 for none: a throw leaves the hand with no flash. */
+export function flashScaleOf(w: Pick<Weapon, 'shotMassKg' | 'speedMs' | 'pellets' | 'thrown'>): number {
+  const puff = puffOf(w);
+  return puff ? flashScale(puff) : 0;
 }
 
 /** How long a hit that pushes `pushNs` (a headshot's extra included) holds the picture, s: 0 for none. */
@@ -215,10 +234,22 @@ export function registerGunFeelTunables(t: Tunables): void {
       unit: 'm/(N·s)',
       min: 0,
       max: 0.01,
-      help: "the muzzle puff's size for each N·s of push; 0 with puff-min 0 for none",
+      help: "the muzzle puff's size for each N·s of push, which sizes its flash (0.12 m draws it at its own size)",
     },
-    PUFF_MIN_M: { name: 'puff-min', unit: 'm', min: 0, max: 1, help: 'the smallest muzzle puff' },
-    PUFF_MAX_M: { name: 'puff-max', unit: 'm', min: 0, max: 2, help: 'the largest muzzle puff' },
+    PUFF_MIN_M: {
+      name: 'puff-min',
+      unit: 'm',
+      min: 0,
+      max: 1,
+      help: 'the smallest muzzle puff, which sizes the smallest flash',
+    },
+    PUFF_MAX_M: {
+      name: 'puff-max',
+      unit: 'm',
+      min: 0,
+      max: 2,
+      help: 'the largest muzzle puff, which sizes the largest flash',
+    },
     PUNCH_K: {
       name: 'punch',
       unit: 'share',
