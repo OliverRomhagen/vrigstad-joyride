@@ -241,6 +241,42 @@ describe('Input', () => {
     expect(canvas.locks).toBe(1);
   });
 
+  // An open window's Esc: it closes, and lets the cursor go
+  let release = () => {};
+  const escClosesWindow = (e: KeyboardEvent) => {
+    if (e.code !== 'Escape') return false;
+    release();
+    return true;
+  };
+
+  it('waits for Esc to be let go before it locks again after an Esc closed a window, so the browser keeps the lock', () => {
+    const { i, win, canvas, doc } = input({ menuKey: escClosesWindow });
+    release = () => i.releaseCursor();
+    doc.pointerLockElement = canvas;
+    i.holdCursor(); // the pause menu, opened by the Esc that freed the lock
+    doc.pointerLockElement = null;
+    fire(win, 'keydown', { code: 'Escape' }); // closes it
+    expect(canvas.locks).toBe(0);
+    fire(win, 'keydown', { code: 'Escape', repeat: true });
+    expect(canvas.locks).toBe(0);
+    fire(win, 'keyup', { code: 'Escape' });
+    expect(canvas.locks).toBe(1);
+    fire(win, 'keyup', { code: 'Escape' }); // a stray keyup locks nothing more
+    expect(canvas.locks).toBe(1);
+  });
+
+  it('drops a lock waiting for Esc when the browser window loses focus', () => {
+    const { i, win, canvas, doc } = input({ menuKey: escClosesWindow });
+    release = () => i.releaseCursor();
+    doc.pointerLockElement = canvas;
+    i.holdCursor();
+    doc.pointerLockElement = null;
+    fire(win, 'keydown', { code: 'Escape' });
+    fire(win, 'blur');
+    fire(win, 'keyup', { code: 'Escape' });
+    expect(canvas.locks).toBe(0);
+  });
+
   it('lets go of a lock that arrives after a window took the cursor, and locks again when it closes', () => {
     const { i, canvas, doc } = input();
     i.holdCursor(); // the menu, opened by ?menu= just after Start asked for the lock
