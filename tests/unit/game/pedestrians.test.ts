@@ -1407,11 +1407,32 @@ describe('bathers at Slättsjöbadet (#2602)', () => {
       hx = Math.sin(s.h) * k, // towards their head
       hz = -Math.cos(s.h) * k;
     // a car at their head end, 1.7 m from their feet: out of reach of the feet, but on the body
-    w.cars.push(car(s.x + hx * 1.7, s.z + hz * 1.7, 0, s.h + Math.PI / 2));
+    w.cars.push(car(s.x + hx * 1.7, s.z + hz * 1.7, 0.5, s.h + Math.PI / 2)); // creeping: a standing car knocks nobody over
     w.drive.riding = true;
     w.drive.knocks = true;
     w.c.update(w.player, 0.05);
     expect(n.down).toBe(true);
+  });
+
+  it('stand up, and stay up, while a car stands over where their head would lie', () => {
+    const w = atBeach(13),
+      n = bathers(w).find(b => spotOf(b).kind === BatherKind.TOWEL)!,
+      s = spotOf(n),
+      k = s.front ? 1 : -1;
+    w.cars.push(car(s.x + Math.sin(s.h) * k * 1.3, s.z - Math.cos(s.h) * k * 1.3, 0, s.h + Math.PI / 2));
+    let flips = 0,
+      was = false;
+    for (let t = 0; t < 30; t += 0.05) {
+      w.c.update(w.player, 0.05);
+      if (!!n.lost !== was) flips++;
+      was = !!n.lost;
+    }
+    expect(flips).toBeLessThanOrEqual(2);
+    expect(n.covered).toBe(true);
+    w.cars.length = 0; // driven off: back down on the towel
+    w.run(15);
+    expect(n.covered).toBeFalsy();
+    expect(Math.hypot(n.x - s.x, n.z - s.z)).toBeLessThan(0.1);
   });
 
   it('say a line that fits what they do: in the water, on a towel or at the net', () => {
@@ -1606,6 +1627,32 @@ describe('bathers at Slättsjöbadet, on the real lake and jetties (#2602)', () 
     expect(gap).toBeLessThan(2);
     w.run(60);
     expect(w.c.npcs.filter(m => m.bathe)).toHaveLength(BATHERS_MAX);
+  });
+
+  it('walk off from where they are when sent home still out on the road, not in to the gap first', () => {
+    const w = atBeach(7);
+    w.clock.hour = 13;
+    w.c.update(w.player, 0.4);
+    const n = w.c.npcs.find(m => m.bathe)!;
+    w.clock.hour = 23;
+    w.c.update(w.player, 0.4);
+    expect(n.bathe).toBeUndefined();
+    expect(n.comingIn).toBeUndefined();
+    expect(n.leaving).toBeFalsy();
+  });
+
+  it('are not put on a spot in sight when held up on the way in out of sight', () => {
+    const w = atBeach(7);
+    w.clock.hour = 13;
+    w.c.update(w.player, 0.4);
+    w.jetty.keepOff = (o, x0, z0) => {
+      o.x = x0; // a wall all round them
+      o.z = z0;
+      return true;
+    };
+    expect(until(w, 15, () => false)).toBe(Infinity); // until() fails on a step taken within sight
+    for (const n of w.c.npcs.filter(m => m.bathe))
+      expect(Math.hypot(n.x - w.player.x, n.z - w.player.z)).toBeGreaterThan(90);
   });
 
   it('get past you out through the gap in the fence while you stand in it', () => {

@@ -141,7 +141,7 @@ export class BatherMeshes implements BathingPoses {
       const atRest = this.atRest(n, BatherKind.TOWEL);
       if (atRest) this.spread.add(n);
       else if (!n.down) {
-        if (!this.onSpot(n)) this.spread.delete(n);
+        if (n.covered || !this.onSpot(n)) this.spread.delete(n); // stood up with it: not left where they lay
       } else if (!this.spread.has(n)) continue; // knocked over with it rolled under their arm: it's under them somewhere
       if (spot !== undefined && (atRest || n.down)) {
         // spread under them, or left where they lay when they were knocked over
@@ -217,7 +217,7 @@ export class BatherMeshes implements BathingPoses {
 
   /** Whether n is calm at a spot of this kind: not knocked over, angry, on their way back to it or busy with a crime. */
   private atRest(n: Npc, kind: BatherKind) {
-    return calm(n) && this.onSpot(n) && BATHER_SPOTS[n.bathe!.spot].kind === kind;
+    return calm(n) && !n.covered && this.onSpot(n) && BATHER_SPOTS[n.bathe!.spot].kind === kind;
   }
 
   /** Whether n is still at their spot, calm or not: not yet run from it, nor on their way back to it. */

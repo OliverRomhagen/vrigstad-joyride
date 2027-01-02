@@ -206,6 +206,7 @@ export interface Npc extends Point {
   towel?: string; // the colour of the towel they lie on at their spot, which they carry when they're off it
   leaving?: boolean; // a bather done for the day, on their way out through the gap in the fence to the road
   comingIn?: Point[]; // a bather arriving: the points along the road and the gap in the fence still to pass, first first
+  covered?: boolean; // a sunbather whose place to lie has a car standing on it: they stand (Crowd.lyingShift)
   // in swimwear, running back to their place (Crowd.headBack): the shortest their way there has been, how long it was
   // the step before and how often it got suddenly longer, and how long since it was shortest; how many times they've been held up on the way, how long they still step aside for, and how long they've
   // stood, given up; and the crowd's update they last ran back in
@@ -612,9 +613,10 @@ export class Crowd {
 
   // a bather done for the day goes back to the road through the gap in the fence and walks off along it, still in swimwear
   private sendHome(n: Npc) {
-    const at = this.nearestSegment(WAY_IN.x, WAY_IN.z);
+    const from = n.comingIn ? n : WAY_IN, // still out on the road: they walk off from there, not in to the gap first
+      at = this.nearestSegment(from.x, from.z);
     n.bathe = undefined;
-    n.leaving = true;
+    n.leaving = !n.comingIn;
     n.comingIn = undefined;
     n.way = undefined; // a way of its own: how near they got to their spot counts for nothing on the way to the gap
     n.ri = at.ri;
@@ -987,7 +989,9 @@ export class Crowd {
       way.restS = 0;
     }
     way.step = this.steps;
-    const unseen = Math.hypot(n.x - this.seenFrom.x, n.z - this.seenFrom.z) > BATHE_UNSEEN_M;
+    const unseen =
+      Math.hypot(n.x - this.seenFrom.x, n.z - this.seenFrom.z) > BATHE_UNSEEN_M &&
+      Math.hypot(px - this.seenFrom.x, pz - this.seenFrom.z) > BATHE_UNSEEN_M;
     _dir.x = 0;
     _dir.z = 0;
     n.lost = Math.max((n.lost ?? 0) - dt, dt); // on their way until there, as long as it takes
@@ -1189,17 +1193,30 @@ export class Crowd {
 
   /**
    * Into _lie, from n's feet to the middle of their body when they lie on their towel (LIE_MIDDLE_M towards the head),
-   * else nothing; true when they lie there. As render/bather-meshes.ts lays them: calm, at their spot and not lost.
+   * else nothing; true when they lie there. As render/bather-meshes.ts lays them: calm, at their spot, not lost and not
+   * covered: a standing car where their body would lie keeps them up (n.covered), or they'd be pushed off, run back and lie
+   * down into it over and over.
    */
   private lyingShift(n: Npc): boolean {
     _lie.x = 0;
     _lie.z = 0;
+    n.covered = false;
     if (!n.bathe || !n.towel || n.lost || !calm(n)) return false;
     const s = BATHER_SPOTS[n.bathe.spot];
     if (s.kind !== BatherKind.TOWEL || Math.hypot(n.x - s.x, n.z - s.z) > BATHE_ASTRAY_M) return false;
     const k = s.front ? LIE_MIDDLE_M : -LIE_MIDDLE_M; // on their front the head is the way they face
     _lie.x = Math.sin(s.h) * k;
     _lie.z = -Math.cos(s.h) * k;
+    for (const c of this.g.cars) {
+      if (Math.abs(c.v) >= PUSH_CAR_MIN_MS) continue;
+      nearestOnSpine(c, s.x + _lie.x, s.z + _lie.z, _onCar);
+      if (Math.hypot(s.x + _lie.x - _onCar.x, s.z + _lie.z - _onCar.z) < bodyRadius(c) + PERSON_RADIUS_M) {
+        n.covered = true;
+        _lie.x = 0;
+        _lie.z = 0;
+        return false;
+      }
+    }
     return true;
   }
 
