@@ -545,7 +545,11 @@ function slotsBoxes(s: Slots): Box[] {
     span(s.u0, s.u1, s.hM - 0.38, s.hM - 0.35, face - 0.01, s.v1, CHROME),
     span(s.u0, s.u0 + 0.03, 0, s.hM - 0.35, face - 0.02, face + 0.02, CHROME),
     span(s.u1 - 0.03, s.u1, 0, s.hM - 0.35, face - 0.02, face + 0.02, CHROME),
-    span(s.u0 + 0.04, s.u1 - 0.04, 1.0, 1.46, face - 0.03, face, BLACK),
+    // the bezel: a frame round the screen, which sits back inside it, behind the glass, as a tube's face does
+    span(s.u0 + 0.04, s.u0 + 0.07, 1.0, 1.46, face - 0.03, face, BLACK),
+    span(s.u1 - 0.07, s.u1 - 0.04, 1.0, 1.46, face - 0.03, face, BLACK),
+    span(s.u0 + 0.07, s.u1 - 0.07, 1.43, 1.46, face - 0.03, face, BLACK),
+    span(s.u0 + 0.07, s.u1 - 0.07, 1.0, 1.03, face - 0.03, face, BLACK),
     span(s.u0 + 0.03, s.u1 - 0.03, 0.9, 0.98, face - 0.15, face, BLACK),
     span(s.u0 + 0.12, s.u1 - 0.12, 0.3, 0.4, face - 0.14, face, CHROME),
     span(s.u1 - 0.14, s.u1 - 0.06, 0.7, 0.82, face - 0.005, face, CHROME), // the coin slot's plate, under the ledge
@@ -741,7 +745,7 @@ function printedPanes(glowing: boolean): THREE.BufferGeometry[] {
     return [
       ...SLOTS.flatMap(s => [
         printedPane(PRINT.slotsHeader, s.u0 + 0.02, s.u1 - 0.02, s.hM - 0.33, s.hM - 0.02, s.v0 + 0.045, Facing.BACK),
-        printedPane(PRINT.slotsScreen, s.u0 + 0.07, s.u1 - 0.07, 1.03, 1.43, s.v0 - 0.035, Facing.BACK),
+        printedPane(PRINT.slotsScreen, s.u0 + 0.07, s.u1 - 0.07, 1.03, 1.43, s.v0 - 0.012, Facing.BACK),
       ]),
       printedPane(PRINT.marquee, a.u0 + 0.02, a.u1 - 0.02, 1.57, a.hM - 0.02, back - 0.105, Facing.BACK),
       printedPane(PRINT.arcadeScreen, a.u0 + 0.08, a.u1 - 0.08, 1.12, 1.53, back - 0.035, Facing.BACK),
@@ -793,8 +797,8 @@ function printCanvas(doc: Document): HTMLCanvasElement | null {
   at(PRINT.marquee, paintMarquee);
   at(PRINT.slotsHeader, paintSlotsHeader);
   at(PRINT.arcadeSide, paintArcadeSide);
-  at(PRINT.arcadeScreen, paintArcadeScreen);
-  at(PRINT.slotsScreen, paintSlotsScreen);
+  at(PRINT.arcadeScreen, (c, w, h) => crt(c, w, h, paintArcadeScreen));
+  at(PRINT.slotsScreen, (c, w, h) => crt(c, w, h, paintSlotsScreen));
   at(PRINT.cloth, paintCloth);
   return canvas;
 }
@@ -961,14 +965,14 @@ const SLOTS_NAME = { FIRST: 'JANNE', LAST: 'VEGAS' } as const;
 // Janne Vegas's topper: its name in yellow on a deep red, a thin gold frame, a few sparkles, and the 18-year mark
 function paintSlotsHeader(c: CanvasRenderingContext2D, w: number, h: number) {
   const g = c.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, '#d8262f');
-  g.addColorStop(1, '#8a0f17');
+  g.addColorStop(0, '#b8202a');
+  g.addColorStop(1, '#6e0c13');
   c.fillStyle = g;
   c.fillRect(0, 0, w, h);
   c.strokeStyle = '#ffcc33';
   c.lineWidth = 6;
   c.strokeRect(8, 8, w - 16, h - 16);
-  c.fillStyle = '#fff3c4';
+  c.fillStyle = 'rgba(255,236,180,0.7)';
   for (const [x, y, r] of [
     [40, 40, 7],
     [w - 44, 52, 5],
@@ -1049,45 +1053,112 @@ function paintArcadeScreen(c: CanvasRenderingContext2D, w: number, h: number) {
   }
 }
 
-// Janne Vegas's touch screen: its game menu, four games to pick, the stake and the top prize, and the credit
-function paintSlotsScreen(c: CanvasRenderingContext2D, w: number, h: number) {
-  c.fillStyle = '#071a52';
+/** how much a screen's picture is dimmed before the tube's finish (0–1): a lit tube in a lit room, not a sticker */
+const CRT_PICTURE_K = 0.78;
+
+// a picture as an old tube shows it: a little dim and soft, lines across it, darker and curving off at the edges, with a
+// faint sheen of the room on its glass
+function crt(
+  c: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  paint: (c: CanvasRenderingContext2D, w: number, h: number) => void,
+) {
+  c.save();
+  c.filter = 'blur(0.6px)';
+  paint(c, w, h);
+  c.restore();
+  c.fillStyle = `rgba(0,0,0,${1 - CRT_PICTURE_K})`;
   c.fillRect(0, 0, w, h);
-  c.fillStyle = '#c8232c';
-  c.fillRect(0, 0, w, 24);
-  text(c, 'VÄLJ SPEL', w / 2, 13, 14, '#ffffff');
-  const tileW = 104,
-    tileH = 56,
-    gap = 8,
-    left = (w - 2 * tileW - gap) / 2,
-    top = 32;
-  const games: [string, string, ((c: CanvasRenderingContext2D, x: number, y: number) => void) | null][] = [
-    ['FRUKT', '#1f7a3a', paintLingon],
-    ['SJUOR', '#6a1a8a', paintSeven],
-    ['GULD', '#b8560f', paintBell],
-    ['POKER', '#0f5f8f', null],
+  c.fillStyle = 'rgba(0,0,0,0.28)';
+  for (let y = 0; y < h; y += 3) c.fillRect(0, y, w, 1);
+  const edge = c.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.3, w / 2, h / 2, Math.hypot(w, h) * 0.56);
+  edge.addColorStop(0, 'rgba(0,0,0,0)');
+  edge.addColorStop(1, 'rgba(0,0,0,0.75)');
+  c.fillStyle = edge;
+  c.fillRect(0, 0, w, h);
+  const sheen = c.createLinearGradient(0, 0, w * 0.6, h);
+  sheen.addColorStop(0, 'rgba(255,245,225,0.10)');
+  sheen.addColorStop(0.35, 'rgba(255,245,225,0)');
+  c.fillStyle = sheen;
+  c.fillRect(0, 0, w, h);
+  // the tube's rounded corners, in the bezel's black
+  c.fillStyle = '#0e0e12';
+  const r = 14;
+  for (const [x, y, sx, sy] of [
+    [0, 0, 1, 1],
+    [w, 0, -1, 1],
+    [0, h, 1, -1],
+    [w, h, -1, -1],
+  ] as const) {
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(x + sx * r, y);
+    c.quadraticCurveTo(x, y, x, y + sy * r);
+    c.closePath();
+    c.fill();
+  }
+}
+
+// Janne Vegas's screen, as the 90s ferry and restaurant machines drew theirs: the win table over the reels, its rows in
+// the symbols' own colours, three reels in a window, and the credit and stake in a strip under them
+function paintSlotsScreen(c: CanvasRenderingContext2D, w: number, h: number) {
+  c.fillStyle = '#0a1240';
+  c.fillRect(0, 0, w, h);
+  // the win table: three of a kind and what it pays, in the stake's multiples
+  const rows: [string, string, string][] = [
+    ['777', '100', '#e8433a'],
+    ['BAR BAR BAR', '50', '#e9e4d0'],
+    ['KLOCKA', '25', '#e6b521'],
+    ['LINGON', '10', '#d94a5e'],
   ];
-  games.forEach(([name, colour, paint], i) => {
-    const x = left + (i % 2) * (tileW + gap),
-      y = top + Math.floor(i / 2) * (tileH + gap);
+  c.font = `bold 11px ${FONT}`;
+  c.textBaseline = 'middle';
+  rows.forEach(([name, pays, colour], i) => {
+    const y = 10 + i * 13;
+    c.textAlign = 'left';
     c.fillStyle = colour;
-    c.fillRect(x, y, tileW, tileH);
-    c.strokeStyle = '#ffd23a';
-    c.lineWidth = 2;
-    c.strokeRect(x + 1, y + 1, tileW - 2, tileH - 2);
-    if (paint) {
-      c.save();
-      c.translate(x + 24, y + tileH / 2);
-      c.scale(0.6, 0.6);
-      paint(c, 0, 0);
-      c.restore();
-    }
-    text(c, name, x + (paint ? 66 : tileW / 2), y + tileH / 2 + 1, 15, '#ffffff');
+    c.fillText(name, 12, y);
+    c.textAlign = 'right';
+    c.fillStyle = '#ffd23a';
+    c.fillText(pays, w - 12, y);
+    c.fillStyle = 'rgba(255,210,58,0.35)';
+    for (let x = 100; x < w - 40; x += 6) c.fillRect(x, y, 2, 1);
   });
+  // the reels' window
+  const top = 62,
+    reelH = 86,
+    reelW = 62,
+    gap = 8,
+    left = (w - 3 * reelW - 2 * gap) / 2;
+  c.fillStyle = '#05081c';
+  c.fillRect(left - 6, top - 6, 3 * reelW + 2 * gap + 12, reelH + 12);
+  [paintSeven, paintLingon, paintBell].forEach((paint, i) => {
+    const x = left + i * (reelW + gap),
+      reel = c.createLinearGradient(0, top, 0, top + reelH);
+    reel.addColorStop(0, '#9a968a');
+    reel.addColorStop(0.5, '#f0ece0');
+    reel.addColorStop(1, '#9a968a');
+    c.fillStyle = reel;
+    c.fillRect(x, top, reelW, reelH);
+    paint(c, x + reelW / 2, top + reelH / 2);
+  });
+  c.fillStyle = 'rgba(232,67,58,0.8)';
+  c.fillRect(left - 10, top + reelH / 2 - 1, 3 * reelW + 2 * gap + 20, 2);
+  // the strip: credit in red digits, the stake beside it
   c.fillStyle = '#000000';
-  c.fillRect(0, h - 38, w, 38);
-  text(c, 'INSATS 1 KR · HÖGSTA VINST 500 KR', w / 2, h - 27, 11, '#ffd23a');
-  text(c, 'KREDIT 05', w / 2, h - 11, 13, '#ff3a2a');
+  c.fillRect(0, h - 30, w, 30);
+  c.font = `bold 12px ${FONT}`;
+  c.textAlign = 'left';
+  c.fillStyle = '#9aa3c8';
+  c.fillText('KREDIT', 12, h - 15);
+  c.fillStyle = '#ff3a2a';
+  c.fillText('0050', 64, h - 15);
+  c.textAlign = 'right';
+  c.fillStyle = '#9aa3c8';
+  c.fillText('INSATS', w - 44, h - 15);
+  c.fillStyle = '#ffd23a';
+  c.fillText('5', w - 14, h - 15);
 }
 
 function paintSeven(c: CanvasRenderingContext2D, x: number, y: number) {
