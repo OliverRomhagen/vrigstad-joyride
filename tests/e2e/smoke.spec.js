@@ -1124,7 +1124,7 @@ test.describe('game (index.html)', () => {
     await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
     // 6 m south of a shelter, facing it, the Pickadoll in your hands: the PR's playtest spot (#3088)
     const lines = encodeURIComponent('give pickadoll;weapon pickadoll');
-    await page.goto(`/play/?dev&clouds=off&sunrays=off&veg=low&at=248.8,-100.6,0,0.2&time=12&cycle=off&cmd=${lines}`);
+    await page.goto(`/play/?dev&clouds=off&sunrays=off&veg=low&at=248.8,-100.6,0,0.35&time=12&cycle=off&cmd=${lines}`);
     await pressStart(page);
     // a shot meets the glass through Rapier's ray cast, which loads after the page
     await expect
