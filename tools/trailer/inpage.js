@@ -18,6 +18,13 @@
   #tx .cap { position: absolute; left: 0; right: 0; bottom: 19%; text-align: center; font-weight: 700; font-size: 46px; letter-spacing: .06em; text-transform: uppercase;
     text-shadow: 0 2px 0 rgba(0,0,0,.55), 0 0 24px rgba(0,0,0,.6); opacity: 0; }
   #tx .cap small { display: block; font: 500 19px "Barlow", sans-serif; letter-spacing: .22em; color: #f2c230; margin-bottom: 6px; }
+  #tx .say { position: absolute; left: 12%; right: 12%; bottom: 15%; text-align: center; opacity: 0; text-shadow: 0 2px 0 rgba(0,0,0,.6), 0 0 18px rgba(0,0,0,.7); }
+  #tx .say b { display: block; font: 500 16px "Barlow", sans-serif; letter-spacing: .26em; text-transform: uppercase; color: #f2c230; margin-bottom: 8px; }
+  #tx .say q { display: block; quotes: none; font: 600 38px "Barlow", sans-serif; line-height: 1.18; }
+  #tx .say i { display: block; margin-top: 8px; font: 400 21px "Barlow", sans-serif; font-style: italic; color: rgba(244,241,230,.72); }
+  #tx .tag { position: absolute; left: 4%; top: calc(9.5% + 22px); font: 600 18px "Barlow", sans-serif; letter-spacing: .24em; text-transform: uppercase; opacity: 0;
+    text-shadow: 0 1px 0 rgba(0,0,0,.6), 0 0 14px rgba(0,0,0,.6); border-left: 4px solid #f2c230; padding: 2px 0 2px 14px; }
+  #tx .tag small { display: block; font: 500 13px "Barlow", sans-serif; letter-spacing: .3em; color: #f2c230; margin-bottom: 3px; }
   #tx .card { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; opacity: 0; }
   #tx .card h1 { margin: 0; font-weight: 700; font-size: 150px; line-height: .86; letter-spacing: .01em; text-transform: uppercase; }
   #tx .card h1 span { color: #f2c230; display: block; }
@@ -39,13 +46,24 @@
   `;
   document.head.appendChild(css);
   const tx = document.createElement('div'); tx.id = 'tx';
-  tx.innerHTML = '<div class="fade"></div><div class="cap"></div><div class="card"></div><div class="bar t"></div><div class="bar b"></div>';
+  tx.innerHTML = '<div class="fade"></div><div class="cap"></div><div class="say"></div><div class="tag"></div><div class="card"></div><div class="bar t"></div><div class="bar b"></div>';
   document.getElementById('stage').appendChild(tx);
   const q = s => tx.querySelector(s);
   X.fade = v => { q('.fade').style.opacity = v; };
   X.cap = (html, op) => { const c = q('.cap'); if (html != null) c.innerHTML = html; c.style.opacity = op == null ? 1 : op; };
   X.capLeft = () => { const c = q('.cap'); c.style.left = '7%'; c.style.right = 'auto'; c.style.textAlign = 'left'; c.style.bottom = '24%'; };
   X.card = (html, op) => { const c = q('.card'); if (html != null) c.innerHTML = html; c.style.opacity = op == null ? 1 : op; };
+  // a spoken line as a subtitle: who says it, the line in the game's own Swedish, and its English below
+  X.say = (who, sv, en, op) => { const c = q('.say'); c.innerHTML = '<b>' + who + '</b><q>”' + sv + '”</q><i>' + en + '</i>'; c.style.opacity = op == null ? 1 : op; };
+  X.sayOff = () => { q('.say').style.opacity = 0; };
+  // a small label in the top left, under the letterbox bar: what the shot shows, `kicker` above it ('New', 'In the lab')
+  X.tag = (kicker, html, op) => { const c = q('.tag'); c.innerHTML = '<small>' + kicker + '</small>' + html; c.style.opacity = op == null ? 1 : op; };
+  // a key pressed or let go as a player's is: a keydown or keyup on the page, which the game's input reads
+  X.key = (code, down) => document.body.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, key: code, bubbles: true }));
+  // sends anyone in the crowd within r m of o far off, every step, so passers-by keep out of a close shot
+  X.keepClear = (o, r, but = null) => X.pre.push(() => { for (const n of G.crowd.npcs) if (n !== but && !n.fighter && Math.hypot(n.x - o.x, n.z - o.z) < r) { n.x = 600; n.z = 600; } });
+  // game time per frame as a share of real time: 1 plays, 0.25 is slow motion, 0 holds the picture still
+  X.slow = v => { window.__speed = v; };
   X.mode = m => { document.body.classList.toggle('cine', m === 'cine'); };
   X.bars = on => { for (const b of tx.querySelectorAll('.bar')) b.style.display = on ? '' : 'none'; };
   X.ss = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };

@@ -55,6 +55,8 @@ export interface CaptureHookDeps {
   moose: unknown;
   /** Plåt-Pelle as he works his yard (yardOwner.owner): where he is, which way he faces and what he is doing, for a shot that films him */
   owner: unknown;
+  /** the water's surface at (x, z) (m), -Infinity on dry land: where a swimmer is drawn, for a camera that sits on the water */
+  waterLevelAt: unknown;
   /** refreshes what the game places round the camera (the toon style's window frames, #413) once the rig has moved it */
   followCamera?: () => void;
 }

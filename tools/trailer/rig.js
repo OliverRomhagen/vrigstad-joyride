@@ -51,7 +51,10 @@ async function open({ width = 1280, height = 720, scale = 1.5, file = null, quer
     class RigDate extends RealDate { constructor(...args) { if (args.length) super(...args); else super(startMs + vt - 1000); } static now() { return startMs + vt - 1000; } }
     globalThis.Date = RigDate;
     window.__pre = null;
-    window.__step = (n = 1) => { for (let i = 0; i < n; i++) { vt += 1000 / 30; if (window.__pre) window.__pre(1 / 30); const l = cbs; cbs = []; for (const c of l) c(vt); } };
+    // __speed: game time per rendered frame, as a share of the frame's 1/30 s, so a shot can go to slow motion (0.25) or hold
+    // still (0) for a moment and back; the game draws between its fixed steps, so a share of a step still moves smoothly
+    window.__speed = 1;
+    window.__step = (n = 1) => { for (let i = 0; i < n; i++) { const s = window.__speed; vt += 1000 / 30 * s; if (window.__pre) window.__pre(s / 30); const l = cbs; cbs = []; for (const c of l) c(vt); } };
   }, startMs);
   // an error while the game boots (a renamed internal, say) fails now instead of after the timeout;
   // listen before goto, since most boot errors are thrown while the page loads
