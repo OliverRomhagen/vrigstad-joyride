@@ -2,7 +2,7 @@
 
 Built: the shared ring and blade are in `src/game/render/cel-shapes.ts`, beside `drift-look.ts`. Not built: the muzzle flash on your own shot in first person, where the gun is drawn at the view's scale over the world, and the optional stink ticks. The game's drift sparks and boost fire are drawn cel-shaded (#2792): flat hot shapes stepped on twos (`STEP_S`, 1/12 s), an ink rim, and a faked glow (`GlowLook`, `src/game/render/drift-look.ts`). This brings four more effects onto the same base, so the game's effects read as one style.
 
-**Decided (2027-01-02):** the smoke stays as it is now: shot smoke, tyre smoke, damage smoke and Conny's gas cloud. Three cel styles for smoke were drafted (ink curls, opening donuts, cel puffs) and none beat today's puffs. Only the four effects below change.
+**Decided (2027-01-02):** the smoke stays as it is now: tyre smoke, damage smoke and Conny's gas cloud. **Changed the same day:** the shots' puffs went after all, on a look at the game: the puff at the muzzle, the round squashing on what it hits, its droplets and a shattering round's pop. A shot now shows its cel flash, its inked splat and its sparks alone. Three cel styles for smoke were drafted (ink curls, opening donuts, cel puffs) and none beat today's puffs. Only the four effects below change.
 
 ## The draft
 
@@ -24,14 +24,14 @@ Lessons from building it, for whoever ports it:
 
 ## The four effects
 
-1. **Muzzle flash** (new: the game draws none today; beside the shots in `src/game/render/shot-fx.ts`): five hot blades out of the muzzle for one step, 0.25 m long and 0.045 m thick, fanned round the barrel's axis (about 0.55 off it), with a 0.6 m halo for the same step. The shot's smoke stays today's.
-2. **Paint impact** (`shot-fx.ts`): a paint ball leaves a lobed splat on the wall (five lobes, about 0.2 m, in the round's paint colour with an ink edge) that stays, and a hard round leaves a soot mark instead. Either throws three small blades, white to orange, for two steps, with no glow. **Changed (2027-01-02):** sparks only for now: the draft's flat paint ring out of the splat didn't read in the game. Each splat sits a hair off the last so they don't z-fight.
+1. **Muzzle flash** (new: the game draws none today; beside the shots in `src/game/render/shot-fx.ts`): five hot blades out of the muzzle for one step, 0.25 m long and 0.045 m thick, fanned round the barrel's axis (about 0.55 off it), with a 0.6 m halo for the same step. The shot's puff is gone (see Decided, above).
+2. **Paint impact** (`shot-fx.ts`): a paint ball leaves a lobed splat on the wall (five lobes, about 0.2 m, in the round's paint colour with an ink edge) that stays, and a hard round leaves a soot mark instead. Either throws three small sparks, white to orange, 0.16 to 0.26 m long, flying off at 2.5 to 4.5 m/s and falling, for three steps, with no glow; held still at the hit, at the draft's 0.13 m, none could be seen from the firing line. **Changed (2027-01-02):** sparks only for now: the draft's flat paint ring out of the splat didn't read in the game. Each splat sits a hair off the last so they don't z-fight.
 3. **The EPA kids' bass wave** (`src/game/render/bass-waves.ts`): three inked green hoops (`#3fd14a`, ink outside) fly out of the speakers 70 ms apart along the wave's arc, their radius jumping from 0.35 to 1.2 m over eight steps. Where they land, one flat shockwave on the ground jumps from 0.6 to 3.4 m over five steps, banded `#b8ff6a` inner edge, `#3fd14a` body, ink outside. At night, a 5 m green light pool under it for one step.
 4. **Conny's slam** (`src/game/render/conny-fx.ts`): three flat waves on the ground, 90 ms apart, each from 0.45 m out to 2.2, 2.9 and 3.6 m over six steps, `#9cb43c` inside, `#7d8a2e` outside, inked, with seven gentle lobes. Seven inked yellow stars (`#ffd84a`) fly out and up from the body and spin, living 0.8 s. His gas cloud stays today's; the draft's two wavy ink "stink ticks" rising from it are optional.
 
 ## Done when
 
-- The four effects are drawn this way on WebGPU and its WebGL 2 fallback, with the smoke unchanged.
+- The four effects are drawn this way on WebGPU and its WebGL 2 fallback, with the tyre, damage and gas smoke unchanged.
 - Each steps on twos like the sparks, and only fades under reduced motion.
 - The glows follow the "Spark and fire glow" setting.
 - No shader stall on the first shot, impact, bass wave or slam.

@@ -116,6 +116,7 @@ const _p = new THREE.Vector3(),
   _s = new THREE.Vector3(),
   _d = new THREE.Vector3(),
   _m = new THREE.Matrix4(),
+  _at = new THREE.Vector3(),
   _z = new THREE.Vector3(0, 0, 1);
 
 interface Blade {
@@ -124,10 +125,14 @@ interface Blade {
   steps: number; // how many it lives
   p: THREE.Vector3;
   q: THREE.Quaternion;
+  v: THREE.Vector3; // how fast it flies (m/s): a spark moves every frame while its shape keeps to the steps
+  bornS: number;
   len: number;
   thick: number;
   colours: readonly THREE.Color[]; // one for each step it lives, the last kept if there are fewer
 }
+
+const SPARK_GRAVITY_MS2 = 9.8;
 
 /** Thin hot shards, each along a direction for a step or two, rimmed in dark red. */
 export class CelBlades {
@@ -157,13 +162,18 @@ export class CelBlades {
       steps: 1,
       p: new THREE.Vector3(),
       q: new THREE.Quaternion(),
+      v: new THREE.Vector3(),
+      bornS: 0,
       len: 0,
       thick: 0,
       colours: [],
     }));
   }
 
-  /** A blade from (x, y, z) along (dx, dy, dz), a unit vector, `lenM` long and `thickM` thick, for `steps` steps from `timeS`. */
+  /**
+   * A blade from (x, y, z) along (dx, dy, dz), a unit vector, `lenM` long and `thickM` thick, for `steps` steps from
+   * `timeS`; with `speedMs`, a spark flying that fast along its direction and falling.
+   */
   add(
     timeS: number,
     x: number,
@@ -176,6 +186,7 @@ export class CelBlades {
     thickM: number,
     steps: number,
     colours: readonly THREE.Color[],
+    speedMs = 0,
   ) {
     const b = this.blades[this.next];
     this.next = (this.next + 1) % this.blades.length;
@@ -184,13 +195,15 @@ export class CelBlades {
     b.steps = steps;
     b.p.set(x, y, z);
     b.q.setFromUnitVectors(_z, _d.set(dx, dy, dz));
+    b.v.copy(_d).multiplyScalar(speedMs);
+    b.bornS = timeS;
     b.len = lenM;
     b.thick = thickM;
     b.colours = colours;
   }
 
-  /** Draws the blades still in their steps at `timeS`, the effects' own clock (s). */
-  update(timeS: number) {
+  /** Draws the blades still in their steps at `timeS`, the effects' own clock (s); with `still`, sparks don't fly. */
+  update(timeS: number, still = false) {
     const step = Math.floor(timeS / STEP_S);
     let k = 0;
     for (const b of this.blades) {
@@ -200,9 +213,12 @@ export class CelBlades {
         b.on = false;
         continue;
       }
-      const rim = b.thick * 0.45; // the rim's margin round the blade
-      this.mesh.setMatrixAt(k, _m.compose(b.p, b.q, _s.set(b.thick, b.thick, b.len)));
-      _p.set(0, 0, -rim).applyQuaternion(b.q).add(b.p); // a little behind the root, so the rim closes its base
+      const rim = b.thick * 0.45, // the rim's margin round the blade
+        t = still ? 0 : timeS - b.bornS;
+      _at.copy(b.p).addScaledVector(b.v, t);
+      _at.y -= 0.5 * SPARK_GRAVITY_MS2 * t * t * (b.v.lengthSq() > 0 ? 1 : 0);
+      this.mesh.setMatrixAt(k, _m.compose(_at, b.q, _s.set(b.thick, b.thick, b.len)));
+      _p.set(0, 0, -rim).applyQuaternion(b.q).add(_at); // a little behind the root, so the rim closes its base
       this.rims.setMatrixAt(k, _m.compose(_p, _q.copy(b.q), _s.set(b.thick + rim, b.thick + rim, b.len + rim * 2.5)));
       this.mesh.setColorAt(k, b.colours[Math.min(age, b.colours.length - 1)]);
       k++;

@@ -49,16 +49,7 @@ import { type BodyKick, bodyRecoil } from './sim/body-recoil';
 import { PERSON_RADIUS_M, pushBodyOut } from './sim/car-body';
 import { damageFighter, FIGHTER, fighterHpLossOf, hpLossOf } from './sim/fighter';
 import { GUN_BUILDS, type GunBuild } from './sim/gun-builds';
-import {
-  blastShake,
-  GUN_FEEL,
-  hitStopOf,
-  kickOf,
-  puffOf,
-  pushViewKick,
-  stepViewKick,
-  type ViewKick,
-} from './sim/gun-feel';
+import { blastShake, GUN_FEEL, hitStopOf, kickOf, pushViewKick, stepViewKick, type ViewKick } from './sim/gun-feel';
 import { GUN_HEAT, type GunHeat, type GunHeatRule, heatShot, newGunHeat, spunWaitS, stepGunHeat } from './sim/gun-heat';
 import { type HomingSpec, lockHome } from './sim/homing';
 import { HOOK_REACH_M, type Reel, startReel, startTow, stepReel, stepTow, type Tow } from './sim/hook';
@@ -225,12 +216,10 @@ const ASSIST_CONE_RAD = 0.3,
   ASSIST_CONE_CAR_RAD = 0.6, // wider from a car: both thumbs are busy driving
   ASSIST_RANGE_M = 45;
 const SCATTERED_SIZE_K = 0.6; // the smaller shots a scatter makes are drawn this much the size of a whole one
-// a flare's shot shattering where it lands (a bass box's on the beat, lab crews): its pop of paint this big (m, at sizeK
-// 1), its shards this much its size, starting this far off what it hit (m), thrown out at this speed (m/s, from and to)
+// a flare's shot shattering where it lands (a bass box's on the beat, lab crews): its shards this much its size, starting this far off what it hit (m), thrown out at this speed (m/s, from and to)
 // and up at this one (m/s) times SHARD_UP_K (from and to); each leaves its share of the way round, up to SHARD_JITTER of
 // a share late
-const SHATTER_POP_M = 0.45,
-  SHARD_SIZE_K = 0.3,
+const SHARD_SIZE_K = 0.3,
   SHARD_LIFT_M = 0.15,
   SHARD_MS = [3, 6] as const,
   SHARD_UP_MS = 3,
@@ -1939,11 +1928,8 @@ export class Pickadoll {
           !hit.wentOff &&
           !effectOf(AMMOS[s.ammo], EffectKind.SPIKES)
         ) {
-          fx.impact(hit, this.radiusOf(s), this.flightColourOf(s)); // at the size it flew, a scattered pea's smaller
           fx.celImpact(hit); // the cel-shaded impact: three hot chips, paint or hard round (docs/plans/cel-fx.md)
         }
-        // a few droplets fly off whatever it hit, in its splat's colour; not off one that went off, nor a fotangel
-        if (!hit.wentOff && !effectOf(AMMOS[s.ammo], EffectKind.SPIKES)) fx.spray(hit, this.colourOf(s), s.sizeK);
       }
       if (!s.isMine) this.othersInAir--;
       s.flare = undefined; // the next to fire it has its weapon's look, unless it brings its own
@@ -2128,18 +2114,8 @@ export class Pickadoll {
     if (!isMine) this.othersInAir++;
     this.shots.push(s);
     if (flare?.sound) this.g.sounds.firedOwn(flare.sound, shot.x, shot.y, shot.z);
-    if (!flare?.puffM) return;
+    if (!flare?.puffM) return; // a gun that would puff flashes instead (docs/plans/cel-fx.md)
     const speed = Math.hypot(shot.vx, shot.vy, shot.vz) || 1;
-    this.g.fx.puff(
-      shot.x,
-      shot.y,
-      shot.z,
-      shot.vx / speed,
-      shot.vy / speed,
-      shot.vz / speed,
-      flare.puffM,
-      this.colourOf(s),
-    );
     this.g.fx.flash(shot.x, shot.y, shot.z, shot.vx / speed, shot.vy / speed, shot.vz / speed);
   }
 
@@ -2624,18 +2600,6 @@ export class Pickadoll {
           dy,
           dz,
         );
-      this.g.fx.puff(
-        at ? at.x : muzzle.x + dx * PUFF_FROM_CAR_M,
-        at ? at.y : muzzle.y + dy * PUFF_FROM_CAR_M,
-        at ? at.z : muzzle.z + dz * PUFF_FROM_CAR_M,
-        dx,
-        dy,
-        dz,
-        puffOf(weapon),
-        this.colourOf({ seed: last?.seed ?? 0, ammo }),
-        at, // on foot it rides with the barrel, which aiming moves every frame
-        near, // and before your eyes, at the gun's scale there
-      );
     }
     // feel() ran before this shot, so the gun jerks back now, in the frame the arm tips up and the puff shows
     this.g.fx.kickGun(this.kickUp * GUN_FEEL.GUN_BACK_M_PER_RAD);
@@ -2746,13 +2710,11 @@ export class Pickadoll {
     }
   }
 
-  // a flare's shot goes off where it lands: a pop of its paint, and shards of it thrown out all round, up off what it hit,
+  // a flare's shot goes off where it lands: shards of it thrown out all round, up off what it hit,
   // that splat about the spot. Small shots of their own, not a scatter's shares: each pushes as a small one does
   private shatter(s: FlyingShot, n: number, hit: ShotHit) {
-    const { rnd, fx } = this.g,
-      colour = this.colourOf(s);
+    const { rnd } = this.g;
     this.g.sounds.shattered(hit.x, hit.y, hit.z);
-    fx.puff(hit.x, hit.y, hit.z, hit.nx, hit.ny, hit.nz, SHATTER_POP_M * s.sizeK, colour);
     for (let k = 0; k < n && this.shots.length < SHOTS_MAX; k++) {
       const c = this.spareShots.pop() ?? {
           ...this.flown,
