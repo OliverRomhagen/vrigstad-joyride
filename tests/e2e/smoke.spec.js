@@ -303,6 +303,10 @@ test.describe('game (index.html)', () => {
       .toBeLessThan(0.5);
     expect((await state(page)).water.wet).toBe(false);
     await expect(page.locator('#street')).toHaveText('Slättsjöbadet');
+    // the bathers come down to the water at midday, one a crowd check, out of the crowd's cap (#2602): 10 of 12 at
+    // 12:00, SLATTSJON_CROWD in crowd-hours.ts
+    await expect.poll(async () => (await state(page)).bathers, { timeout: 30_000 }).toBeGreaterThanOrEqual(8);
+    expect((await state(page)).pedestrians).toBeLessThanOrEqual(42); // NPC_MAX
     expect(errors).toEqual([]);
   });
 
@@ -320,7 +324,7 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('?mode=pastorn puts you by Pastorn at the church, and E talks with him: 1–3 answer, Esc says goodbye (#719)', async ({
+  test('?mode=pastorn puts you by Pastorn at the church, and E talks with her: 1–3 answer, Esc says goodbye (#719)', async ({
     page,
   }) => {
     const errors = watchErrors(page);
@@ -328,7 +332,7 @@ test.describe('game (index.html)', () => {
     await page.goto('/play/?mode=pastorn&clouds=off&sunrays=off&veg=low');
     await expectWebGL(page);
     await pressStart(page);
-    // the mode's `go pastorn` stands you in his reach (PASTORN_REACH_M in src/game/pastorn.ts), wherever he strolls
+    // the mode's `go pastorn` stands you in her reach (PASTORN_REACH_M in src/game/pastorn.ts), wherever she strolls
     await expect
       .poll(async () => {
         const { x, z, pastorn } = await state(page);
@@ -680,7 +684,7 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#intro')).toBeHidden(); // Start with it
     await expect(page.locator('#ui')).toBeHidden();
     expect(errors.join('\n')).toContain('simulated by ?loading='); // the error still reaches the console
-    const joke = () => page.locator('.loading .joke').textContent();
+    const joke = () => page.locator('.start-fill .label').first().textContent(); // Start's label, where a long step shows the jokes
     const before = await joke();
     await page.waitForTimeout(3000); // past JOKE_S (2.5 s), when the next joke would show
     expect(await joke()).toBe(before);
@@ -1183,7 +1187,7 @@ test.describe('game (index.html)', () => {
     // the round waits for Rapier to build the range, counts three, and lights the first board a moment after Eld!
     await expect
       .poll(async () => (await state(page)).gallery, { timeout: 90_000 })
-      .toMatchObject({ running: true, shooting: true, lit: expect.any(Number) });
+      .toMatchObject({ running: true, shooting: true, lit: expect.any(Number), program: 'pistolserien' }); // the pickadoll's round (#2303)
     await expect.poll(async () => (await state(page)).gallery.lit, { timeout: 60_000 }).toBeGreaterThan(0);
     expect((await state(page)).pickadoll).toMatchObject({ weapon: 'pickadoll', ammo: 'gegga', owned: ['pickadoll'] }); // lent for the round: yours until it ends
     expect((await state(page)).held).toBe('pickadoll'); // the weapon out is the one in your hands
@@ -1231,6 +1235,13 @@ test.describe('game (index.html)', () => {
     await typeLine('practice minigun');
     await expect.poll(async () => (await state(page)).held).toBe('minigun');
     expect((await state(page)).pickadoll.owned).toEqual(['minigun']); // and the hagelbössa as the minigun came
+    // the skjutserier mode (#2303): at the firing line with the Älgstudsare lent, E offers its round, Långhållet
+    await typeLine('macro skjutserier');
+    await expect.poll(async () => (await state(page)).held).toBe('algstudsare');
+    expect((await state(page)).gallery).toMatchObject({ running: false, program: 'langhallet' });
+    await expect(page.locator('#prompt')).toHaveText('EShoot Långhållet');
+    await typeLine('practice minigun'); // the minigun back in your hands, for the bench below
+    await expect.poll(async () => (await state(page)).held).toBe('minigun');
     // the bossmakarn mode (#511): the minigun isn't a gun the bench works on, so the range lends the hagelbössa into its
     // vise; taken apart it can't be tried, Trimmaren puts it together in one pick, and Prova gives it back built so
     // the bench's screen closes the console as it opens, and Escape there would be Avbryt: typed without it
@@ -1251,7 +1262,9 @@ test.describe('game (index.html)', () => {
     await bench.locator('[data-act="try"]').click();
     await expect.poll(async () => (await state(page)).gunBench).toMatchObject({ open: false, tried: 1 });
     expect((await state(page)).held).toBe('hagelbossa');
+    expect((await state(page)).gateway.on).toBe('bossmakarn');
     await typeLine('go torget');
+    await expect.poll(async () => (await state(page)).gateway.on).toBeNull(); // walked away from the bench (#2738)
     await expect.poll(async () => (await state(page)).pickadoll.owned, { timeout: 30_000 }).toEqual([]);
     expect(await state(page)).toMatchObject({ owned: { shovel: 1 }, held: 'shovel' }); // what you held before is back
     expect(errors).toEqual([]);
@@ -2424,6 +2437,21 @@ test.describe('game (index.html)', () => {
     await page.keyboard.down('KeyW');
     await expect.poll(async () => (await state(page)).drops.lying).not.toContain('health');
     await page.keyboard.up('KeyW');
+    // a slice from your bag heals as one off the ground (#2819): Y eats one, and so does a press in the bag
+    await page.keyboard.press('Backquote');
+    for (const line of ['give ostkaka 2', 'health 10']) {
+      await page.keyboard.type(line);
+      await page.keyboard.press('Enter');
+    }
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('KeyY');
+    await expect.poll(async () => (await state(page)).hp).toBeGreaterThanOrEqual(50);
+    await page.keyboard.press('KeyI');
+    await page.getByRole('button', { name: 'Eat Vrigstads ostkaka × 1' }).click();
+    await expect.poll(async () => (await state(page)).hp).toBeGreaterThanOrEqual(90);
+    await expect(page.locator('#inventory .caption')).toContainText('+40 health');
+    // the last slice took its slot with it: focus stays in the bag
+    await expect(page.locator('#inventory :focus')).toHaveCount(1);
     expect(errors).toEqual([]);
   });
 

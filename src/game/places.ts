@@ -120,6 +120,9 @@ export function onMaps(list: readonly Place[], names: readonly Pick<Label, 't' |
 
 /** The id of a place's mark (its ring on the ground), which the offers made there name. */
 export const placeMark = (pl: Pick<Place, 'name'>) => 'place:' + pl.name;
+/** the kiosk's name as a place, and the id of its mark */
+const KIOSK_NAME = 'Kiosken';
+export const KIOSK_MARK = placeMark({ name: KIOSK_NAME });
 
 export interface Place {
   kind: PlaceKind;
@@ -207,7 +210,7 @@ export class Places {
     }
     this.list.push({
       kind: PlaceKind.KIOSK,
-      name: 'Kiosken',
+      name: KIOSK_NAME,
       ...kioskPoint(KIOSK.counterOutM),
       h: -KIOSK.turnRad,
       // a car faced to the counter would have its nose in the house: it stands side-on, along the wall

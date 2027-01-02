@@ -1,12 +1,12 @@
-// Pastorn at the church (#719): he strolls about the churchyard in front of the tower, pausing here and there and
-// looking about, and comes back to the tower's door; E beside him starts his conversation (dialogue/pastorn.ts, run by
-// dialogue/talks.ts, as anyone's is), and he stops and turns to you while you talk. His stroll is Dragen's lingering at a stop (sim/linger.ts), one stay after
-// another, each planned from a stream of its own. Plain data and rules, no three.js or DOM: render/pastorn.ts draws him,
-// and main.ts shows his answers on the menu plate.
+// Pastorn at the church (#719): she strolls about the churchyard in front of the tower, pausing here and there and
+// looking about, and comes back to the tower's door; E beside her starts her conversation (dialogue/pastorn.ts, run by
+// dialogue/talks.ts, as anyone's is), and she stops and turns to you while you talk. Her stroll is Dragen's lingering
+// at a stop (sim/linger.ts), one stay after another, each planned from a stream of its own. Plain data and rules, no
+// three.js or DOM: render/pastorn.ts draws her, and main.ts shows her answers on the menu plate.
 //
-// His stroll runs on a clock of his own, which stops while you talk to him, so he picks up where he was rather than
-// jump to where the plan had walked on to. So two players see him in different places: fine while he is nobody's
-// errand yet (#4 may tie him to the day's clock, as Knallen's round is).
+// Her stroll runs on a clock of her own, which stops while you talk to her, so she picks up where she was rather than
+// jump to where the plan had walked on to. So two players see her in different places: fine while she is nobody's
+// errand yet (#4 may tie her to the day's clock, as Knallen's round is).
 
 import { pushOutOfBody } from '#game/sim/body-push';
 import { type Linger, type LingerStyle, lingerAt, planLinger } from '#game/sim/linger';
@@ -24,52 +24,52 @@ import { PASTORN_TALK } from './dialogue/pastorn';
 import type { Talker, Talks } from './dialogue/talks';
 import { INTERACTION_RANK, INTERACTION_REFUSAL, type Interaction, PromptNoteKind } from './interactions';
 
-/** the command E runs beside him */
+/** the command E runs beside her */
 export const PastornCommand = { TALK: 'talk-pastorn' } as const;
 
-/** E offers to talk to him this near (m), */
+/** E offers to talk to her this near (m), */
 export const PASTORN_REACH_M = 2.5;
-/** and the conversation ends once you are this far from him (m): a step back doesn't end it */
+/** and the conversation ends once you are this far from her (m): a step back doesn't end it */
 export const PASTORN_LEAVE_M = PASTORN_REACH_M + 2;
 
-/** how far out past the lanterns his home is (m) */
+/** how far out past the lanterns her home is (m) */
 const HOME_PAST_LANTERNS_M = 1.6;
 const TOWER_DOOR = CHURCH.doors!.find(d => d.mass === 'tower' && d.wall === WallSide.NORTH)!;
-/** The tower door's step, in the church's frame (landmarks.ts): his home, in line with the door and a little out past
+/** The tower door's step, in the church's frame (landmarks.ts): her home, in line with the door and a little out past
  * its lanterns, on the path between them, facing out, the way a visitor comes. */
 const HOME_UV = { u: TOWER_DOOR.s, v: CHURCH_LANTERNS[0].v - HOME_PAST_LANTERNS_M } as const;
 export const PASTORN_HOME = landmarkPoint(CHURCH, HOME_UV.u, HOME_UV.v);
-/** the way he faces at home: out from the tower, along the church's −v (rad; 0 looks north) */
+/** the way she faces at home: out from the tower, along the church's −v (rad; 0 looks north) */
 const PASTORN_HOME_H = CHURCH.angle;
 
-/** his stroll's pace (m/s): render/pastorn.ts paces his stride by it */
+/** her stroll's pace (m/s): render/pastorn.ts paces her stride by it */
 export const STROLL_MS = 0.55;
 
-// his stroll (sim/linger.ts): a mild man in his sixties, slower than Dragen, all round the tower's front
+// her stroll (sim/linger.ts): a mild woman in her sixties, slower than Dragen, all round the tower's front
 const PASTORN_LINGERS: Readonly<LingerStyle> = {
   look: { everyS: 6, spreadS: 9, rad: 0.8 }, // another way every 6 to 15 s, up to 45° either side
   roam: {
     minM: 3, // spots 3 to 12 m from the door,
     spreadM: 9,
-    sideRad: 0, // ahead of him, out over the churchyard,
-    arcRad: Math.PI / 2 + 0.35, // and round to the tower's corners each side; canStand keeps him off its walls
+    sideRad: 0, // ahead of her, out over the churchyard,
+    arcRad: Math.PI / 2 + 0.35, // and round to the tower's corners each side; canStand keeps her off its walls
     ms: STROLL_MS, // unhurried
-    pauseS: 8, // he stands 8 to 20 s at each spot, looking about
+    pauseS: 8, // she stands 8 to 20 s at each spot, looking about
     pauseSpreadS: 12,
     lookRad: 1.2,
     homeS: 15, // and is at the door the first and last of each stay (s)
   },
   turnS: 1.4,
 };
-/** his body's radius (m): you, the crowd and cars stop at it as at a wall, as at Galne Gunnar's */
+/** her body's radius (m): you, the crowd and cars stop at it as at a wall, as at Galne Gunnar's */
 export const PASTORN_BODY_R_M = 0.3;
-/** he waits while you stand on foot this near where his next step takes him, nearer than he is now (m) */
+/** she waits while you stand on foot this near where her next step takes her, nearer than she is now (m) */
 const BLOCKED_M = PASTORN_BODY_R_M + 0.35 + 0.4;
-/** how fast he turns to you and back (rad/s): steadily, from where he faces, so he never swings round the far way */
+/** how fast she turns to you and back (rad/s): steadily, from where she faces, so she never swings round the far way */
 const TURN_RAD_S = 3;
 /** each stay is this long (s), then the next is planned from the next stream */
 const STAY_S = 600;
-/** his streams: this plus the stay's number */
+/** her streams: this plus the stay's number */
 const STAY_SEED = 719_000;
 
 /** the bounds [u0, u1, v0, v1] of an outline of u and v in turn */
@@ -92,7 +92,7 @@ const CHURCH_BOXES: readonly (readonly [number, number, number, number])[] = [
   ...Object.values(CHURCH.masses).map(({ u0, u1, v0, v1 }) => [u0, u1, v0, v1] as const),
   ...(CHURCH.solids ?? []).map(boundsOf),
 ];
-/** he keeps this far from a wall (m): a man's half width, and a little */
+/** she keeps this far from a wall (m): a person's half width, and a little */
 const WALL_CLEAR_M = 0.6;
 
 /** whether (x, z) is clear of the church itself */
@@ -107,7 +107,7 @@ function clearOfChurch(x: number, z: number) {
   return !CHURCH_BOXES.some(([u0, u1, v0, v1]) => u > u0 - m && u < u1 + m && v > v0 - m && v < v1 + m);
 }
 
-/** Where he is and the way he faces (rad, 0 looking north), as his rules have him. */
+/** Where she is and the way she faces (rad, 0 looking north), as her rules have her. */
 export interface PastornAt {
   x: number;
   z: number;
@@ -126,29 +126,29 @@ export interface PastornDeps {
   knockedDown(): boolean;
   /** what to say while you ride: out of the car, or off the horse (Actions.offFirst) */
   offFirst(): string;
-  /** the conversation going on now, which runs his */
+  /** the conversation going on now, which runs her */
   talks: Pick<Talks, 'start' | 'with' | 'node'>;
-  /** whether he can stand at (x, z) off the church: off the carriageway, out of the water, clear of the churchyard's
+  /** whether she can stand at (x, z) off the church: off the carriageway, out of the water, clear of the churchyard's
    * wall and stones. The map as drawn only, never what changes in play. Anywhere off the church, without it */
   canStand?(x: number, z: number): boolean;
 }
 
 const away = (reason: string) => refuse(INTERACTION_REFUSAL.NOT_IN_REACH, reason);
 
-/** Pastorn's rules: his stroll, and his part in a conversation with you. */
+/** Pastorn's rules: her stroll, and her part in a conversation with you. */
 export class Pastorn implements Talker {
   readonly conversation = PASTORN_TALK;
   readonly speaker = { kind: SpeakerKind.PASTORN, id: 0 } as const;
   readonly name = CHARACTERS[NamedCharacter.PASTORN].name;
-  /** where he is now: read, never written, by what draws him */
+  /** where she is now: read, never written, by what draws her */
   readonly pose: PastornAt = { x: PASTORN_HOME.x, z: PASTORN_HOME.z, h: PASTORN_HOME_H };
-  /** what he remembers of you */
+  /** what she remembers of you */
   readonly memory = newMemory();
   private readonly g: PastornDeps;
-  private strollS = 0; // his own clock (s): stops while you talk
+  private strollS = 0; // her own clock (s): stops while you talk
   private stay = -1; // which stay is planned
   private plan: Linger | null = null;
-  private turnedAway = false; // turned from his stroll's way: to you, or still turning back after
+  private turnedAway = false; // turned from her stroll's way: to you, or still turning back after
   private readonly strolled = { x: 0, z: 0, h: 0 };
   private readonly ahead = { x: 0, z: 0, h: 0 };
 
@@ -157,29 +157,29 @@ export class Pastorn implements Talker {
     this.update(0);
   }
 
-  /** You are talking to him now: his answers are showing. */
+  /** You are talking to her now: her answers are showing. */
   get talking(): boolean {
     return this.g.talks.with === this;
   }
 
-  /** The node of his conversation you are at, or null when you aren't talking to him. */
+  /** The node of her conversation you are at, or null when you aren't talking to her. */
   get node(): string | null {
     return this.talking ? this.g.talks.node : null;
   }
 
-  /** Pushes the circle `o` (radius r, m) out of his body, as a wall does: main.ts adds him to the buildings as a
+  /** Pushes the circle `o` (radius r, m) out of her body, as a wall does: main.ts adds her to the buildings as a
    * barrier, as Galne Gunnar is. True on contact. */
   collide(o: { x: number; z: number }, r: number): boolean {
     return pushOutOfBody(o, r, this.pose, PASTORN_BODY_R_M);
   }
 
-  /** How far you are from him (m). */
+  /** How far you are from her (m). */
   distM(): number {
     const y = this.g.you();
     return Math.hypot(y.x - this.pose.x, y.z - this.pose.z);
   }
 
-  /** E's offer beside him. */
+  /** E's offer beside her. */
   readonly interaction: Interaction = {
     rank: INTERACTION_RANK.PASTORN,
     reaches: true,
@@ -194,7 +194,7 @@ export class Pastorn implements Talker {
         : null,
   };
 
-  /** Whether the conversation can go on: you are on foot and still near him. The menu plate closes it when not. */
+  /** Whether the conversation can go on: you are on foot and still near her. The menu plate closes it when not. */
   stillHere = (): boolean => this.g.onFoot() && this.distM() < PASTORN_LEAVE_M;
 
   /** One of the game's steps. */
@@ -202,9 +202,9 @@ export class Pastorn implements Talker {
     const talking = this.talking;
     if (talking) this.turnedAway = true;
     const y = this.g.you();
-    // his clock runs unless he talks, is still turning back from you, or someone on foot stands in the way of his next
-    // step, whom he waits for rather than walk through
-    // (not across two stays, where he stands at the door, so no stay is planned twice over)
+    // her clock runs unless she talks, is still turning back from you, or someone on foot stands in the way of her next
+    // step, whom she waits for rather than walk through
+    // (not across two stays, where she stands at the door, so no stay is planned twice over)
     const sameStay = this.inStay(this.strollS + dt) > this.inStay(this.strollS);
     if (!talking && !this.turnedAway && !sameStay) this.strollS += dt;
     else if (!talking && !this.turnedAway) {
@@ -221,7 +221,7 @@ export class Pastorn implements Talker {
       this.pose.h = at.h;
       return;
     }
-    // to you while you talk, then back to his stroll's way, his clock held until he faces it again
+    // to you while you talk, then back to her stroll's way, her clock held until she faces it again
     const target = talking ? Math.atan2(y.x - at.x, -(y.z - at.z)) : at.h,
       off = wrap(target - h),
       most = TURN_RAD_S * dt;
@@ -232,12 +232,12 @@ export class Pastorn implements Talker {
     }
   }
 
-  // seconds into the stay that `s` on his clock falls in
+  // seconds into the stay that `s` on her clock falls in
   private inStay(s: number) {
     return s - Math.floor(s / STAY_S) * STAY_S;
   }
 
-  // the plan of the stay that `s` on his clock falls in, planned the first time it is asked for
+  // the plan of the stay that `s` on her clock falls in, planned the first time it is asked for
   private planned(s: number): Linger {
     const n = Math.floor(s / STAY_S);
     if (n !== this.stay || !this.plan) {
@@ -258,7 +258,7 @@ export class Pastorn implements Talker {
     return this.plan;
   }
 
-  /** E beside him: he greets you, and his answers show. */
+  /** E beside her: she greets you, and her answers show. */
   start(): string | Outcome {
     if (this.g.riding()) return refuse(INTERACTION_REFUSAL.ALREADY_DRIVING, this.g.offFirst());
     // what E says elsewhere (actions.ts)
@@ -274,7 +274,7 @@ export class Pastorn implements Talker {
       PastornCommand.TALK,
       command({
         help: 'talk to Pastorn at the church',
-        details: 'What E does beside him. His answers show on the menu plate: 1–3 picks one, Esc says goodbye.',
+        details: 'What E does beside her. Her answers show on the menu plate: 1–3 picks one, Esc says goodbye.',
         examples: [PastornCommand.TALK],
         access: 'player',
         args: [],

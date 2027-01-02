@@ -685,7 +685,7 @@ const BODY_NAMES: Partial<Record<AnyKind, string>> = {
   // the shooting guild's chairman, secretary, treasurer and last living member: the village calls him galen, since he
   // swears his straw members have learned to shoot back
   [BodyKind.GUNNAR]: 'Galne Gunnar',
-  // the village's priest, named only by his title: invented, nothing from the parish's real clergy
+  // the village's priest, named only by her title: invented, nothing from the parish's real clergy
   [BodyKind.PASTORN]: 'Pastorn',
   // a knalle is a pedlar from Sjuhärad, round Borås; this one lives like a luffare, on a round of the village
   [BodyKind.KNALLEN]: 'Knallen',
@@ -886,7 +886,7 @@ const IN_GAME = {
   // his own is the gavel, raised to bang; a gun handed to him, his holding pose
   [BodyKind.GUNNAR]: (armed: boolean, own: boolean) =>
     gunnar(!armed ? GunnarPose.AT_REST : own ? GunnarPose.GAVEL_UP : GunnarPose.HOLDING),
-  // his own is his Bible, back in his arm, as he talks; without it, the arm still folded for it
+  // her own is her Bible, back in her arm, as she talks; without it, the arm still folded for it
   [BodyKind.PASTORN]: (armed: boolean) => pastorn(armed ? PastornPose.TALKING : PastornPose.AT_REST, armed),
 } as const;
 type DraftKind = Exclude<AnyKind, keyof typeof IN_GAME>;

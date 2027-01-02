@@ -278,7 +278,7 @@ function ostkakaGeo(): THREE.BufferGeometry {
   });
 }
 
-// Pastorn's Bible: his own boxes (cast/pastorn.ts), the knitted petrol cosy with its cream cross and page edge, about
+// Pastorn's Bible: her own boxes (cast/pastorn.ts), the knitted petrol cosy with its cream cross and page edge, about
 // 1.6 times life so it reads from where a drop is seen, as the ostkaka is drawn bigger than life
 const BIBLE_K = 1.6;
 function bibleGeo(): THREE.BufferGeometry {

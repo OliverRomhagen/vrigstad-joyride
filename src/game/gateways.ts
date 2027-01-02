@@ -4,7 +4,8 @@
 // a knock-out or going back to Torget ends the mode where you are. A try gateway, which has no mode, shows only while its
 // lab is off: its notice and reload, then its line once the lab's code is in. A gateway with a note pinned up at it (Gunnar's
 // notice at Torget, #2677) opens the note to read first, and the note's button is its way in. The gateways themselves are plain data in
-// sim/gateways.ts; this is the page side: the prompt, the notice, the reload and the mode's plate.
+// sim/gateways.ts; this is the page side: the prompt, the notice, the reload and the mode's plate. A panel gateway (the
+// salon's closet, #2925) only opens a panel: its lines run, after the same notice, and that is all.
 // A gateway is one way into a mode: its macro, from ?mode= or the console, is another (#2220), and shows the same plate.
 import { BUILT_IN_MACROS } from './built-in-macros';
 import type { CallSource, Commands } from './commands';
@@ -16,11 +17,13 @@ import type { ModeNow } from './menu-tabs.svelte';
 import type { NoteAction } from './note-screen.svelte';
 import {
   GATEWAY_REACH_M,
+  GatewayKind,
   type GatewaySite,
   gatewayMark,
   hasMode,
   type ModeGateway,
   siteInReach,
+  siteReachM,
   spotBeside,
 } from './sim/gateways';
 import { NOTES, type Note } from './sim/notes';
@@ -32,16 +35,33 @@ const SOURCE: CallSource = 'input';
 export const SEEN_KEY = 'gateway-labs-seen';
 /** the notice's menu kind, which the menu plate reports */
 const NOTICE = 'gateway';
-/** a way in that waits (for the lab's code, or for the notice to close) is dropped once you are this far from where it was asked for (m) */
+/**
+ * a mode's way in that waits (for the lab's code, or for the notice to close) is dropped once you are this far from where
+ * it was asked for (m). A panel's is dropped once you are out of its site's reach (`atPanel`), as it only opens there
+ */
 const PENDING_LEFT_M = 2 * GATEWAY_REACH_M;
 /** how long the toast says a mode's code is still on its way, or failed (s) */
 const LOADING_TOAST_S = 2.5;
 const FAILED_TOAST_S = 4;
 /**
+ * how far a lab gateway's reload can move you from where you pressed E (m): its `?at=` rounds x and z to 0.1 m
+ * (`atParam`, sim/coords.ts), at most half a 0.1 m square's diagonal, about 0.07 m, here rounded up
+ */
+const AT_ROUNDING_M = 0.1;
+/**
  * what leaving a mode with no gateway says: no title in it, which reads oddly mid-sentence ("You've left Horn.") and is
  * on the plate anyway. Getting caught in one says nothing, as Gripen! says it all
  */
 const NO_GATEWAY_OUT = 'Back in the village.';
+/** what E runs at a gateway: the `gateway` command (action-offers.ts) */
+const PRESS_LINE = 'gateway';
+
+/**
+ * A panel opens only at its site: a ?gateway= link with no ?at= starts you at Torget, and no macro moves you to a panel.
+ * Its reach allows for the reload's rounded spot, so E at the ring's very edge still opens it once the page is back.
+ */
+const atPanel = (s: GatewaySite, x: number, z: number) =>
+  siteInReach([{ ...s, reachM: siteReachM(s) + AT_ROUNDING_M }], x, z) !== null;
 
 /** A gateway with a mode, where it stands: the one you can be in. */
 type ModeSite = GatewaySite & { readonly gateway: ModeGateway };
@@ -59,6 +79,8 @@ export interface GatewaysDeps {
   modeLoaded(gateway: string): boolean;
   /** the download of that code failed, so it never loads before a reload: E says so instead of waiting. None does, without it */
   modeFailed?(gateway: string): boolean;
+  /** why a panel's lines would be refused now (the wand out), from its command's own rule, asked before E turns you to face its way; none is, without it */
+  panelRefusal?(gateway: string): string | null;
   /** ?lab=multiplayer: in a room, a lab gateway shows only to a player who has its lab on, until a room's labs are the host's (#2212) */
   readonly inRoom: boolean;
   commands: Pick<Commands, 'executeLines'>;
@@ -130,12 +152,12 @@ export class Gateways {
 
   /**
    * Whether a gateway shows to you, its mark as well as its prompt: in a room, a lab's only with that lab on (#2212), and
-   * one with no mode only with its lab off, so never in a room.
+   * a try gateway only with its lab off, so never in a room.
    */
   shows = (s: GatewaySite) => {
     const { lab } = s.gateway;
     if (!lab) return true;
-    if (!hasMode(s.gateway)) return !this.g.inRoom && !this.g.labOn(lab);
+    if (s.gateway.kind === GatewayKind.TRY) return !this.g.inRoom && !this.g.labOn(lab);
     return !this.g.inRoom || this.g.labOn(lab);
   };
 
@@ -156,7 +178,7 @@ export class Gateways {
       purpose: MarkPurpose.GATEWAY,
       x: s.x,
       z: s.z,
-      radiusM: GATEWAY_REACH_M,
+      radiusM: siteReachM(s),
     }));
   }
 
@@ -177,6 +199,7 @@ export class Gateways {
       isIn = s === this.active?.site;
     const { player } = this.g;
     return {
+      // only a mode's gateway is ever the one you're in
       label: !hasMode(gateway)
         ? gateway.enter
         : isIn
@@ -184,7 +207,7 @@ export class Gateways {
           : gateway.note
             ? NOTES[gateway.note].readLabel // a note's: a reading verb
             : gateway.enter,
-      run: 'gateway',
+      run: PRESS_LINE,
       mark: gatewayMark(s),
       distM: Math.hypot(s.x - player.x, s.z - player.z),
       notes: gateway.lab && !isIn ? [{ kind: PromptNoteKind.TAG, text: LAB_TAB_TITLE }] : undefined,
@@ -229,8 +252,9 @@ export class Gateways {
 
   /**
    * Gripen!, a knock-out or R: the mode ends where you are put, with its host's laugh when you were caught, unless
-   * they're away. A mode with no gateway is tidied here by its end lines (police-chase's god mode off), as nothing else
-   * of it would; not its leave lines, as this runs inside the bust or the respawn, which clear the stars themselves.
+   * they're away. Walking off from a mode that is kept near a place ends it the same way. A mode with no gateway is
+   * tidied here by its end lines (police-chase's god mode off), as nothing else of it would; not its leave lines, as
+   * this runs inside the bust or the respawn, which clear the stars themselves.
    */
   end(caught = false) {
     const mode = this.active;
@@ -315,16 +339,23 @@ export class Gateways {
 
   /**
    * A few times a second: a gateway's way in, once its mode's code is in (a lab's after the page is back from its
-   * reload), or once its notice has closed. Dropped if you walked off from where it was asked for meanwhile.
+   * reload), or once its notice has closed. Dropped if you walked off from where it was asked for meanwhile (a panel:
+   * from its site). Also ends a mode you have gone too far from (`keptWithin`).
    */
   update() {
+    const kept = this.active?.site?.gateway.keptWithin,
+      you = this.g.game.ride ?? this.g.player;
+    if (kept && Math.hypot(you.x - kept.x, you.z - kept.z) > kept.radiusM) this.end(true);
     const s = this.pending,
       lab = s?.gateway.lab;
     if (!s || !this.g.game.started) return;
     const { player } = this.g;
     // where it was asked for, or after a reload, where you start: the way in runs wherever that is
     this.pendingAt ??= { x: player.x, z: player.z };
-    const left = Math.hypot(this.pendingAt.x - player.x, this.pendingAt.z - player.z) > PENDING_LEFT_M;
+    const left =
+      s.gateway.kind === GatewayKind.PANEL
+        ? !atPanel(s, player.x, player.z)
+        : Math.hypot(this.pendingAt.x - player.x, this.pendingAt.z - player.z) > PENDING_LEFT_M;
     const loaded = !left && this.g.modeLoaded(s.gateway.id),
       failed = !left && !loaded && this.failed(s);
     if (!left && !loaded && !failed) return;
@@ -411,7 +442,24 @@ export class Gateways {
 
   private enter(s: GatewaySite) {
     if (!siteHasMode(s)) {
-      if (!hasMode(s.gateway)) this.g.toast(s.gateway.says, 3.5); // its lab is on now: nothing to go into, only what there is to try
+      const { gateway } = s;
+      if (gateway.kind === GatewayKind.TRY) {
+        this.g.toast(gateway.says, 3.5); // its lab is on now: nothing to go into, only what there is to try
+        return;
+      }
+      // a panel: its lines open it, and a mode you're in goes on behind it. You turn the way the site faces first, your
+      // back to what it opens (the salon’s closet), as the panel's camera stands in front of you: facing it, the camera would be in its doors
+      const { x, z } = this.g.player;
+      if (!atPanel(s, x, z)) return;
+      // refused, you stay as you were: not turned from it, nor taken off a bike, for nothing
+      const why = this.g.panelRefusal?.(gateway.id);
+      if (why) {
+        this.g.toast(why, 2.5);
+        return;
+      }
+      this.g.standAt(x, z, s.h);
+      const stopped = this.run(gateway.lines);
+      if (stopped) this.g.toast(stopped.split('\n').at(-1)!, 2.5);
       return;
     }
     const mode = siteMode(s);
