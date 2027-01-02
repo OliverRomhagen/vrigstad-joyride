@@ -286,7 +286,8 @@ export const heardAsShot = (weapon: Weapon) => firesShot(weapon) && !('suppresse
 
 // A player's own builds of a gun (the gun bench, #511): each build that isn't its gun's default gets a row of its own,
 // made once, after WEAPONS's, so a shot still names its weapon by one index and every rule reads its row as before. The
-// rows are this page's own: a room sends no weapon (net/), so nobody else needs them
+// rows are this page's own: a room sends a weapon's id, drawn as its gun as it comes (net/room-shots.ts), never a
+// build, so nobody else needs them
 const FITTED: Weapon[] = [];
 const fittedByKey = new Map<string, number>();
 

@@ -17,7 +17,7 @@ import Triangle from '@lucide/svelte/icons/triangle';
 import Zap from '@lucide/svelte/icons/zap';
 import type { Object3D } from 'three';
 import { clamp, wrap } from '#world/math';
-import type { Rnd } from '#world/random';
+import { makeRnd, type Rnd } from '#world/random';
 import type { WeaponSound } from './audio/weapon-sound';
 import { CarMode, NO_FLAT, type Wheel } from './cars';
 import { choice, command, optional, toggle } from './command-args';
@@ -393,6 +393,7 @@ type FlyingShot = Shot & {
   isTracer: boolean; // yours, fired in first person from the gun drawn before your eyes (FP_TRACER_S)
   reLitM?: number; // a homing pea's bright trail left to draw, since it locked onto a new target off a bounce (m)
   hurtsYouHp?: number; // not yours, and it hits you (an arena bot's, fireAtYou): the health a hit takes (HP); 0 or none for every other
+  isFriends: boolean; // a friend's in a multiplayer room (fireFriends): drawn and heard where it lands, and harms nothing here
 };
 
 /** you as a shot that can hit you sees you (ShotWorld.you): a person's height and radius (m) at your body's size 1 */
@@ -506,6 +507,11 @@ export interface PickadollDeps {
   /** you fired a gun's shot, a crime for whoever sees it, and for whoever hears it when `heard` (heardAsShot): the witnesses' deed (#34) */
   shotFired?(heard: boolean): void;
   /**
+   * you fired a pull of `weapon`'s trigger, of `ammo`, from (x, y, z) (m) along yaw (from north) and pitch (rad): the
+   * others in a multiplayer room see it (lab multiplayer, net/room-shots.ts)
+   */
+  firedShot?(weapon: WeaponId, ammo: AmmoId, x: number, y: number, z: number, yaw: number, pitch: number): void;
+  /**
    * something you threw where it is a crime went off at (x, z) (m), thrown `thrownAgoS` ago (a grenade): a crime for
    * whoever sees or hears it, as a shot (WitnessLab.blast, #34)
    */
@@ -549,7 +555,8 @@ export class Pickadoll {
   private readonly shots: FlyingShot[] = [];
   private readonly you = { x: 0, z: 0, baseY: 0, tallM: YOU_TALL_M, radiusM: YOU_RADIUS_M };
   private readonly spareShots: FlyingShot[] = []; // landed, to be fired again
-  private othersInAir = 0; // of the shots, other players' toys' (OTHERS_SHOTS_MAX)
+  private othersInAir = 0; // of the shots, other players' toys' and friends' (OTHERS_SHOTS_MAX)
+  private readonly friendsRnd = makeRnd(1305); // friends' shots' spread and colours, apart from the game's rolls (fireFriends)
   private readonly dancers: { npc: Npc; leftS: number }[] = [];
   private readonly staggering: { npc: Npc; leftS: number; hopS: number; dx: number; dz: number }[] = []; // hopS: the stumble's time so far by the frame's clock, for a hop as smooth as the screen
   private readonly spikes: Spike[] = [];
@@ -1917,7 +1924,13 @@ export class Pickadoll {
       } else if (step === ShotStep.FLYING) {
         // without room for every smaller one it flies on whole: each carries only its share, so fewer would hit for less.
         // It is still in the pool while they go in
-        if (!shouldScatter(s, this.world, dt) || this.shots.length + gunAt(s.weapon).scatterInto > SHOTS_MAX) continue;
+        // others' shots keep to their share of the air (OTHERS_SHOTS_MAX), a friend's too, so theirs never crowd out yours
+        const into = gunAt(s.weapon).scatterInto;
+        if (
+          !shouldScatter(s, this.world, dt) ||
+          !hasRoomFor(this.shots.length + into - 1, this.othersInAir + (s.isMine ? 0 : into - 1), s.isMine, SHOTS_MAX)
+        )
+          continue;
         this.scatter(s); // it splits where it is, into smaller ones that rain on; it is gone itself
       } else if (step === ShotStep.HIT) {
         const hit = this.hit;
@@ -2096,6 +2109,7 @@ export class Pickadoll {
       fromToy: true,
       hitsPlanes: false,
       isTracer: false,
+      isFriends: false,
     };
     s.x = shot.x;
     s.y = shot.y;
@@ -2123,6 +2137,7 @@ export class Pickadoll {
     s.hitsPlanes = s.fromToy && hitsPlanes;
     s.isTracer = false;
     s.hurtsYouHp = 0;
+    s.isFriends = false;
     if (!isMine) this.othersInAir++;
     this.shots.push(s);
     if (flare?.sound) this.g.sounds.firedOwn(flare.sound, shot.x, shot.y, shot.z);
@@ -2148,6 +2163,89 @@ export class Pickadoll {
     const was = this.shots.length;
     this.fireFrom(shot, 1, seed, AmmoId.GEGGA, false);
     if (this.shots.length > was) this.shots[this.shots.length - 1].hurtsYouHp = hurtHp; // none when the air was full
+  }
+
+  /**
+   * Fires a pull of a friend's trigger in a multiplayer room (net/room-shots.ts): `weapon`'s pellets of `ammo` from
+   * (x, y, z) along yaw and pitch (rad), each with its spread and the speed (vx, vz) (m/s) of `car`, the car they fire
+   * from, which they pass through, and its puff and its sound, as theirs looked. They fly and splat as yours do, in the
+   * share of the air kept for others' shots (OTHERS_SHOTS_MAX), and harm nothing here (landFriends). A hook, which only
+   * its own player draws, fires nothing.
+   */
+  fireFriends(
+    weapon: WeaponId,
+    ammo: AmmoId,
+    x: number,
+    y: number,
+    z: number,
+    yaw: number,
+    pitch: number,
+    vx: number,
+    vz: number,
+    car: RenderedCar | null,
+  ) {
+    if (!hasRoomFor(this.shots.length, this.othersInAir, false, SHOTS_MAX)) return; // the air is full of others' shots
+    const index = WEAPONS.findIndex(w => w.id === weapon),
+      gun: Weapon | undefined = WEAPONS[index];
+    if (!gun || 'hook' in gun) return;
+    const rnd = this.friendsRnd,
+      // an ammo the weapon doesn't fire is drawn as the first it does, whatever the friend's game said: caltrops as
+      // caltrops (ammoFor, as the wheel picks)
+      ammoAt = Math.max(
+        0,
+        ammoFor(
+          gun,
+          AMMOS.findIndex(a => a.id === ammo),
+        ),
+      );
+    let last: FlyingShot | null = null;
+    for (let i = 0; i < gun.pellets && hasRoomFor(this.shots.length, this.othersInAir, false, SHOTS_MAX); i++) {
+      const s = this.spareShots.pop() ?? {
+        ...this.flown,
+        seed: 0,
+        ammo: ammoAt,
+        from: null,
+        sizeK: 1,
+        isMine: false,
+        fromToy: false,
+        hitsPlanes: false,
+        isTracer: false,
+        isCrime: false, // a friend's: no crime of yours
+        isFriends: true,
+      };
+      aimShot(gun, yaw, pitch, rnd() * 2 - 1, rnd() * 2 - 1, s);
+      s.vx += vx;
+      s.vz += vz;
+      s.x = x;
+      s.y = y;
+      s.z = z;
+      s.ageS = s.bounced = s.lifeS = 0;
+      s.lying = false;
+      s.scattered = false;
+      s.weapon = index;
+      s.from = car;
+      s.seed = rnd();
+      s.ammo = ammoAt;
+      s.sizeK = 1;
+      s.isMine = false;
+      s.fromToy = false;
+      s.hitsPlanes = false;
+      s.isTracer = false;
+      s.hurtsYouHp = 0;
+      s.isCrime = false;
+      s.isFriends = true;
+      this.othersInAir++;
+      this.shots.push(s);
+      last = s;
+    }
+    if (!last) return;
+    this.g.sounds.fired(gun.id, x, y, z);
+    if ('suppressed' in gun && gun.suppressed) return; // no puff, as theirs left none
+    const cp = Math.cos(pitch),
+      dx = Math.sin(yaw) * cp,
+      dy = Math.sin(pitch),
+      dz = -Math.cos(yaw) * cp;
+    this.g.fx.puff(x, y, z, dx, dy, dz, puffOf(gun), this.colourOf(last));
   }
 
   // you, for the shots that can hit you: where you stand and how tall
@@ -2545,6 +2643,7 @@ export class Pickadoll {
         fromToy: false,
         hitsPlanes: false,
         isTracer: false,
+        isFriends: false,
       };
       aimShot(weapon, yaw, pitch, rnd() * 2 - 1, rnd() * 2 - 1, s);
       s.vx += cvx;
@@ -2565,6 +2664,7 @@ export class Pickadoll {
       s.fromToy = false;
       s.hitsPlanes = false;
       s.isTracer = isTracer;
+      s.isFriends = false;
       this.shots.push(s);
       if ('hook' in weapon) {
         // a new hook lets go of the last one
@@ -2576,6 +2676,9 @@ export class Pickadoll {
     this.fired++;
     // a suppressor's shot makes no bang, for you as for anyone: its muffled thud waits on Tysta Tora's sound (#1769)
     if (!('suppressed' in weapon)) this.g.sounds.fired(weapon.id, this.muzzle.x, this.muzzle.y, this.muzzle.z);
+    // the others in a room see it (lab multiplayer): as its gun as it comes, not this player's own build. Not a hook,
+    // whose line runs from a hand they don't draw
+    if (!('hook' in weapon)) this.g.firedShot?.(weapon.id, AMMOS[ammo].id, from.x, from.y, from.z, yaw, pitch);
     if (firesShot(weapon)) {
       const heard = heardAsShot(weapon);
       if (heard)
@@ -2734,11 +2837,13 @@ export class Pickadoll {
   // a flare's shot goes off where it lands: a pop of its paint, and shards of it thrown out all round, up off what it hit,
   // that splat about the spot. Small shots of their own, not a scatter's shares: each pushes as a small one does
   private shatter(s: FlyingShot, n: number, hit: ShotHit) {
-    const { rnd, fx } = this.g,
+    const { fx } = this.g,
+      rnd = s.isFriends ? this.friendsRnd : this.g.rnd, // a friend's rolls apart from the game's
       colour = this.colourOf(s);
     this.g.sounds.shattered(hit.x, hit.y, hit.z);
     fx.puff(hit.x, hit.y, hit.z, hit.nx, hit.ny, hit.nz, SHATTER_POP_M * s.sizeK, colour);
-    for (let k = 0; k < n && this.shots.length < SHOTS_MAX; k++) {
+    // others' shards keep to their share of the air (OTHERS_SHOTS_MAX), so they never crowd out your shots
+    for (let k = 0; k < n && hasRoomFor(this.shots.length, this.othersInAir, s.isMine, SHOTS_MAX); k++) {
       const c = this.spareShots.pop() ?? {
           ...this.flown,
           seed: 0,
@@ -2750,6 +2855,7 @@ export class Pickadoll {
           fromToy: false,
           hitsPlanes: false,
           isTracer: false,
+          isFriends: false,
         },
         a = ((k + rnd() * SHARD_JITTER) / n) * Math.PI * 2,
         out = SHARD_MS[0] + rnd() * (SHARD_MS[1] - SHARD_MS[0]);
@@ -2780,6 +2886,7 @@ export class Pickadoll {
       c.isTracer = false;
       c.sizeK = s.sizeK * SHARD_SIZE_K;
       c.isMine = s.isMine;
+      c.isFriends = s.isFriends;
       c.isCrime = s.isCrime;
       if (!c.isMine) this.othersInAir++;
       this.shots.push(c);
@@ -2788,8 +2895,9 @@ export class Pickadoll {
 
   // a shot splits where it is into its weapon's scatterInto smaller ones, which keep its ammo and rain on
   private scatter(s: FlyingShot) {
-    const { rnd } = this.g;
-    for (let k = 0; k < gunAt(s.weapon).scatterInto && this.shots.length < SHOTS_MAX; k++) {
+    const rnd = s.isFriends ? this.friendsRnd : this.g.rnd; // a friend's rolls apart from the game's
+    const into = gunAt(s.weapon).scatterInto;
+    for (let k = 0; k < into && hasRoomFor(this.shots.length, this.othersInAir, s.isMine, SHOTS_MAX); k++) {
       const c = this.spareShots.pop() ?? {
         ...this.flown,
         seed: 0,
@@ -2801,6 +2909,7 @@ export class Pickadoll {
         fromToy: false,
         hitsPlanes: false,
         isTracer: false,
+        isFriends: false,
       };
       scatterSpeed(s, rnd, c);
       c.x = s.x;
@@ -2819,6 +2928,7 @@ export class Pickadoll {
       c.fromToy = s.fromToy;
       c.hitsPlanes = s.hitsPlanes;
       c.isTracer = false;
+      c.isFriends = s.isFriends;
       if (!c.isMine) this.othersInAir++;
       this.shots.push(c);
     }
@@ -2833,8 +2943,9 @@ export class Pickadoll {
       splat = effectOf(ammo, EffectKind.SPLAT),
       sized = sizedShot(weapon, s.sizeK, this.sized), // the weapon's own at sizeK 1
       splatM = sized.splatM * (splat?.sizeK ?? 0);
-    // a shard's landing is part of its shot's shatter, which sounds as one spatter, and so is its shot's own
-    if (!s.isShard && !s.flare?.shatterInto)
+    // a shard's landing is part of its shot's shatter, which sounds as one spatter, and so is its shot's own. A
+    // friend's on a person is silent: it knocks nobody over here, nor paints them, so a thud or a splat would be a lie
+    if (!s.isShard && !s.flare?.shatterInto && !(s.isFriends && hit.kind === HitKind.PERSON))
       this.g.sounds.landed(
         weapon.id,
         ammo.id,
@@ -2848,6 +2959,7 @@ export class Pickadoll {
         !!s.flare,
       );
     if (hit.fliesOn && weapon.fuseS) return; // a grenade only bounces and lies until its fuse runs out
+    if (s.isFriends) return this.landFriends(s, hit, splat ? splatM : 0, colour);
     // a crime to whoever it hits, or sees or hears it go off: your gun's shot, or your blast (a grenade). Not a toy's, nor
     // another player's, nor a throw that doesn't go off (a fotangel)
     const isYourCrime = s.isMine && !s.fromToy && (firesShot(weapon) || weapon.blastM > 0);
@@ -3016,12 +3128,41 @@ export class Pickadoll {
       if (c !== car && c !== this.sittingIn && blastPush(hit.x, hit.z, weapon.blastM, c.x, c.z, push))
         this.hitCar(c, ammo, push.dx, push.dz, knockbackNs * BLAST_SHARE, sized.damage * share * BLAST_SHARE);
     const spatter = effectOf(ammo, EffectKind.SPATTER);
-    for (let i = 0; spatter && i < spatter.drops; i++) {
+    if (spatter) this.spatter(hit, weapon, spatter.drops, colour, rnd);
+  }
+
+  // a friend's shot landed (fireFriends): only its paint, where it stays put, and its blast's spatter. It hurts, knocks,
+  // dents, punctures, drops a fotangel on and moves nothing: each game's people, cars and props are its own, and a hit
+  // on another player waits for the room's host to settle it (#1305)
+  private landFriends(s: FlyingShot, hit: ShotHit, splatM: number, colour: string) {
+    const { fx } = this.g,
+      rnd = this.friendsRnd,
+      weapon = gunAt(s.weapon),
+      ammo = AMMOS[s.ammo];
+    if (effectOf(ammo, EffectKind.SPIKES)) return;
+    if (splatM > 0) {
+      const car = hit.kind === HitKind.CAR ? this.world.cars[hit.target] : null,
+        board =
+          hit.kind === HitKind.PROP && this.g.physics?.isTarget(hit.target) ? this.g.targetMesh(hit.target) : null,
+        block = hit.kind === HitKind.WALL && hit.target >= 0 ? this.g.blockMesh?.(hit.target) : null;
+      if (car) fx.splatOn(car.mesh, hit, splatM, colour, s.seed);
+      else if (board) fx.splatOn(board, hit, splatM, colour, s.seed);
+      else if (block) fx.splatOn(block, hit, splatM, colour, s.seed);
+      else if (hit.kind === HitKind.GROUND || hit.kind === HitKind.WALL) fx.splat(hit, splatM, colour, s.seed);
+    }
+    const spatter = weapon.blastM ? effectOf(ammo, EffectKind.SPATTER) : undefined;
+    if (spatter) this.spatter(hit, weapon, spatter.drops, colour, rnd);
+  }
+
+  // a blast's spatter: `drops` splats of `colour` on the ground round the hit, out to the blast's radius, rolled from
+  // `rnd` (the game's, or friends' shots' own stream)
+  private spatter(hit: ShotHit, weapon: Weapon, drops: number, colour: string, rnd: Rnd) {
+    for (let i = 0; i < drops; i++) {
       const a = rnd() * Math.PI * 2,
         reach = weapon.blastM * (DROP_REACH_K[0] + rnd() * (DROP_REACH_K[1] - DROP_REACH_K[0])),
         x = hit.x + Math.cos(a) * reach,
         z = hit.z + Math.sin(a) * reach;
-      fx.splat(
+      this.g.fx.splat(
         { kind: HitKind.GROUND, x, y: this.g.world.groundAt(x, z), z, nx: 0, ny: 1, nz: 0 },
         weapon.splatM * (DROP_SIZE_K[0] + rnd() * (DROP_SIZE_K[1] - DROP_SIZE_K[0])),
         colour,

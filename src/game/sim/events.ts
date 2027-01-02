@@ -12,7 +12,9 @@
 // every number finite, and small (EVENT_MAX_BYTES): events ride in their owner's message of each tick, never in one of
 // their own. A string field that is only this game's own to read says so in its declaration's `localOnly`.
 
+import { AMMOS, type AmmoId } from './ammo';
 import { RadioEvent } from './police-radio';
+import { WEAPONS, type WeaponId } from './shots';
 
 /**
  * Who sees an event in a multiplayer room. Declared for every event, with no default: a room is one village (#737), so
@@ -65,10 +67,46 @@ export interface Caught {
   readonly z: number;
 }
 
+/**
+ * A player fired one or more shots of a weapon: seen and heard by the others in a room, who draw them (net/room-shots.ts)
+ * and take no harm from them yet. An automatic weapon fires far more shots a second than a room sends events, so one
+ * event holds every pull of the trigger in a short stretch (net/room-shots.ts SHOT_EVENT_GAP_MS): the first, the last,
+ * and how many fired evenly between them. A single shot is one event with `shots` 1. Where each left is measured from
+ * where the player's snapshot puts them (their car's middle, when they drive), so the others fire it from where they
+ * draw them, which is a little in the past.
+ */
+export interface ShotFired {
+  /** the weapon, as its default build: a player's own build from the gun bench is drawn as its gun as it comes */
+  readonly weapon: WeaponId;
+  /** the ammo it fired, for its colour and its splat */
+  readonly ammo: AmmoId;
+  /** the pulls of the trigger, 1 to SHOTS_PER_EVENT_MAX: each fires its weapon's pellets */
+  readonly shots: number;
+  /** ms from the first to the last, 0 for one, at most SHOT_SPAN_MAX_MS */
+  readonly spanMs: number;
+  /**
+   * where the first left (m, to 0.1 m, within SHOT_FROM_MAX_M): east and south of the player as their snapshot has
+   * them, and up from the ground under them; and which way it was aimed: yaw from north, as a car's heading, and pitch
+   * above the horizon (rad, to 0.001)
+   */
+  readonly dx: number;
+  readonly dy: number;
+  readonly dz: number;
+  readonly yaw: number;
+  readonly pitch: number;
+  /** the same for the last; the ones between are drawn between the two */
+  readonly endDx: number;
+  readonly endDy: number;
+  readonly endDz: number;
+  readonly endYaw: number;
+  readonly endPitch: number;
+}
+
 /** Every event's payload, by its name (kebab-case, past tense). */
 export interface GameEventPayloads {
   'star-added': StarAdded;
   caught: Caught;
+  'shot-fired': ShotFired;
 }
 export type GameEventName = keyof GameEventPayloads;
 
@@ -91,6 +129,26 @@ const FINE_MAX_KR = 10_000_000;
 const RADIO_EVENTS: ReadonlySet<unknown> = new Set(Object.values(RadioEvent));
 const isWhole = (v: unknown, min: number, max: number): v is number =>
   typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+const isWithin = (v: unknown, min: number, max: number): v is number =>
+  typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
+
+/** The most pulls of the trigger one `shot-fired` holds: a minigun fires about eleven in its stretch (net/room-shots.ts). */
+export const SHOTS_PER_EVENT_MAX = 32;
+/** The longest stretch one `shot-fired` covers (ms): more than its sender's stretch, for a slow frame. */
+export const SHOT_SPAN_MAX_MS = 1000;
+const WEAPON_IDS: ReadonlySet<unknown> = new Set(WEAPONS.map(w => w.id)),
+  AMMO_IDS: ReadonlySet<unknown> = new Set(AMMOS.map(a => a.id));
+// π and π/2, rounded up to the milliradian the sender rounds an aim to: it sends yaw within -π..π
+const YAW_MAX_RAD = Math.ceil(Math.PI * 1000) / 1000,
+  PITCH_MAX_RAD = Math.ceil((Math.PI / 2) * 1000) / 1000;
+/** The farthest a shot leaves from its player (m), each way: a muzzle is within a few metres of them, or of their car's middle. */
+export const SHOT_FROM_MAX_M = 50;
+const isFrom = (x: unknown, y: unknown, z: unknown) =>
+  isWithin(x, -SHOT_FROM_MAX_M, SHOT_FROM_MAX_M) &&
+  isWithin(y, -SHOT_FROM_MAX_M, SHOT_FROM_MAX_M) &&
+  isWithin(z, -SHOT_FROM_MAX_M, SHOT_FROM_MAX_M);
+const isAim = (yaw: unknown, pitch: unknown) =>
+  isWithin(yaw, -YAW_MAX_RAD, YAW_MAX_RAD) && isWithin(pitch, -PITCH_MAX_RAD, PITCH_MAX_RAD);
 
 /** Every event, declared once: a new one doesn't typecheck until it is here, with its reach. */
 export const GAME_EVENTS = {
@@ -110,6 +168,35 @@ export const GAME_EVENTS = {
       isWhole(p.x, -AT_MAX_M, AT_MAX_M) &&
       isWhole(p.z, -AT_MAX_M, AT_MAX_M)
         ? { stars: p.stars, fineKr: p.fineKr, x: p.x, z: p.z }
+        : null,
+  },
+  'shot-fired': {
+    reach: Reach.ROOM,
+    read: p =>
+      WEAPON_IDS.has(p.weapon) &&
+      AMMO_IDS.has(p.ammo) &&
+      isWhole(p.shots, 1, SHOTS_PER_EVENT_MAX) &&
+      isWhole(p.spanMs, 0, SHOT_SPAN_MAX_MS) &&
+      isFrom(p.dx, p.dy, p.dz) &&
+      isAim(p.yaw, p.pitch) &&
+      isFrom(p.endDx, p.endDy, p.endDz) &&
+      isAim(p.endYaw, p.endPitch)
+        ? {
+            weapon: p.weapon as WeaponId,
+            ammo: p.ammo as AmmoId,
+            shots: p.shots,
+            spanMs: p.spanMs,
+            dx: p.dx as number,
+            dy: p.dy as number,
+            dz: p.dz as number,
+            yaw: p.yaw as number,
+            pitch: p.pitch as number,
+            endDx: p.endDx as number,
+            endDy: p.endDy as number,
+            endDz: p.endDz as number,
+            endYaw: p.endYaw as number,
+            endPitch: p.endPitch as number,
+          }
         : null,
   },
 } as const satisfies { readonly [K in GameEventName]: EventDeclaration<K> };
