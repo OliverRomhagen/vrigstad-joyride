@@ -437,17 +437,16 @@ describe('a shot that lands on someone lying on the ground', () => {
     const inner = p as unknown as {
       weapon: number;
       catchHook(hit: object, riding: null): void;
-      reelIn(dt: number, car: null): void;
     };
     inner.weapon = WEAPONS.findIndex(w => w.id === WeaponId.ENTRAHAKEN);
     inventory.held = WeaponId.ENTRAHAKEN; // in your hands
     // a canopy's underside 5 m up, 6 m ahead
     inner.catchHook({ kind: HitKind.WALL, x: 0, y: 5, z: -6, nx: 0, ny: -1, nz: 0, target: -1 }, null);
-    for (let t = 0; t < 2 && !p.state.hanging; t += 1 / 60) inner.reelIn(1 / 60, null);
+    for (let t = 0; t < 2 && !p.state.hanging; t += 1 / 60) p.pullOnLine(1 / 60);
     expect(p.state.hanging).toBe(true);
     const at = { ...player };
     player.y -= 0.5; // a step's gravity in between
-    inner.reelIn(1 / 60, null);
+    p.pullOnLine(1 / 60);
     expect(player.y).toBeCloseTo(at.y); // held where the reel left him
     expect(p.takeSpace()).toBe(true);
     expect(player.vy).toBeGreaterThan(0); // the little hop he lets go with
@@ -461,19 +460,18 @@ describe('a shot that lands on someone lying on the ground', () => {
     const inner = p as unknown as {
       weapon: number;
       catchHook(hit: object, riding: null): void;
-      reelIn(dt: number, car: null): void;
     };
     inner.weapon = WEAPONS.findIndex(w => w.id === WeaponId.ENTRAHAKEN);
     inventory.held = WeaponId.ENTRAHAKEN;
     inner.catchHook({ kind: HitKind.WALL, x: 0, y: 12, z: -20, nx: 0, ny: -1, nz: 0, target: -1 }, null);
-    for (let i = 0; i < 20; i++) inner.reelIn(1 / 60, null); // a third of a second: on the way
+    for (let i = 0; i < 20; i++) p.pullOnLine(1 / 60); // a third of a second: on the way
     expect(p.state.reeling).toBe(true);
     const at = { x: player.x, y: player.y, z: player.z };
     expect(at.y).toBeGreaterThan(0);
     expect(p.takeSpace()).toBe(true);
     expect(p.state.reeling).toBe(false);
     expect(player.vy).toBe(0); // no hop: he drops from where he was
-    inner.reelIn(1 / 60, null);
+    expect(p.pullOnLine(1 / 60)).toBe(false); // the step walks him and lets him fall again
     expect(player).toMatchObject(at); // nothing pulls him on
   });
 
