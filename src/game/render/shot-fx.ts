@@ -6,7 +6,7 @@ import { HitKind, SHOTS_MAX, type Shot, type ShotHit } from '#game/sim/shots';
 import { SPIKES_MAX } from '#game/sim/spikes';
 import { ColourCache, col } from '#world/three-legacy';
 import { CelBlades, HOT } from './cel-shapes';
-import { GlowLook, glowOpacity, STEP_S, WARM_AT } from './drift-look';
+import { STEP_S } from './drift-look';
 import { VIEW_ORDER } from './gun-view';
 import { INK_COLOR } from './ink-flag';
 
@@ -51,8 +51,8 @@ const TRAIL_GAP_M = 0.5, // a ball about this far apart along the way: one a fra
   TRAIL_BRIGHT_K = 0.85, // or larger, on the new line a pea locked onto off a bounce (at 1 the newest dot pokes through the pea),
   TRAIL_BRIGHT_PALE = 0.75; // and paled further, towards white: lighter, whatever its hue
 // the cel-shaded flash and impacts (docs/plans/cel-fx.md), on twos as the drift's sparks are: four blades out of the
-// muzzle for two steps, fanned round the barrel's axis, with a halo (a round core where they met read as a ball stuck on
-// the barrel, so the blades stand alone); and three small blades off where any
+// muzzle for two steps, fanned round the barrel's axis, alone: a round core where they met read as a ball stuck on the
+// barrel, and a soft halo round them added little; and three small blades off where any
 // round stops, with no glow (sparks only for now: a paint ring out of the splat was tried and didn't read). All inked as
 // the drift's sparks are: the game's thread is paint, so only the boost's fire keeps the dark red rim
 // four blades, white on the first step and the round's paint on the second, read calmer than five in alternating
@@ -64,10 +64,7 @@ const FLASH_BLADES = 4,
   FLASH_LEN_M = 0.22,
   FLASH_THICK_M = 0.03,
   FLASH_STEPS = 2,
-  FLASH_FAN_RAD = 0.45, // each blade this far off the barrel's axis
-  FLASH_HALO_M = 0.5,
-  FLASH_HALO_OPACITY = [0.2, 0.5], // by day, in the dark
-  HALOS_MAX = 4;
+  FLASH_FAN_RAD = 0.45; // each blade this far off the barrel's axis
 // the draft's sparks flew off at 2 to 4 m/s: held still at the hit, at its 0.13 m, none could be seen from the firing line.
 // A paint round's chips are its paint; a hard round's (pang) go white to orange
 const CHIPS = 3,
@@ -131,19 +128,6 @@ export interface ShotFxDeps {
   readonly jolt: Readonly<{ x: number; y: number; z: number }>; // m the game's camera shakes this frame (camera-rig.ts)
   viewHeightPx(): number; // how tall the picture is drawn, in device pixels: a shot keeps SHOT_MIN_PX of it
   viewScale(): number; // the scale first person's gun is drawn at (GunView.scale): your own flash there is drawn at it
-  glow(): boolean; // the "Spark and fire glow" setting: the muzzle flash's halo
-  dark(): number; // how dark it is, 0 by day to 1 at night: the halo is strongest in the dark
-}
-
-/**
- * A muzzle's halo: shown from `bornS`, the effects' own clock (s), `off` from the barrel it rides with, if any, and with
- * `turn`, the way that barrel points, that far out along it.
- */
-interface CelShown {
-  bornS: number;
-  ride: Readonly<{ x: number; y: number; z: number }> | null;
-  turn: Readonly<{ x: number; y: number; z: number }> | null;
-  off: THREE.Vector3;
 }
 
 /** A box someone lying down is drawn with, for a splat to sit on one of its faces (RagdollMeshes.partNear). */
@@ -255,13 +239,11 @@ export class ShotFx {
   private celS = 0; // the cel-shaded flash and impacts' own clock (s), which their steps count
   private celWarmed = false; // whether the first frame has drawn them once, unseen (drift-look.ts WARM_AT)
   private readonly blades: CelBlades;
-  private readonly halos: (CelShown & { halo: THREE.Sprite })[] = [];
   private readonly nearBlades: CelBlades; // your own flash in first person, over the gun drawn before your eyes
   private readonly flashGate = new FlashGate();
   private readonly flashColours = new Map<string, readonly THREE.Color[]>(); // a flash's steps, by its round's colour
   private readonly calmFlashColours = new Map<string, readonly THREE.Color[]>(); // and with less motion: one colour
   private readonly chipColours = new Map<string, readonly THREE.Color[]>(); // a paint round's chips, by its paint
-  private nextHalo = 0;
   /** splats left so far, the painted-over ones included */
   splatted = 0;
 
@@ -277,13 +259,6 @@ export class ShotFx {
     nearOrder.renderOrder = VIEW_ORDER + 1;
     g.scene.add(nearOrder);
     this.nearBlades = new CelBlades(nearOrder, FLASH_BLADES * 2, FLASH_NEAR_SIDES, ink);
-    const glowLook = new GlowLook(document);
-    for (let i = 0; i < HALOS_MAX; i++) {
-      const halo = glowLook.halo(col(HOT.ORANGE));
-      halo.visible = false;
-      g.scene.add(halo);
-      this.halos.push({ bornS: -Infinity, halo, ride: null, turn: null, off: new THREE.Vector3() });
-    }
     const max = g.coarse ? SPLATS_MAX_COARSE : SPLATS_MAX;
     this.stuckMax = g.coarse ? STUCK_MAX_COARSE : STUCK_MAX;
     this.shots = new THREE.InstancedMesh(
@@ -506,33 +481,17 @@ export class ShotFx {
     this.trailMesh.visible = true;
   }
 
-  // the flash's blades and halos and the chips, on the effects' own clock, each a step at a time
+  // the flash's blades and the chips, on the effects' own clock, each a step at a time
   private drawCel(dt: number) {
     this.celS += dt;
     if (!this.celWarmed) {
       this.celWarmed = true;
       this.blades.warm();
       this.nearBlades.warm();
-      for (const { halo } of this.halos) {
-        halo.position.copy(WARM_AT);
-        halo.material.opacity = 0; // clear: drawn nearer the camera, a halo could reach out of the ground
-        halo.visible = true;
-      }
       return;
     }
     this.blades.update(this.celS, this.g.calmMotion.matches);
     this.nearBlades.update(this.celS);
-    const step = Math.floor(this.celS / STEP_S);
-    const dark = this.g.dark();
-    for (const h of this.halos) {
-      h.halo.visible = step - Math.floor(h.bornS / STEP_S) < FLASH_STEPS && this.g.glow();
-      if (!h.halo.visible) continue;
-      h.halo.material.opacity = glowOpacity(dark, FLASH_HALO_OPACITY[0], FLASH_HALO_OPACITY[1]);
-      if (h.turn && h.ride) {
-        const out = h.off.length();
-        h.halo.position.set(h.ride.x + h.turn.x * out, h.ride.y + h.turn.y * out, h.ride.z + h.turn.z * out);
-      } else if (h.ride) h.halo.position.set(h.ride.x, h.ride.y, h.ride.z).add(h.off);
-    }
   }
 
   private fadeTrail(dt: number) {
@@ -720,11 +679,10 @@ export class ShotFx {
   /**
    * A shot leaves `shooter`'s muzzle at (x, y, z) along (dx, dy, dz), a unit vector: four inked blades fanned round the
    * barrel's axis for FLASH_STEPS, white and then `colour` (the round's, paled), drawn `k` times their own size (0.6 to
-   * 1.4, flashScale; the fan's angle and the halo keep theirs), and a halo in that colour when the glow setting is on. With `ride`, the barrel, moved every frame,
-   * it goes where the gun goes rather than hanging where the shot left, and with `turn`, the way the barrel points, also
-   * every frame, it turns with the gun as you aim and it kicks. `isNear` is your own in first person: at the
-   * gun's scale there (viewScale), drawn over it, and with no halo, which so close would cover the view. One a step at
-   * most for each `shooter` (FlashGate).
+   * 1.4, flashScale; the fan's angle keeps its own). With `ride`, the barrel, moved every frame, it goes where the gun
+   * goes rather than hanging where the shot left, and with `turn`, the way the barrel points, also every frame, it turns
+   * with the gun as you aim and it kicks. `isNear` is your own in first person: at the gun's scale there (viewScale),
+   * drawn over it. One a step at most for each `shooter` (FlashGate).
    */
   flash(
     shooter: object,
@@ -780,16 +738,6 @@ export class ShotFx {
         turn,
       );
     }
-    if (isNear || !this.g.glow()) return;
-    const h = this.halos[this.nextHalo];
-    this.nextHalo = (this.nextHalo + 1) % HALOS_MAX;
-    h.bornS = this.celS;
-    h.halo.position.set(bx + dx * FLASH_HALO_M * 0.3, by + dy * FLASH_HALO_M * 0.3, bz + dz * FLASH_HALO_M * 0.3);
-    h.halo.scale.setScalar(FLASH_HALO_M);
-    h.halo.material.color.copy(this.pale(colour));
-    h.ride = ride;
-    h.turn = ride ? turn : null;
-    if (ride) h.off.set(h.halo.position.x - ride.x, h.halo.position.y - ride.y, h.halo.position.z - ride.z);
   }
 
   /**
