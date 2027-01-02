@@ -1400,7 +1400,7 @@ places.registerCommands(commands, (x, z, name, h, car) => { leaveHouse(); if (cr
     bakgarden: { ...WITNESS_YARD, name: 'the yard behind Torget' },   // go bakgarden: the witness mode's spot, out of every street's sight
     hemkop: { ...PANT_STAND_AT, name: "the pantmaskin at Hemköp" },   // go hemkop: in front of the pantmaskin by its door
     frisor: salonGoTarget(game, () => actions.offFirst),   // go frisor: inside, behind the chair, facing it and the mirror (#2924); refused in a car, which couldn't get out of the room
-    pizzeria: pizzeriaGoTarget(game),   // go pizzeria: inside Nya Gondola's door, looking at its machines (#133); refused in a car
+    pizzeria: pizzeriaGoTarget(game, () => actions.offFirst),   // go pizzeria: inside Nya Gondola's door, looking at its machines (#133); refused in a car
     tallasen: { x: A_PLAN.x, z: A_PLAN.z, h: A_PLAN.angle, name: 'the centre spot at Tallåsen' },   // go tallasen: on the A-plan, facing the north goal (#2530)
     slattsjon: { x: -164.1, z: -675.6, h: 0.48, name: "Slättsjön's south shore" },   // go slattsjon: on the grass facing the lake, where its bed slopes gently down to deep enough to swim 6 m out (#92)
     pastorn: () => { const p = pastornTalk.pose, a = p.h + GO_PASTORN_SIDE_RAD; return { x: p.x + Math.sin(a) * GO_PASTORN_M, z: p.z - Math.cos(a) * GO_PASTORN_M, h: a + Math.PI - GO_PASTORN_SIDE_RAD / 2, name: 'Pastorn, by the church tower' }; },   // go pastorn: in reach in front of him wherever he strolls, a little to his side so you don't hide him from the camera, facing him

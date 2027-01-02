@@ -5,11 +5,11 @@ import { refuse } from './commands';
 import { GO_REFUSAL, type GoTarget } from './places';
 
 /** Where `go pizzeria` takes you: just inside the door, looking in at the machines on the back wall, the counter off to
- * your left. Refused on a ride, which couldn't get out of the room. */
-export function pizzeriaGoTarget(game: { readonly ride: object | null }): GoTarget {
+ * your left. Refused on a ride, which couldn't get out of the room, with what `offFirst` says for that ride. */
+export function pizzeriaGoTarget(game: { readonly ride: object | null }, offFirst: () => string): GoTarget {
   return () =>
     game.ride
-      ? refuse(GO_REFUSAL.IN_CAR, 'Get out of the car first.')
+      ? refuse(GO_REFUSAL.IN_CAR, offFirst())
       : {
           ...pizzeriaPoint(PIZZERIA_ENTRANCE.u, PIZZERIA_ENTRANCE.v),
           h: PIZZERIA_FACING_IN,
