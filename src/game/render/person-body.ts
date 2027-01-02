@@ -67,6 +67,25 @@ export const BOX_PERSON: BodyPlan = [
   { name: BodyPartName.RIGHT_LEG, pivot: [0.13, 0.8, 0], boxes: [[0.19, 0.8, 0.21, 0, -0.4, 0, LookSlot.PANTS]] },
 ];
 
+/**
+ * The box person in swimwear (#2602): bare arms, and bare legs below trunks a hand's breadth long, as look-body.ts's
+ * shorts are cut. The torso is the shirt: a swimsuit, with the trunks in its colour too, or bare in the skin's colour.
+ */
+export const SWIMMER: BodyPlan = BOX_PERSON.map(part => {
+  const [[sx, sy, sz, x, , z]] = part.boxes;
+  if (part.name === BodyPartName.LEFT_ARM || part.name === BodyPartName.RIGHT_ARM)
+    return { ...part, boxes: part.boxes.map((b): BodyBox => [b[0], b[1], b[2], b[3], b[4], b[5], LookSlot.SKIN]) };
+  if (part.name === BodyPartName.LEFT_LEG || part.name === BodyPartName.RIGHT_LEG)
+    return {
+      ...part,
+      boxes: [
+        [sx, 0.22, sz, x, -0.11, z, LookSlot.PANTS],
+        [sx - 0.02, sy - 0.22, sz - 0.02, x, -0.22 - (sy - 0.22) / 2, z, LookSlot.SKIN],
+      ],
+    };
+  return part;
+});
+
 /** From the shoulder down an arm to its elbow (m): halfway down the box person's 0.6 m arm. */
 export const ELBOW_M = 0.3;
 

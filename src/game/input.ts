@@ -273,7 +273,8 @@ export class Input {
       // unless the control ignores repeats
       else if (isPlain) {
         const control = this.byCode.get(e.code);
-        if (control && isGameModifier) e.preventDefault();
+        // a played key is the game's: Firefox would open its quick find on the zoom's / (an English keyboard's −)
+        if (control && (isGameModifier || !this.cursorHeld)) e.preventDefault();
         control?.take(e.code, e.repeat);
       }
     });

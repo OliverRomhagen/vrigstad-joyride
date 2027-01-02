@@ -138,7 +138,7 @@ export interface WantedSight {
   noises?: Pick<Noises, 'clearestHeard' | 'newestSerial'>;
   /** the road or terrain at (x, z) (m): what a police car's eye and you stand on */
   groundAt(x: number, z: number): number;
-  /** how high above that ground you are (m): on a roof or in the air on foot, a car's jump when you drive */
+  /** how high above that ground you are (m): on a roof or in the air on foot, a car's jump when you drive; crouched, less your crouch */
   readonly targetLift: number;
 }
 

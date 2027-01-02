@@ -141,7 +141,7 @@ export class Pantmaskin {
     return this.shownText;
   }
 
-  /** The ring in front of it, in the shop's colour. */
+  /** The ring in front of it, in the shop's colour and under the shop's tiokrona. */
   get marks(): Mark[] {
     return [{ id: MARK_ID, purpose: MarkPurpose.SHOP, x: PANT_STAND_AT.x, z: PANT_STAND_AT.z, radiusM: 0.8 }];
   }

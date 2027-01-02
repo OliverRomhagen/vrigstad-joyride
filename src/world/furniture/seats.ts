@@ -3,6 +3,7 @@
 import { FurnitureCode, LandUse, ROAD_WIDTH_M, RoadClass, torgetDistance } from '#world/data';
 import { pointInPolygon, vertexCentre } from '#world/polygon';
 import { fnv1a, hash01 } from '#world/random';
+import { busRoadPoint, shelterBinSpot, stopSide } from './bus-stops';
 import { FURNITURE } from './definitions';
 import {
   byOrder,
@@ -25,8 +26,6 @@ const TORGET_STEP_M = 3;
 /** bus stops: the bench this far back from the kerb, the bin this far along from the bench's end (m) */
 const BUS_BENCH_BACK_M = 2;
 const BUS_BIN_M = 1;
-/** a bus stop finds its road within this (m) */
-const BUS_ROAD_REACH_M = 30;
 /** parks within this of Torget get benches (m), at most this many each, set back this far from the edge (m) */
 const PARK_REACH_M = 300;
 const PARK_BENCHES = 2;
@@ -108,23 +107,20 @@ function torgetBenchCandidates(placer: Placer): Candidate[] {
 
 /**
  * Bus stops: a bench back from the kerb facing the road, and its bin beside it, by the bench's id (for bins.ts to place
- * once the bench stands). A stop
- * mapped on the road itself, as highway=bus_stop often is, goes on a side chosen by hash, across the road's direction.
+ * once the bench stands), on the stop's side (bus-stops.ts). A stop with a mapped shelter has its bench in the shelter,
+ * so it gets no bench, and its bin stands by the shelter's end (`shelterBinSpot`): in `shelterBins`, for bins.ts to place.
  */
 function busStopCandidates(placer: Placer) {
   const benches: Candidate[] = [];
   const binByBench = new Map<string, Candidate>();
+  const shelterBins: Candidate[] = [];
   for (const f of placer.data.fu ?? []) {
     if (f.k !== FurnitureCode.BUS_STOP) continue;
     const key = osmKey(f);
-    const nearest = placer.nearestRoadPoint(f.x, f.z, RoadClass.STREET, BUS_ROAD_REACH_M);
+    const nearest = busRoadPoint(placer, f.x, f.z);
     if (!nearest) continue;
     const road = placer.input.roads.lines[nearest.ri];
-    const side = hash01(key, 'bus side') < 0.5 ? -1 : 1;
-    const [ux, uz] =
-      nearest.d > 0.01
-        ? [(f.x - nearest.px) / nearest.d, (f.z - nearest.pz) / nearest.d]
-        : [-nearest.tz * side, nearest.tx * side]; // on the road: its normal, not a fixed compass direction
+    const [ux, uz] = stopSide(placer, f, nearest);
     const back = ROAD_WIDTH_M[road.c] / 2 + BUS_BENCH_BACK_M + FURNITURE.bench.depthM / 2;
     const bench = benchCandidate(
       `gen:bench:bus:${key}`,
@@ -135,18 +131,23 @@ function busStopCandidates(placer: Placer) {
       0,
       nearest.ri,
     );
-    benches.push(bench);
     const along = FURNITURE.bench.widthM / 2 + BUS_BIN_M; // along the kerb, past the bench's end
-    binByBench.set(bench.id, {
+    const bin: Candidate = {
       ...bench,
       id: `gen:waste-bin:bus:${key}`,
       kind: 'waste-bin',
       modelId: FURNITURE['waste-bin'].modelId,
       x: bench.x + uz * along,
       z: bench.z - ux * along,
-    });
+    };
+    const byShelter = shelterBinSpot(placer, f);
+    if (byShelter) shelterBins.push({ ...bin, ...byShelter });
+    else {
+      benches.push(bench);
+      binByBench.set(bench.id, bin);
+    }
   }
-  return { benches, binByBench };
+  return { benches, binByBench, shelterBins };
 }
 
 /**
@@ -223,7 +224,8 @@ function churchBenchCandidates(placer: Placer): Candidate[] {
 
 /**
  * Places the benches, each place up to its count, Torget's kept apart. Returns Torget's accepted benches, for its bins,
- * and the bin candidates of the bus stops whose bench stands: no lone bin where the bench was turned down.
+ * and the bin candidates of the bus stops whose bench stands (no lone bin where the bench was turned down) or that have
+ * a shelter, whose own bench is the seat.
  */
 export function placeBenches(placer: Placer) {
   const bus = busStopCandidates(placer);
@@ -236,7 +238,7 @@ export function placeBenches(placer: Placer) {
   const placedByGroup = new Map<string, number>();
   const torgetBenches: Candidate[] = [];
   const churchBenches: Candidate[] = [];
-  const busBins: Candidate[] = [];
+  const busBins: Candidate[] = [...bus.shelterBins];
   for (const c of candidates) {
     const group = c.group ?? c.origin;
     if ((placedByGroup.get(group) ?? 0) >= (BENCH_CAP[c.origin] ?? Infinity)) continue;

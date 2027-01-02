@@ -1,6 +1,6 @@
 // The hair salon at Torget 11 (#2924), drawn once at load where world/salon.ts puts it: the frames of its shop window and
 // door in the beige house's front (render/landmarks.ts cuts the holes), the glass, and the room behind them with its
-// chairs, counter and wash basin, in the game's blocky style. A few meshes, one per material; no lights of its own (each
+// chairs, counter, wash basin and the staff's closet, in the game's blocky style. A few meshes, one per material; no lights of its own (each
 // light would rebuild every lit material on WebGPU), only lamps and walls that glow as it gets dark, while the salon keeps
 // its hours: outside them the lamps are out and the window is as dark as the other shops'. The door's leaf swings open
 // as salon-door.ts says. The room shows only
@@ -90,6 +90,7 @@ const WALL = '#e6dccd',
   POSTER = '#d7c6a5',
   POSTER_INK = '#5f8287',
   MIRROR_SILVER = '#a9b6bd',
+  CLOSET = '#7f9088',
   LIT_PANE = '#ffd9a0',
   DAYLIGHT = '#d6e6ee';
 
@@ -498,6 +499,19 @@ function roomBoxes(): Box[] {
       span(u - 0.24, u + 0.24, 0.48, 0.85, wv - 0.26, wv - 0.2, TEAL),
     );
   boxes.push(span(MAGAZINE_TABLE_U - 0.32, MAGAZINE_TABLE_U + 0.32, 0.42, 0.46, wv - 0.28, wv + 0.28, WOOD));
+  // the staff's closet in the back corner: two tall doors with a seam between, their knobs, and the Personal plate
+  const k = SALON_FURNITURE.closet,
+    mid = (k.u0 + k.u1) / 2,
+    face = k.v0 - 0.02;
+  boxes.push(
+    span(k.u0, k.u1, 0, k.hM, k.v0, k.v1, CLOSET),
+    span(k.u0 - 0.03, k.u1 + 0.03, k.hM, k.hM + 0.05, k.v0 - 0.03, k.v1, SKIRTING),
+    span(mid - 0.01, mid + 0.01, 0.05, k.hM - 0.05, face, k.v0, DARK),
+    span(mid - 0.09, mid - 0.05, 1, 1.12, face - 0.03, face, BRASS),
+    span(mid + 0.05, mid + 0.09, 1, 1.12, face - 0.03, face, BRASS),
+    span(mid - 0.28, mid + 0.28, 1.55, 1.71, face - 0.01, face, FRAME),
+    span(mid - 0.22, mid + 0.22, 1.61, 1.65, face - 0.015, face - 0.01, DARK),
+  );
   // the two barber chairs' seats, backs, headrests and arms, in leather
   for (const { u, v } of [BARBER_CHAIR, SECOND_CHAIR]) {
     const seat = SEAT_FLOOR_M + 0.1;

@@ -352,8 +352,9 @@ def one_way(t):
     """1 when traffic follows the way's own direction, -1 against it, 0 both ways. A roundabout or circular junction is one-way untagged."""
     return {'yes': 1, 'true': 1, '1': 1, '-1': -1, 'reverse': -1}.get(t.get('oneway', 'yes' if t.get('junction') in ('roundabout', 'circular') else 'no'), 0)
 
-# street furniture (#144): codes as src/world/data.ts FurnitureCode; bus stops are context, not drawn
-FU_LAMP, FU_BENCH, FU_BIN, FU_BUS_STOP, FU_CABINET = 0, 1, 2, 3, 4
+# street furniture (#144): codes as src/world/data.ts FurnitureCode; bus stops are context, not drawn, and a bus
+# shelter is drawn as furniture, not as a house (#3057)
+FU_LAMP, FU_BENCH, FU_BIN, FU_BUS_STOP, FU_CABINET, FU_BUS_SHELTER = 0, 1, 2, 3, 4, 5
 LIT = {'yes': 1, 'no': 2}   # lit=* on a road; anything else (24/7, automatic, ...) is left out as not plainly yes or no
 CARDINAL = {k: i * 22.5 for i, k in enumerate('N NNE NE ENE E ESE SE SSE S SSW SW WSW W WNW NW NNW'.split())}
 
@@ -364,7 +365,19 @@ def furniture_code(t):
     if t.get('amenity') == 'waste_basket': return FU_BIN
     if t.get('highway') == 'bus_stop': return FU_BUS_STOP
     if t.get('man_made') == 'street_cabinet': return FU_CABINET
+    if is_bus_shelter(t): return FU_BUS_SHELTER
     return None
+
+
+def is_bus_shelter(t):
+    return t.get('amenity') == 'shelter' and t.get('shelter_type') == 'public_transport'
+
+
+def long_side_bearing(ring):
+    """The bearing of a footprint's longest side, degrees clockwise from north in [0, 180), or None for no ring."""
+    if not ring or len(ring) < 3: return None
+    (ax, az), (bx, bz) = max(zip(ring, ring[1:] + ring[:1]), key=lambda s: math.hypot(s[1][0] - s[0][0], s[1][1] - s[0][1]))
+    return round(math.degrees(math.atan2(bx - ax, -(bz - az))) % 180, 1)   # north is -z
 
 
 def direction(v):
@@ -376,7 +389,7 @@ def direction(v):
     except ValueError: return None
 
 
-def add_furniture(e, t, pt):
+def add_furniture(e, t, pt, ring=None):
     k = furniture_code(t)
     if k is None:
         if t.get('leisure') == 'picnic_table' and inside(pt): report['picnic tables'] += 1
@@ -384,7 +397,7 @@ def add_furniture(e, t, pt):
     if not inside(pt): report['furniture outside the world'] += 1; return True
     f = {'i': e['id'], 'k': k, 'x': round(pt[0], 1), 'z': round(pt[1], 1)}
     if e['type'] != 'node': f['e'] = e['type'][0]   # nodes and ways number separately
-    d = direction(t.get('direction')) if k == FU_BENCH else None
+    d = direction(t.get('direction')) if k == FU_BENCH else long_side_bearing(ring) if k == FU_BUS_SHELTER else None
     if d is not None: f['d'] = d
     furniture.append(f)
     return True
@@ -682,8 +695,8 @@ for e in elements:
     pts = geom(e)
     ring = closed_ring(pts)
     if e['type'] == 'way' and 'highway' not in t: add_poi(e, t, centroid(ring) if ring else point_along(pts, length(pts) / 2))
-    if (furniture_code(t) is not None or t.get('leisure') == 'picnic_table') and 'highway' not in t and 'building' not in t:
-        add_furniture(e, t, centroid(ring) if ring else point_along(pts, length(pts) / 2))   # a way-mapped bench or bin: its middle
+    if (furniture_code(t) is not None or t.get('leisure') == 'picnic_table') and 'highway' not in t and ('building' not in t or is_bus_shelter(t)):
+        add_furniture(e, t, centroid(ring) if ring else point_along(pts, length(pts) / 2), ring)   # a way-mapped bench or bin: its middle
         continue
     if t.get('amenity') in ('parking', 'parking_space') and 'highway' not in t and 'building' not in t:
         r = clip_poly(ring) if ring else []
@@ -918,8 +931,8 @@ print(f'{len(pois)} pois, {sum("b" in p for p in pois)} matched, {report["duplic
 # ---------- street furniture coverage (#144; tools/furniture-report.ts adds what the game generates) ----------
 print('\n## Street furniture coverage (OSM, in the world square)')
 fk = collections.Counter(f['k'] for f in furniture)
-print(f'mapped: street lamps {fk[FU_LAMP]}, benches {fk[FU_BENCH]} ({sum("d" in f for f in furniture)} with direction), '
-      f'waste baskets {fk[FU_BIN]}, bus stops {fk[FU_BUS_STOP]}, street cabinets {fk[FU_CABINET]}; picnic tables {report["picnic tables"]} (counted only); '
+print(f'mapped: street lamps {fk[FU_LAMP]}, benches {fk[FU_BENCH]} ({sum("d" in f for f in furniture if f["k"] == FU_BENCH)} with direction), '
+      f'waste baskets {fk[FU_BIN]}, bus stops {fk[FU_BUS_STOP]}, bus shelters {fk[FU_BUS_SHELTER]}, street cabinets {fk[FU_CABINET]}; picnic tables {report["picnic tables"]} (counted only); '
       f'{report["furniture outside the world"]} outside the world')
 for v, label in ((1, 'yes'), (2, 'no')):
     rs = [r for r in roads if r.get('lt') == v]

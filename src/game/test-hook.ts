@@ -76,13 +76,14 @@ export interface TestHookDeps {
   readonly drops: { readonly lying: readonly string[]; readonly placed: number }; // what lies dropped, by kind, oldest first, and the ostkaka still set out in the village (src/game/drops.ts)
   readonly thrownOff: boolean; // you thrown off the bike as a ragdoll, until you are up (thrown-rider.ts)
   readonly pedestrians: number; // people in the crowd around the player, as many as the area and the hour want (#1779)
+  readonly bathers: number; // of them, the bathers at Slättsjöbadet (#2602)
   readonly speech: Pick<Speech, 'now'>; // what is being said just now (#213): the hook's `sayings`
   readonly rapier: RapierLabState | null; // Rapier's world, once it has loaded (#54)
   readonly loader: Pick<Loader, 'parts' | 'isStartReady' | 'startProgress'>; // what the game is loading (#542)
   readonly webgpu: GpuBackend; // the WebGPU renderer's backend: 'webgpu' or 'webgl2'
   readonly pixelRatio: number; // what the canvas is drawn at (sim/pixel-ratio.ts)
   readonly pickadoll: object | null; // the weapons: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
-  readonly gallery: object | null; // a round at the range, whether it runs, its score, the time left and the lit boards (#545)
+  readonly gallery: object | null; // a round at the range, whether it runs, its score, the time left, the lit boards (#545), its program and its gun's best (#2303)
   // prickskytt (src/game/sniper.ts): how the exercise stands (calm, alarm, won, failed), the verdict once won, how many are painted and how many funktionärer are suspicious; null while it is off
   readonly sniper: SniperReport | null;
   // the arena (src/game/arena.ts): whether it is on, how many cars drive in traffic and how many people walk, how many Halmgubbar and obstacles are spawned, the challenge round's state (running, won, lost), how many Halmgubbar are up and how many aim, and the first Halmgubbe's fighter
@@ -99,7 +100,7 @@ export interface TestHookDeps {
   };
   readonly gunBench: object | null; // the range's gun bench (#511): whether it's open, on which gun, how many needed parts are off, and builds tried
   readonly rc: object | null; // once the RC toys' code runs: the toy you steer, the remote's signal, how often a toy broke, where the RC car, plane and helicopter are, and how the plane and the helicopter last came down; with ?lab=multiplayer, its stand and the others' toys as drawn here
-  readonly pastorn: { x: number; z: number; node: string | null }; // where Pastorn strolls, and the node of his conversation you're at, null when you aren't talking (#719)
+  readonly pastorn: { x: number; z: number; node: string | null }; // where Pastorn strolls, and the node of her conversation you're at, null when you aren't talking (#719)
   readonly gateway: { near: GatewayId | null; on: GatewayId | null; reading: NoteId | null }; // the gateway in reach and the one whose mode you're in, by id (#2211), and the note open to read (#2677)
   readonly rings: object | null; // once the ring course's code runs (#2068): whether you fly it, the next ring (0-based), the run's clock and penalties (s), the best total kept, and the last finished run
   readonly trial: object | null; // once the challenges' code runs: the RC car's time trial, as `rings` is, with each lap's time
@@ -422,6 +423,7 @@ export function installTestHook(g: TestHookDeps) {
         drops: g.drops,
         thrownOff: g.thrownOff,
         pedestrians: g.pedestrians,
+        bathers: g.bathers,
         // who says which line now, oldest first: a speaker's kind and id, and the line's id
         sayings: g.speech.now.map(s => ({ kind: s.speaker.kind, id: s.speaker.id, line: s.line.id })),
         loading: {

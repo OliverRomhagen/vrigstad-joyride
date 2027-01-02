@@ -59,6 +59,121 @@ describe('Decks', () => {
     expect(decks.keepOff(off, 0, -9.9, TOP)).toBe(false);
     expect(off).toEqual({ x: 0, z: -12 });
   });
+
+  it('leads the way onto the arm by the shore end and along the stem, and off it the same way back', () => {
+    const via = (fx: number, fz: number, tx: number, tz: number) => {
+      const out = { x: 0, z: 0 };
+      decks.wayOver({ x: fx, z: fz }, { x: tx, z: tz }, out);
+      return [+out.x.toFixed(2), +out.z.toFixed(2)];
+    };
+    const sand = [3, 3] as const,
+      arm = [5, -9] as const;
+    expect(via(...sand, ...arm)).toEqual([0, 0.6]); // on at the shore end, a step before the planks
+    expect(via(0, 0.6, ...arm)).toEqual([1, -9]); // up the stem to where the arm leaves it
+    expect(via(0, -5, ...arm)).toEqual([1, -9]);
+    expect(via(1, -9, ...arm)).toEqual([...arm]); // and along the arm
+    expect(via(...arm, ...sand)).toEqual([1, -9]); // back the same way
+    expect(via(0, -5, ...sand)).toEqual([0, 0.6]);
+    expect(via(0, 0.6, ...sand)).toEqual([...sand]);
+    expect(via(...sand, 8, 3)).toEqual([8, 3]); // no deck between: straight there
+  });
+
+  it('leads someone in the lake behind the arm round its nearer end, never through the planks, and up by the shore end', () => {
+    // walks from (x, z) towards (tx, tz) in steps of 0.1 m as wayOver leads, and returns the way walked
+    const walk = (x: number, z: number, tx: number, tz: number) => {
+      const out = { x: 0, z: 0 },
+        at = { x, z },
+        way: { x: number; z: number; deck: boolean }[] = [];
+      for (let i = 0; i < 2000 && Math.hypot(at.x - tx, at.z - tz) > 0.05; i++) {
+        decks.wayOver(at, { x: tx, z: tz }, out);
+        const d = Math.hypot(out.x - at.x, out.z - at.z),
+          s = Math.min(0.1, d);
+        at.x += ((out.x - at.x) / d) * s;
+        at.z += ((out.z - at.z) / d) * s;
+        way.push({ ...at, deck: decks.onDeck(at.x, at.z) });
+      }
+      return way;
+    };
+    const arm = [5, -9] as const;
+    for (const [x, z] of [
+      [6.5, -11], // behind the arm, near its end
+      [1.5, -11], // behind it, near the stem
+      [-2, -6], // beside the stem, outside the L
+      [4, -6], // inside the L
+    ]) {
+      const way = walk(x, z, ...arm),
+        shore = way.findIndex(p => p.z > -0.2); // by the shore end
+      expect(Math.hypot(way.at(-1)!.x - arm[0], way.at(-1)!.z - arm[1]), `from ${x}, ${z}`).toBeLessThan(0.06);
+      expect(shore, `from ${x}, ${z}`).toBeGreaterThan(0);
+      expect(
+        way.slice(0, shore).some(p => p.deck),
+        `from ${x}, ${z}: on the planks from the water`,
+      ).toBe(false);
+      // outside a jetty's mooring poles, 0.25 m off its planks, all the way round (u is -x and v is -z here)
+      const off = (p: { x: number; z: number }) =>
+        Math.min(
+          ...L.planks.map(k => Math.hypot(Math.max(k.u0 + p.x, 0, -p.x - k.u1), Math.max(k.v0 + p.z, 0, -p.z - k.v1))),
+        );
+      expect(Math.min(...way.slice(0, shore).map(off)), `from ${x}, ${z}`).toBeGreaterThan(0.44);
+    }
+  });
+
+  it('tells how long the way is from where you are, which gets shorter with each step along it', () => {
+    const out = { x: 0, z: 0 },
+      arm = { x: 5, z: -9 };
+    for (const [x, z] of [
+      [6.5, -11],
+      [-2, -6],
+      [4, -6],
+      [3, 3],
+      [0, -5],
+    ]) {
+      const at = { x, z },
+        first = decks.wayOver(at, arm, out);
+      let walked = 0,
+        last = first;
+      for (let i = 0; i < 2000 && Math.hypot(at.x - arm.x, at.z - arm.z) > 0.05; i++) {
+        const len = decks.wayOver(at, arm, out);
+        expect(len, `from ${x}, ${z}, step ${i}`).toBeLessThan(last + 0.01);
+        last = len;
+        const d = Math.hypot(out.x - at.x, out.z - at.z),
+          s = Math.min(0.1, d);
+        at.x += ((out.x - at.x) / d) * s;
+        at.z += ((out.z - at.z) / d) * s;
+        walked += s;
+      }
+      // no shorter than the way walked, and not much longer: the walk cuts the odd corner it passes near
+      expect(first, `from ${x}, ${z}`).toBeGreaterThan(walked - 0.1);
+      expect(first, `from ${x}, ${z}`).toBeLessThan(walked * 1.15);
+    }
+  });
+
+  it('leads round the arm by its nearer end', () => {
+    const out = { x: 0, z: 0 },
+      arm = [5, -9] as const,
+      walk = (x: number, z: number) => {
+        const at = { x, z },
+          way: { x: number; z: number }[] = [];
+        for (let i = 0; i < 2000 && Math.hypot(at.x - arm[0], at.z - arm[1]) > 0.05; i++) {
+          decks.wayOver(at, { x: arm[0], z: arm[1] }, out);
+          const d = Math.hypot(out.x - at.x, out.z - at.z),
+            s = Math.min(0.1, d);
+          at.x += ((out.x - at.x) / d) * s;
+          at.z += ((out.z - at.z) / d) * s;
+          way.push({ ...at });
+        }
+        return way;
+      };
+    // the shortest way: round the arm's end from near it, round the stem from near that
+    expect(Math.max(...walk(6.5, -11).map(p => p.x))).toBeGreaterThan(7);
+    expect(
+      Math.max(
+        ...walk(1.5, -11)
+          .slice(0, 30)
+          .map(p => p.x),
+      ),
+    ).toBeLessThan(2);
+  });
 });
 
 describe('Decks.slopeOver (#2806)', () => {

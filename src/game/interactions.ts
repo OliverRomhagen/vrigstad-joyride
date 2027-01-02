@@ -53,7 +53,7 @@ export const INTERACTION_RANK = {
   HORSE: 1150,
   /** Plåt-Pelle */
   OWNER: 1200,
-  /** Pastorn outside the church tower's door (#719): E starts a conversation with him */
+  /** Pastorn outside the church tower's door (#719): E starts a conversation with her */
   PASTORN: 1250,
   /** an RC toy in reach on foot */
   REMOTE_TOY: 1300,
@@ -80,7 +80,7 @@ export const INTERACTION_RANK = {
 export const MarkPurpose = {
   /** a safehouse: lie low to lose the stars */
   HIDE: 'hide',
-  /** the kiosk: money changes hands */
+  /** the kiosk, and the pantmaskin at Hemköp: money changes hands */
   SHOP: 'shop',
   /** Skroten: sell, mend or buy a car */
   CARS: 'cars',
