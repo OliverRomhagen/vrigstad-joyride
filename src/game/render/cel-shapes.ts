@@ -120,12 +120,20 @@ export class CelRing {
 const _p = new THREE.Vector3(),
   _q = new THREE.Quaternion(),
   _s = new THREE.Vector3(),
-  _d = new THREE.Vector3(),
   _m = new THREE.Matrix4(),
   _at = new THREE.Vector3(),
   _r = new THREE.Vector3(),
-  _z = new THREE.Vector3(0, 0, 1),
-  _turn = new THREE.Quaternion();
+  _turn = new THREE.Quaternion(),
+  _e = new THREE.Euler(0, 0, 0, 'YXZ');
+
+/**
+ * Turns +z onto the unit vector (x, y, z) by a yaw and then a pitch, with no roll. setFromUnitVectors picks its roll
+ * anew for a direction near -z, which is a barrel pointing north, so a flash riding it would spin round it from one
+ * frame to the next; this has its one unsteady point straight up or down, where no aim reaches.
+ */
+function pointAlong(q: THREE.Quaternion, x: number, y: number, z: number) {
+  return q.setFromEuler(_e.set(Math.asin(Math.max(-1, Math.min(1, -y))), Math.atan2(x, z), 0));
+}
 
 interface Blade {
   on: boolean;
@@ -226,13 +234,13 @@ export class CelBlades {
     b.p.set(x, y, z);
     if (ride) b.p.sub(_r.set(ride.x, ride.y, ride.z));
     b.ride = ride;
-    b.q.setFromUnitVectors(_z, _d.set(dx, dy, dz));
-    b.v.copy(_d).multiplyScalar(speedMs);
+    pointAlong(b.q, dx, dy, dz);
+    b.v.set(dx, dy, dz).multiplyScalar(speedMs);
     b.turn = ride ? turn : null;
     b.by = by;
     if (b.turn) {
       // as seen along the barrel now, so update can turn it with the barrel
-      _turn.setFromUnitVectors(_z, _r.set(b.turn.x, b.turn.y, b.turn.z)).invert();
+      pointAlong(_turn, b.turn.x, b.turn.y, b.turn.z).invert();
       b.p.applyQuaternion(_turn);
       b.q.premultiply(_turn);
     }
@@ -263,7 +271,7 @@ export class CelBlades {
       let q = b.q;
       _at.copy(b.p);
       if (b.turn) {
-        _turn.setFromUnitVectors(_z, _r.set(b.turn.x, b.turn.y, b.turn.z));
+        pointAlong(_turn, b.turn.x, b.turn.y, b.turn.z);
         _at.applyQuaternion(_turn);
         q = _turn.multiply(b.q);
       }

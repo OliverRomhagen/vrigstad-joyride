@@ -121,6 +121,35 @@ describe('CelBlades (render/cel-shapes.ts)', () => {
     expect(along.x).toBeCloseTo(1);
   });
 
+  it('keeps a riding blade where it was on a barrel pointing north, as the aim moves a hair (#3106)', () => {
+    const scene = new THREE.Scene(),
+      blades = new CelBlades(scene, 8),
+      mesh = scene.children.find(
+        c => c instanceof THREE.InstancedMesh && c.material.side !== THREE.BackSide,
+      ) as THREE.InstancedMesh,
+      barrel = { x: 0, y: 0, z: 0 },
+      dir = { x: 0, y: 0, z: -1 }, // north: where turning +z onto the barrel by the shortest way picks any roll
+      at = new THREE.Vector3(),
+      m = new THREE.Matrix4();
+    blades.add(0, 0.1, 0, 0, 0, 0, -1, 0.25, 0.045, 2, [new THREE.Color()], 0, barrel, dir); // a blade 10 cm to the east
+    for (const [x, y] of [
+      [0.001, 0],
+      [-0.001, 0],
+      [0, 0.001],
+      [0.001, -0.001],
+    ]) {
+      const l = Math.hypot(x, y, 1);
+      dir.x = x / l;
+      dir.y = y / l;
+      dir.z = -1 / l;
+      blades.update(STEP * 0.5);
+      mesh.getMatrixAt(0, m);
+      at.setFromMatrixPosition(m);
+      expect(at.x).toBeCloseTo(0.1, 2);
+      expect(at.y).toBeCloseTo(0, 2);
+    }
+  });
+
   it('takes away only the blades of whoever it is asked to end', () => {
     const scene = new THREE.Scene(),
       blades = new CelBlades(scene, 8),
