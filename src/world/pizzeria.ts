@@ -66,7 +66,7 @@ export const PIZZERIA_FURNITURE = {
   booth: { u0: 4.2, u1: 7.0, v0: 5.0, v1: 6.3, hM: 1.1 },
   /** the coat stand in the corner by the door */
   coatStand: { u0: 0.1, u1: 0.5, v0: 0.2, v1: 0.6, hM: 1.75 },
-  /** the gaming machine, Sista Femman, on the back wall facing the door: E will play it (#2999) */
+  /** the gaming machine, Janne Vegas, on the back wall facing the door: E will play it (#2999) */
   slots: { u0: 0.3, u1: 0.95, v0: 5.65, v1: 6.3, hM: 1.85 },
   /** the arcade cabinet, Polisjakt, on the back wall facing the door, its control ledge included: E will play it (#3002) */
   arcade: { u0: 1.9, u1: 2.65, v0: 5.4, v1: 6.3, hM: 1.8 },

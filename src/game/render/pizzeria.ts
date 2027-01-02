@@ -77,7 +77,7 @@ const WALL = '#efe3cc',
   DARK = '#2a2c2e',
   BLACK = '#0e0e12',
   POLICE_BLUE = '#1f3f8f',
-  PURPLE = '#4a1a6b',
+  TOPPER_RED = '#b3161f',
   FRAME = '#33302d',
   DOOR = '#5b4337',
   STEP = '#8d8f8b',
@@ -530,14 +530,16 @@ function chair(u: number, v: number, du: number, dv: number): Box[] {
   ];
 }
 
-// Sista Femman: a tall charcoal upright with chrome edges, a purple header, a black bezel round its screen, a sloped
-// button ledge and a payout tray; its buttons glow (shineBoxes), its header and screen are printed (printedPanes)
+// Janne Vegas: a restaurant gaming terminal of the kind Swedish pizzerias had from the late 90s, black with silver edges
+// and a silver band under its lit red name topper, a black bezel round its touch screen, a sloped button ledge and a
+// payout tray; its buttons glow (shineBoxes), its topper and screen are printed (printedPanes)
 function slotsBoxes(): Box[] {
   const s = PIZZERIA_FURNITURE.slots,
     face = s.v0;
   return [
-    span(s.u0, s.u1, 0, s.hM - 0.35, face, s.v1, DARK),
-    span(s.u0, s.u1, s.hM - 0.35, s.hM, face + 0.05, s.v1, PURPLE),
+    span(s.u0, s.u1, 0, s.hM - 0.35, face, s.v1, BLACK),
+    span(s.u0, s.u1, s.hM - 0.35, s.hM, face + 0.05, s.v1, TOPPER_RED),
+    span(s.u0, s.u1, s.hM - 0.38, s.hM - 0.35, face - 0.01, s.v1, CHROME),
     span(s.u0, s.u0 + 0.03, 0, s.hM - 0.35, face - 0.02, face + 0.02, CHROME),
     span(s.u1 - 0.03, s.u1, 0, s.hM - 0.35, face - 0.02, face + 0.02, CHROME),
     span(s.u0 + 0.04, s.u1 - 0.04, 1.0, 1.46, face - 0.03, face, BLACK),
@@ -884,19 +886,41 @@ function paintMarquee(c: CanvasRenderingContext2D, w: number, h: number) {
   }
 }
 
-// Sista Femman's header: gold on deep purple, ringed with bulbs
+/** The gaming machine's name, ours, in the style of the real ones' first name and Vegas; its topper prints it. */
+const SLOTS_NAME = { FIRST: 'JANNE', LAST: 'VEGAS' } as const;
+
+// Janne Vegas's topper: its name in yellow on a deep red, a thin gold frame, a few sparkles, and the 18-year mark
 function paintSlotsHeader(c: CanvasRenderingContext2D, w: number, h: number) {
-  c.fillStyle = '#4a1a6b';
+  const g = c.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, '#d8262f');
+  g.addColorStop(1, '#8a0f17');
+  c.fillStyle = g;
   c.fillRect(0, 0, w, h);
-  c.fillStyle = '#ffe9a8';
-  for (let x = 14; x < w; x += 28)
-    for (const y of [12, h - 12]) {
-      c.beginPath();
-      c.arc(x, y, 6, 0, Math.PI * 2);
-      c.fill();
+  c.strokeStyle = '#ffcc33';
+  c.lineWidth = 6;
+  c.strokeRect(8, 8, w - 16, h - 16);
+  c.fillStyle = '#fff3c4';
+  for (const [x, y, r] of [
+    [40, 40, 7],
+    [w - 44, 52, 5],
+    [64, h - 50, 4],
+    [w - 70, h - 44, 6],
+  ] as const) {
+    c.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const t = (i * Math.PI) / 4,
+        k = i % 2 ? r * 0.35 : r * 1.6;
+      c.lineTo(x + Math.cos(t) * k, y + Math.sin(t) * k);
     }
-  text(c, 'SISTA', w / 2, h * 0.36, 52, '#ffcc33', '#c8362d');
-  text(c, 'FEMMAN', w / 2, h * 0.68, 52, '#ffcc33', '#c8362d');
+    c.fill();
+  }
+  text(c, SLOTS_NAME.FIRST, w / 2, h * 0.3, 44, '#ffffff', '#5a070c');
+  text(c, SLOTS_NAME.LAST, w / 2, h * 0.62, 76, '#ffd23a', '#5a070c');
+  c.fillStyle = '#ffffff';
+  c.beginPath();
+  c.arc(w - 34, h - 30, 17, 0, Math.PI * 2);
+  c.fill();
+  text(c, '18', w - 34, h - 29, 17, '#c8232c');
 }
 
 // the cabinet's side: a yellow-and-blue checked band running down it, as on the police's cars
@@ -956,28 +980,45 @@ function paintArcadeScreen(c: CanvasRenderingContext2D, w: number, h: number) {
   }
 }
 
-// Sista Femman's screen: four reels on deep blue with a yellow win line, HÅLL under each, and the credit counter
+// Janne Vegas's touch screen: its game menu, four games to pick, the stake and the top prize, and the credit
 function paintSlotsScreen(c: CanvasRenderingContext2D, w: number, h: number) {
-  c.fillStyle = '#0c1a6e';
+  c.fillStyle = '#071a52';
   c.fillRect(0, 0, w, h);
-  const reelW = 50,
+  c.fillStyle = '#c8232c';
+  c.fillRect(0, 0, w, 24);
+  text(c, 'VÄLJ SPEL', w / 2, 13, 14, '#ffffff');
+  const tileW = 104,
+    tileH = 56,
     gap = 8,
-    left = (w - 4 * reelW - 3 * gap) / 2,
-    top = 14,
-    reelH = 100;
-  const symbols = [paintSeven, paintLingon, paintBell, paintSeven];
-  symbols.forEach((paint, i) => {
-    const x = left + i * (reelW + gap);
-    c.fillStyle = '#f7f4ea';
-    c.fillRect(x, top, reelW, reelH);
-    paint(c, x + reelW / 2, top + reelH / 2);
-    text(c, 'HÅLL', x + reelW / 2, top + reelH + 16, 13, '#ffd23a');
+    left = (w - 2 * tileW - gap) / 2,
+    top = 32;
+  const games: [string, string, ((c: CanvasRenderingContext2D, x: number, y: number) => void) | null][] = [
+    ['FRUKT', '#1f7a3a', paintLingon],
+    ['SJUOR', '#6a1a8a', paintSeven],
+    ['GULD', '#b8560f', paintBell],
+    ['POKER', '#0f5f8f', null],
+  ];
+  games.forEach(([name, colour, paint], i) => {
+    const x = left + (i % 2) * (tileW + gap),
+      y = top + Math.floor(i / 2) * (tileH + gap);
+    c.fillStyle = colour;
+    c.fillRect(x, y, tileW, tileH);
+    c.strokeStyle = '#ffd23a';
+    c.lineWidth = 2;
+    c.strokeRect(x + 1, y + 1, tileW - 2, tileH - 2);
+    if (paint) {
+      c.save();
+      c.translate(x + 24, y + tileH / 2);
+      c.scale(0.6, 0.6);
+      paint(c, 0, 0);
+      c.restore();
+    }
+    text(c, name, x + (paint ? 66 : tileW / 2), y + tileH / 2 + 1, 15, '#ffffff');
   });
-  c.fillStyle = '#ffd23a';
-  c.fillRect(left - 6, top + reelH / 2 - 2, 4 * reelW + 3 * gap + 12, 4);
   c.fillStyle = '#000000';
-  c.fillRect(w / 2 - 60, h - 34, 120, 24);
-  text(c, 'KREDIT 05', w / 2, h - 22, 15, '#ff3a2a');
+  c.fillRect(0, h - 38, w, 38);
+  text(c, 'INSATS 1 KR · HÖGSTA VINST 500 KR', w / 2, h - 27, 11, '#ffd23a');
+  text(c, 'KREDIT 05', w / 2, h - 11, 13, '#ff3a2a');
 }
 
 function paintSeven(c: CanvasRenderingContext2D, x: number, y: number) {
