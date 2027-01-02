@@ -216,7 +216,7 @@ export class ConnyFx {
       const s = this.stars[0].mesh;
       s.position.copy(WARM_AT);
       (s.material as THREE.SpriteMaterial).opacity = 0;
-      s.visible = true; // hidden again on its next update: its leftS is 0
+      s.visible = true; // drawn this frame, skipped by the stars' loop below, and hidden on the next update: its leftS is 0
     }
     for (const p of this.puffs) {
       if (!p.mesh.visible) continue;
@@ -254,7 +254,7 @@ export class ConnyFx {
       w.ring.opacity = WAVE_OPACITY * (calm ? 1 - w.ageS / lifeS : share < 1 ? 1 : 0.5);
     }
     for (const s of this.stars) {
-      if (!s.mesh.visible) continue;
+      if (!s.mesh.visible || (warming && s === this.stars[0])) continue; // the warm-up's star draws once, unseen
       s.leftS -= dt;
       const age = STAR_S - Math.max(0, s.leftS),
         t = age / STAR_S,
