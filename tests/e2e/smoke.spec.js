@@ -1534,10 +1534,11 @@ test.describe('game (index.html)', () => {
     expect(await page.evaluate(() => document.getElementById('gl').getContext('webgl2').getError())).toBe(0);
 
     // Held straight on, the Volvo soon hits something hard enough to dent it: traffic crossing Torget, or the house 30 m past it.
+    // It starts from a stop, as S has just backed it up: in CI's software WebGL the run to the house takes about 90 s.
     await page.keyboard.down('KeyW');
     // At least 0.5, so the bar, which shows the damage rounded, reads 1 or more: a glancing hit can dent it by less.
     await expect
-      .poll(async () => (await state(page)).carDmg, { intervals: [100], timeout: 90_000 }) // inside the test's 240 s, so a miss fails here
+      .poll(async () => (await state(page)).carDmg, { intervals: [100], timeout: 140_000 }) // inside the test's 240 s, so a miss fails here
       .toBeGreaterThanOrEqual(0.5);
     await page.keyboard.up('KeyW');
     await expect(page.locator('#dmg')).not.toHaveAttribute('aria-valuenow', '0');
