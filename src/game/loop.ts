@@ -7,6 +7,7 @@ import type { WorldBounds } from '#world/data';
 import type { DivingTower } from '#world/diving-tower';
 import { clamp } from '#world/math';
 import { type Car, CarMode, type Fleet, type TrafficCar } from './cars';
+import type { Petting } from './cat-petting';
 import type { Cat } from './cats';
 import { type Emoting, stepEmote } from './emotes';
 import { CRASH_COOL_S, type Health, impactSpeed, regen, runOverHurt } from './health';
@@ -42,6 +43,7 @@ import type { CameraRig } from './render/camera-rig';
 import type { CatsBetween } from './render/cat-meshes';
 import type { Person } from './render/models';
 import type { NpcPose } from './render/pedestrian-meshes';
+import { newPetDrawn, petDrawn } from './render/petting';
 import { type PlayerPose, SWIM_EASE_PER_S, TREAD_FEET_M } from './render/player-pose';
 import { type Pose, Smoothing } from './render/smoothing';
 import type { StandSpot } from './render/stand-in';
@@ -55,6 +57,7 @@ import { downShare, isDown, type Knockdown, standUp, stepKnockdown } from './sim
 import { type ClimbAt, ClimbEnd, type ClimbState, climb, grab } from './sim/ladder';
 import { MELEE_MOVES } from './sim/melee';
 import { type Perf, PerfSection } from './sim/perf';
+import type { RideControl, RideIntent } from './sim/riding';
 import { type Stamina, StaminaEvent, StaminaUse, stepStamina } from './stamina';
 import type { GameState, ViewState } from './state';
 import type { ThrownRider } from './thrown-rider';
@@ -94,6 +97,9 @@ export interface GameLoopDeps {
     | 'crouch'
     | 'climb'
     | 'swim'
+    | 'pet'
+    | 'reach'
+    | 'rest'
     | 'dive'
     | 'diveTurn'
   >; // the player's arms and legs
@@ -107,6 +113,8 @@ export interface GameLoopDeps {
   thrown: Pick<ThrownRider, 'down' | 'step' | 'shown' | 'cancel'>;
   /** how far below level you hold the cat wand out, playing with your cat (rad, cat-wand.ts); null when you don't */
   readonly wandArmRad: number | null;
+  /** you petting a cat (cat-petting.ts, #2670), while you do */
+  readonly petting: Petting | null;
   readonly carried?: string | null; // the item you carry on foot (#339), or null
   readonly swing?: Readonly<Swing> | null; // a melee move under way (#2185), drawn over an emote and the walk
   health: Health;
@@ -155,6 +163,9 @@ export interface GameLoopDeps {
   knockedOut(): void;
   hurtPlayer(n: number): void;
   runOver(x: number, z: number, speedMs: number): void; // a car hit you at (x, z), at speedMs towards you: what you hear
+  /** what you ride that isn't a car, as you steer it (a horse, #97, lab horses): null in a car or on foot */
+  readonly rideControl: RideControl | null;
+  throwOffRide(dx: number, dz: number, hp: number): void; // a car hit what you ride: you are thrown off it (dx, dz) (m), hurt by hp
   shake(dmg: number): void;
   toast(msg: string, secs?: number): void;
   hideTitleCard(): void; // when titleCardShowT runs out
@@ -209,6 +220,8 @@ const CAP_SLACK_MS = 2; // how early a capped frame may run (ms), so a 60 Hz scr
 const CROUCH_EASE_PER_S = 14;
 const FLOAT_FEET_M = 0.17; // knocked flat while swimming, you float on your back with your feet drawn this far under the surface
 const LYING_SHADOW_M = 0.75; // knocked flat, your shadow lies this far from your feet, under your middle
+const KEY_WALK_PACE = 0.3; // W without Shift asks a horse you ride for a walk (sim/horse-ride.ts PACE_TROT)
+const THROWN_BY_CAR_M = 2; // a car that hits the horse you ride throws you this far from it (m)
 const AIR_PUSH_MS = 4; // how fast a car pushes you off its side while you're in the air (m/s), rather than all at once
 // a dive (#2603): after a scored one you're back on the tower's ladder this long after the water (s), unless you swim
 // off, pushing the stick again once you've let go of it; the body is drawn as it went in for a moment after, flat on
@@ -228,6 +241,7 @@ export class GameLoop {
   private runOverAt = -9; // the player's own cooldown for being run over, apart from the cars' crash cooldowns
   private stood: Car | null = null; // the car you stood on last step
   private readonly hold: CarHold<Car> = { car: null, x: 0, z: 0, h: 0 }; // the car you were on last step, standing or not, and where it was
+  private readonly rideIntent: RideIntent = { ahead: 0, steer: 0, pace: 0 }; // what you ask of a horse you ride, each step
   private left: Car | null = null; // the car you last stepped off: you don't climb back onto it before you've landed
   private readonly footInput: FootInput = {
     jump: false,
@@ -277,12 +291,14 @@ export class GameLoop {
   private playerPhaseBefore = 0; // the walk cycle's phase before the last step: the legs are drawn between steps too
   private readonly at: Pose = { x: 0, z: 0, h: 0 }; // where to draw a car or the player this frame
   private wasThrown = false; // drawn thrown last frame: the limbs and the blob go back once you're up
+  private wasInCar = false; // in a car (or on the motocross) last frame
   private readonly feet: StandSpot = { x: 0, y: 0, z: 0, yaw: 0 }; // where your feet are drawn and the way you face, before an emote's pose: where a stand-in goes (#1875)
   private readonly focus = { x: 0, z: 0, h: 0, floor: 0, y: 0, steady: false }; // what the camera follows this frame: you or your car, as drawn
   private readonly toyAt = { x: 0, z: 0, h: 0, y: 0 }; // where the toy you steer by remote is drawn this frame
   private wetNow = false; // whether the player stands in water after the last step
   private groundY = 0; // how high the ground under the player is drawn this frame (m): see playerGroundY
-  private crouchK = 0; // how far down the drawn crouch is, 0 to 1, easing after player.crouched
+  private crouchK = 0; // how far down the drawn crouch is, 0 to 1, easing after player.crouched; a pet takes it further (render/petting.ts)
+  private readonly petAt = newPetDrawn(); // a pet as drawn this frame, kept
   private swimK = 0; // how far into swimming you're drawn, 0 to 1, easing after player.swimming (#92)
   private strokeK = 0; // and from treading water (0) into the stroke (1), easing after whether you move
   private drawnAhead = 0; // how far the model stands ahead of your feet this frame, along the way it faces (m): back, crouched
@@ -566,6 +582,37 @@ export class GameLoop {
     g.timeFrame(workStart, frameS * 1000);
   };
 
+  // a car that hits what you ride hard enough to hurt you on foot throws you off it, away from the car; a softer one only
+  // pushes the horse aside, as it pushes you
+  private hitWhileRiding(steered: RideControl) {
+    const { ride: r, radiusM } = steered,
+      { g } = this,
+      { game, cars } = g;
+    for (const c of cars) {
+      if (Math.abs(r.x - c.x) > c.T.lengthM + radiusM || Math.abs(r.z - c.z) > c.T.lengthM + radiusM) continue;
+      nearestOnSpine(c, r.x, r.z, _onCar);
+      const dx = r.x - _onCar.x,
+        dz = r.z - _onCar.z,
+        d = Math.hypot(dx, dz),
+        apart = bodyRadius(c) + radiusM;
+      if (d >= apart || d <= 0.01) continue;
+      const x0 = r.x,
+        z0 = r.z;
+      r.x += (dx / d) * (apart - d);
+      r.z += (dz / d) * (apart - d);
+      steered.bumped(x0, z0); // run into squarely it stops, rather than gallop on the spot against the car
+      const a = c.mode === CarMode.AI ? c.h : c.vh,
+        towardsMs = impactSpeed(Math.sin(a) * c.v, -Math.cos(a) * c.v, -dx / d, -dz / d),
+        n = c.T.toy ? 0 : runOverHurt(towardsMs);
+      if (n <= 0 || game.clockS - this.runOverAt < CRASH_COOL_S) continue;
+      this.runOverAt = game.clockS;
+      g.runOver(r.x, r.z, towardsMs);
+      g.throwOffRide((dx / d) * THROWN_BY_CAR_M, (dz / d) * THROWN_BY_CAR_M, n);
+      g.shake(n);
+      return;
+    }
+  }
+
   /** One fixed step of the game's rules: the clock, health, you, the traffic, the people, the cats and the police. */
   private step(dt: number, mx: number, my: number) {
     const g = this.g,
@@ -627,6 +674,29 @@ export class GameLoop {
       this.steady = false;
       this.dive.active = false;
       this.diveBackS = 0;
+    } else if (g.rideControl) {
+      // on a horse (lab horses): it carries you, steered as a car is, and you sit on it as you would in a car's seat
+      const steered = g.rideControl,
+        intent = this.rideIntent;
+      player.crouched = false;
+      this.crouchK = 0;
+      intent.ahead = my;
+      intent.steer = mx;
+      // a touch stick asks as fast as it is pushed, any way forward; keys a walk, or with Shift (run) all it has
+      intent.pace = joy.on ? Math.min(1, Math.hypot(mx, my)) : keys.run ? 1 : KEY_WALK_PACE;
+      steered.step(dt, intent);
+      player.emote = null;
+      standUp(g.knockdown);
+      this.hold.car = this.stood = this.left = null;
+      this.swimK = 0;
+      this.wetNow = false;
+      this.climbState.ladder = -1;
+      this.steady = false;
+      this.dive.active = false;
+      this.diveBackS = 0;
+      // a car pushes it aside, or throws you off it, before you are put where it ended up
+      this.hitWhileRiding(steered);
+      if (g.rideControl) ride(player, steered.ride);
     } else if (!this.climbs(dt, mx, my, jump)) {
       carry(player, this.hold); // the car you're on moved since last step, and turned (#451)
       const x0 = player.x,
@@ -964,11 +1034,20 @@ export class GameLoop {
     for (const c of cars) if (this.smoothing.between(c, alpha, at) || this.carsToPlace.has(c)) g.drawCarAt(c, at); // between writes at either way
     this.carsToPlace.clear();
     this.lap(PerfSection.CAR_MESHES);
+    const inCar = game.inCar && !!game.pcar;
+    if (inCar && !this.wasInCar) g.pose.rest(); // the motocross's rider turns only the limbs: a pet's bent elbow and treat go
+    this.wasInCar = inCar;
     if (game.inCar && game.pcar) {
       this.smoothing.between(game.pcar, alpha, at);
       focus.steady = false;
       focus.floor = focus.y = game.pcar.air; // off a lip the camera rises with the car (#117 part 3), easing after it
       this.groundY = g.groundAt(at.x, at.z); // the car as drawn: player.x and z stay where you got in
+    } else if (g.rideControl) {
+      // on a horse you are where it is each step, so drawn between your own steps; its meshes seat your body on it
+      this.smoothing.between(player, alpha, at);
+      focus.steady = false;
+      focus.floor = focus.y = 0;
+      this.groundY = g.groundAt(at.x, at.z);
     } else if (g.thrown.down) {
       // thrown off the bike: the ragdoll poses you, and player.x and z, which follow its hips, lead the camera
       this.smoothing.between(player, alpha, at);
@@ -1012,9 +1091,20 @@ export class GameLoop {
       const last = this.lastDive,
         diving = !fallen && !climbing && (this.dive.active || (!!last && this.diveSinceS < DIVE_HOLD_S));
       const swimK = this.swimK,
+        // petting a cat: over what you carry, which the pose puts away while it lasts; never drawn while you swim, climb or dive
+        pet = !fallen && !swing && !e && !swimK && !climbing && !diving ? g.petting : null,
+        petAt = pet ? petDrawn(pet, pet.cat.size, g.groundAt(pet.x, pet.z), this.petAt) : null,
         // a held model (the shovel) in your arm: you stay up, as a crouch would drive it into the ground
         carry =
-          !fallen && !swing && !e && !swimK && !climbing && g.wandArmRad === null && !g.remote?.steering && g.carried
+          !fallen &&
+          !swing &&
+          !e &&
+          !swimK &&
+          !pet &&
+          !climbing &&
+          g.wandArmRad === null &&
+          !g.remote?.steering &&
+          g.carried
             ? g.pose.carry(g.carried, phase, air)
             : null,
         posed = fallen
@@ -1031,14 +1121,18 @@ export class GameLoop {
                 ? g.pose.emote(e.id, Math.max(0, e.t - behindS))
                 : swimK
                   ? g.pose.swim(phase, this.drawnS, this.strokeK, swimK)
-                  : g.wandArmRad !== null
-                    ? g.pose.wand(now / 1000, g.wandArmRad, player.phase, air)
-                    : g.remote?.steering
-                      ? g.pose.remote(now / 1000)
-                      : climbing
-                        ? g.pose.climb(this.climbState.phase)
-                        : carry || g.pose.walk(phase, air);
+                  : petAt
+                    ? g.pose.pet(petAt, now / 1000)
+                    : g.wandArmRad !== null
+                      ? g.pose.wand(now / 1000, g.wandArmRad, player.phase, air)
+                      : g.remote?.steering
+                        ? g.pose.remote(now / 1000)
+                        : climbing
+                          ? g.pose.climb(this.climbState.phase)
+                          : carry || g.pose.walk(phase, air);
       this.crouchK += ((player.crouched ? 1 : 0) - this.crouchK) * Math.min(1, dt * CROUCH_EASE_PER_S);
+      // down by the cat, eased by the pet's own curve; in a hug the pet's alone, as the cat is held at your standing height
+      if (petAt) this.crouchK = petAt.cradle > 0 ? petAt.crouch : Math.max(this.crouchK, petAt.crouch);
       if (this.crouchK < 1e-3 || fallen || e || carry || diving) this.crouchK = 0; // knocked flat, in an emote, carrying or diving: up at once
       const pose = diving ? posed : g.pose.crouch(posed, this.crouchK), // the dive's tuck shortens the legs itself
         m = player.mesh,
@@ -1093,6 +1187,7 @@ export class GameLoop {
         m.blob.visible = !diving; // a shadow lying flat on the ground doesn't turn with you
       }
       this.drawnYaw = -at.h + pose.twist;
+      if (petAt) g.pose.reach(petAt.hand, petAt.reach); // the hand on the cat, now the body is where it's drawn
       const feet = this.feet;
       feet.x = at.x;
       feet.y = standY;

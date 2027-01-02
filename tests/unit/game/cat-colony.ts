@@ -18,6 +18,7 @@ export function colony(water: (x: number, z: number) => boolean = () => false, c
   const sky = { dark: 0 };
   const view = { camYaw: 0, camPitch: 0.5 }; // looking north, a little down
   const hearts: Cat[] = [];
+  const landed: { cat: Cat; ready: boolean }[] = []; // each pet as it landed
   const hands = { free: true, armed: false }; // what you hold, when they aren't free, is a weapon or a tool
   const ground = { at: (_x: number, _z: number) => 0, deck: (_x: number, _z: number): number | null => null }; // flat, unless a test lays a bridge
   const deps: CatDeps = {
@@ -48,6 +49,12 @@ export function colony(water: (x: number, z: number) => boolean = () => false, c
       pockets.treats--;
       return true;
     },
+    get hasTreat() {
+      return pockets.treats > 0;
+    },
+    petted: (cat, ready) => {
+      landed.push({ cat, ready });
+    },
     scratched: () => {},
     get dog() {
       return bulten.at;
@@ -68,9 +75,23 @@ export function colony(water: (x: number, z: number) => boolean = () => false, c
     },
   };
   const c = new CatColony(deps);
+  fixtures.set(c, { player, landed });
   const cat = stray({ x: 1, z: 0 });
   c.cats.push(cat);
-  return { c, cat, player, toasts, drive, pockets, bulten, keys, sky, view, hearts, hands, ground };
+  return { c, cat, player, toasts, drive, pockets, bulten, keys, sky, view, hearts, hands, ground, landed };
+}
+
+const fixtures = new WeakMap<CatColony, { player: { speed: number }; landed: { ready: boolean }[] }>();
+
+/** Pets `cat` on the move, so it all lands at once, as it does with no time to play it out; whether it is ready to be adopted. */
+export function petNow(c: CatColony, cat: Cat) {
+  const f = fixtures.get(c)!,
+    before = f.landed.length,
+    speed = f.player.speed;
+  f.player.speed = 1;
+  c.pet(cat);
+  f.player.speed = speed;
+  return f.landed.length > before && f.landed.at(-1)!.ready;
 }
 
 /** A sitting stray, with `over` changed. */

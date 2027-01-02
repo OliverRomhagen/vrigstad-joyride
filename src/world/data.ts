@@ -110,7 +110,10 @@ export interface FurniturePoint {
   k: FurnitureCode;
   x: number;
   z: number;
-  /** a bench's direction=*: the way a seated person faces, degrees clockwise from north */
+  /**
+   * a bench's direction=*: the way a seated person faces, degrees clockwise from north; for a bus shelter, the bearing of
+   * its footprint's long side (0 to 180)
+   */
   d?: number;
 }
 export interface Waterway {
@@ -342,5 +345,13 @@ export type CrossingKind = (typeof CrossingKind)[keyof typeof CrossingKind];
 export const Kerb = { UNKNOWN: 0, RAISED: 1, LOWERED: 2, FLUSH: 3, ROLLED: 4 } as const;
 export type Kerb = (typeof Kerb)[keyof typeof Kerb];
 /** street furniture codes (#144), as tools/process.py assigns them; bus stops are context for placement, never drawn */
-export const FurnitureCode = { STREET_LAMP: 0, BENCH: 1, WASTE_BASKET: 2, BUS_STOP: 3, STREET_CABINET: 4 } as const;
+export const FurnitureCode = {
+  STREET_LAMP: 0,
+  BENCH: 1,
+  WASTE_BASKET: 2,
+  BUS_STOP: 3,
+  STREET_CABINET: 4,
+  /** amenity=shelter + shelter_type=public_transport: drawn as a busskur, not as a house (#3057) */
+  BUS_SHELTER: 5,
+} as const;
 export type FurnitureCode = (typeof FurnitureCode)[keyof typeof FurnitureCode];
