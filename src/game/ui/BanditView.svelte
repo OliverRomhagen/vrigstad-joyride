@@ -3,12 +3,15 @@
 // with the red win line, or Dubbla's two cards, the one you guess face down; on the deck, the three HÅLL buttons under the reels, SPELA, and
 // TA VINST and DUBBLA. The machine around it (credit, stake, coins, leaving) is SlotMachineScreen.svelte's. What is
 // printed on the machine is Swedish; what a screen reader hears is English.
+import Club from '@lucide/svelte/icons/club';
+import Diamond from '@lucide/svelte/icons/diamond';
 import Heart from '@lucide/svelte/icons/heart';
 import Play from '@lucide/svelte/icons/play';
+import Spade from '@lucide/svelte/icons/spade';
 import { cubicOut } from 'svelte/easing';
 import { Tween } from 'svelte/motion';
 import { BanditSymbol, DoubleGuess, REEL_STRIP, REELS } from '#game/sim/bandit';
-import { BANDIT_KEYS, type BanditPlay, SYMBOL_SPOKEN } from './bandit-play.svelte';
+import { BANDIT_KEYS, type BanditPlay, isRedSuit, rankPrinted, Suit, SYMBOL_SPOKEN } from './bandit-play.svelte';
 import { GamePart } from './slot-machine.svelte';
 
 const { play, part }: { play: BanditPlay; part: GamePart } = $props();
@@ -23,6 +26,7 @@ const PRINTED: Record<BanditSymbol, string> = {
   [BanditSymbol.LEMON]: 'CITRON',
   [BanditSymbol.CHERRY]: 'KÖRSBÄR',
 };
+const SUIT_ICON = { [Suit.HEARTS]: Heart, [Suit.DIAMONDS]: Diamond, [Suit.CLUBS]: Club, [Suit.SPADES]: Spade };
 const at = (i: number) => REEL_STRIP[(i + REEL_STRIP.length) % REEL_STRIP.length];
 // the symbols a still reel shows: the one on the line and its neighbours above and below
 const window3 = (reel: number) => [-1, 0, 1].map(d => at(play.bandit.stops[reel] + d));
@@ -48,6 +52,23 @@ const card = $derived(
       : null,
 );
 </script>
+
+<!-- a playing card: its rank and suit in two corners, the second upside down, and a big pip in the middle, or for a
+  jack, queen or king its letter framed as a court card's picture -->
+{#snippet playingCard(rank: number, turned: boolean)}
+  {@const suit = play.suitOf(rank, turned)}
+  {@const Icon = SUIT_ICON[suit]}
+  {@const printed = rankPrinted(rank)}
+  <div class={{ card: true, turned, red: isRedSuit(suit) }}>
+    <span class="corner"><span>{printed}</span><Icon size="0.8em" fill="currentColor" /></span>
+    {#if rank > 10}
+      <span class="court"><span>{printed}</span><Icon size="0.45em" fill="currentColor" /></span>
+    {:else}
+      <Icon class="pip" size="1em" fill="currentColor" />
+    {/if}
+    <span class="corner end"><span>{printed}</span><Icon size="0.8em" fill="currentColor" /></span>
+  </div>
+{/snippet}
 
 {#snippet symbol(s: BanditSymbol)}
   <svg class="symbol" viewBox="0 0 40 40" aria-hidden="true">
@@ -111,11 +132,11 @@ const card = $derived(
       <div class="double" aria-hidden="true">
         <p class="title">DUBBLA</p>
         <div class="cards">
-          <div class="card"><span>{card.ref}</span><Heart size="1em" fill="currentColor" /></div>
+          {@render playingCard(card.ref, false)}
           {#if card.next === null}
             <div class="card back"></div>
           {:else}
-            <div class="card turned"><span>{card.next}</span><Heart size="1em" fill="currentColor" /></div>
+            {@render playingCard(card.next, true)}
           {/if}
         </div>
         <p class="ask">
@@ -387,19 +408,51 @@ const card = $derived(
   gap: 14px;
 }
 .card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
+  position: relative;
+  display: grid;
+  place-items: center;
   width: 92px;
   height: 128px;
   border-radius: 8px;
   background: #f4f1e6;
-  color: #c8232c;
-  font-size: 44px;
+  color: #1d1d22;
+  font-size: 48px;
   font-weight: 900;
   box-shadow: 0 2px 0 #9a968a;
+}
+.card.red {
+  color: #c8232c;
+}
+/* the rank over its suit, top left, and the same turned round in the bottom right */
+.corner {
+  position: absolute;
+  top: 6px;
+  left: 7px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 18px;
+  line-height: 1;
+}
+.corner.end {
+  top: auto;
+  left: auto;
+  bottom: 6px;
+  right: 7px;
+  transform: rotate(180deg);
+}
+/* a court card's picture: its letter over its suit in a thin frame */
+.court {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 80px;
+  border: 2px solid currentColor;
+  border-radius: 4px;
+  font-size: 40px;
+  line-height: 1;
 }
 .card.back {
   /* the machine's red back, a lattice inside a white border, as a deck's */
@@ -408,9 +461,6 @@ const card = $derived(
     repeating-linear-gradient(-45deg, transparent 0 5px, rgba(255, 255, 255, 0.16) 5px 7px), #a3161f;
   border: 5px solid #f4f1e6;
   box-sizing: border-box;
-}
-.card :global(svg) {
-  font-size: 22px;
 }
 .double .ask {
   margin: 0;

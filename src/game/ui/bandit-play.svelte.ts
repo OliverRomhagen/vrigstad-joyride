@@ -47,6 +47,18 @@ const CALM_STOP_MS = 250;
 const WIN_BLINK_MS = 2000;
 
 /** Each symbol's name as spoken to a screen reader: three of them. */
+/** A Dubbla card's suit: only its look, as the rules play on rank alone. */
+export const Suit = { HEARTS: 'hearts', DIAMONDS: 'diamonds', CLUBS: 'clubs', SPADES: 'spades' } as const;
+export type Suit = (typeof Suit)[keyof typeof Suit];
+const SUITS: readonly Suit[] = Object.values(Suit);
+/** The hearts and diamonds are red, the clubs and spades black. */
+export const isRedSuit = (suit: Suit) => suit === Suit.HEARTS || suit === Suit.DIAMONDS;
+/** What a card's corner shows for its rank, aces low as the rules count them (CARD.MIN). */
+export const rankPrinted = (rank: number) => ({ 1: 'A', 11: 'J', 12: 'Q', 13: 'K' })[rank] ?? String(rank);
+const RANK_SPOKEN: Record<number, string> = { 1: 'ace', 11: 'jack', 12: 'queen', 13: 'king' };
+/** A card as a screen reader says it: "the queen of spades". */
+export const cardSpoken = (rank: number, suit: Suit) => `the ${RANK_SPOKEN[rank] ?? rank} of ${suit}`;
+
 export const SYMBOL_SPOKEN: Record<BanditSymbol, string> = {
   [BanditSymbol.SEVEN]: 'sevens',
   [BanditSymbol.BAR]: 'bars',
@@ -175,12 +187,24 @@ export class BanditPlay implements SlotGameSession {
     }
   };
 
+  /**
+   * The suit Dubbla's card of `rank` is drawn in: your card (`turned` false) or the one you guess. Picked from the
+   * rank and the spin, not from the machine's stream, as it changes nothing, so the same card keeps its suit as it
+   * turns and a double's odds draw nothing extra.
+   */
+  suitOf(rank: number, turned: boolean) {
+    return SUITS[(rank * 5 + this.bandit.spins * 3 + (turned ? 1 : 0)) % SUITS.length];
+  }
+
   /** DUBBLA: a card is shown, and HÖG or LÅG is guessed against it. */
   double = () => {
     if (this.spinning || startDouble(this.bandit, this.m.rnd) !== null) return;
     this.blinking = false;
     this.lastDouble = null;
-    this.m.say(`Double ${fmtKr(this.bandit.winKr)}: the card is ${this.bandit.double?.ref}. Higher or lower?`);
+    const ref = this.bandit.double?.ref ?? 0;
+    this.m.say(
+      `Double ${fmtKr(this.bandit.winKr)}: the card is ${cardSpoken(ref, this.suitOf(ref, false))}. Higher or lower?`,
+    );
   };
 
   guess = (g: DoubleGuess) => {
@@ -188,7 +212,7 @@ export class BanditPlay implements SlotGameSession {
     if (typeof r === 'string') return;
     this.lastDouble = r;
     this.m.say(
-      `The card is ${r.card}: ${r.card > r.ref ? 'higher' : 'lower'}. ${r.won ? `You win ${fmtKr(r.winKr)}.` : 'You lose the win.'}`,
+      `The card is ${cardSpoken(r.card, this.suitOf(r.card, true))}: ${r.card > r.ref ? 'higher' : 'lower'}. ${r.won ? `You win ${fmtKr(r.winKr)}.` : 'You lose the win.'}`,
     );
   };
 
