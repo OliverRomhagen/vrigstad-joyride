@@ -8,7 +8,6 @@
 // room's rules do (session.ts), and the receiver keeps each one once by the sender's count of their events.
 import {
   EVENT_MAX_BYTES,
-  EventOrigin,
   GAME_EVENTS,
   type GameEventName,
   type GameEventPayloads,
@@ -75,9 +74,8 @@ export class RoomEvents {
     this.bus = bus;
     this.warns = warns;
     this.offs = ROOM_EVENTS.map(name =>
-      bus.on(name, (payload, origin) => {
-        if (origin === EventOrigin.LOCAL) this.queue(name, payload);
-      }),
+      // only this game's own: a peer's event is never sent on again
+      bus.on(name, payload => this.queue(name, payload)),
     );
   }
 

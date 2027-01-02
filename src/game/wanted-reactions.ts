@@ -44,9 +44,9 @@ export function reactToWanted(events: Pick<GameEvents, 'on' | 'emit'>, g: Wanted
     },
   };
   const offs = [
-    // your own stars and toast: a friend's star, which the room sends (net/room-events.ts), isn't yours to draw
-    events.on('star-added', (star, origin) => {
-      if (origin !== EventOrigin.LOCAL) return;
+    // your own stars and toast: a friend's star, which the room sends (net/room-events.ts), isn't yours to draw, and
+    // doesn't reach a listener that doesn't ask for peers' events
+    events.on('star-added', star => {
       const { why, radio } = star,
         others = othersAtStar.get(star); // none for a star raised straight on the bus: nothing to give way to
       g.drawStars();
@@ -55,16 +55,21 @@ export function reactToWanted(events: Pick<GameEvents, 'on' | 'emit'>, g: Wanted
       g.toast(withRadio(why, g.radio(radio)));
       ownToasts += g.toastsShownAtOnce() - before; // none when it was held to wait its turn
     }),
-    events.on('caught', ({ fineKr, x, z }, origin) => {
-      // a friend's Gripen!, from the room (net/room-events.ts): a line, not the card, which holds you still
-      if (origin !== EventOrigin.LOCAL) return g.toast(withRadio(FRIEND_CAUGHT, g.radio(RadioEvent.CAUGHT, { x, z })));
-      const said = g.radio(RadioEvent.CAUGHT, { x, z }); // the street you were caught on, not Torget's, where you are now
-      const msg = withRadio(
-        'Busted. The police ' + (fineKr ? 'fine you ' + fmtKr(fineKr) + ' and ' : '') + 'drop you off at Torget.',
-        said,
-      );
-      g.titleCard('Gripen!', msg, said ? toastSecs(msg) : undefined); // a radio line makes the card long: it stays on screen long enough to read, as a toast does, though you move again after TITLE_CARD_S
-    }),
+    events.on(
+      'caught',
+      ({ fineKr, x, z }, origin) => {
+        // a friend's Gripen!, from the room (net/room-events.ts): a line, not the card, which holds you still
+        if (origin !== EventOrigin.LOCAL)
+          return g.toast(withRadio(FRIEND_CAUGHT, g.radio(RadioEvent.CAUGHT, { x, z })));
+        const said = g.radio(RadioEvent.CAUGHT, { x, z }); // the street you were caught on, not Torget's, where you are now
+        const msg = withRadio(
+          'Busted. The police ' + (fineKr ? 'fine you ' + fmtKr(fineKr) + ' and ' : '') + 'drop you off at Torget.',
+          said,
+        );
+        g.titleCard('Gripen!', msg, said ? toastSecs(msg) : undefined); // a radio line makes the card long: it stays on screen long enough to read, as a toast does, though you move again after TITLE_CARD_S
+      },
+      { peers: true }, // a friend's Gripen! is a line of its own
+    ),
   ];
   return {
     raising,

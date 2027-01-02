@@ -17,8 +17,10 @@ function game() {
   const bus = new GameEvents(),
     warned: string[] = [],
     got: string[] = [];
-  bus.on('caught', (e, origin, peer) => got.push(`caught ${e.fineKr} ${origin} ${peer}`));
-  bus.on('star-added', (e, origin, peer) => got.push(`star ${e.stars} ${e.why} ${origin} ${peer}`));
+  bus.on('caught', (e, origin, peer) => got.push(`caught ${e.fineKr} ${origin} ${peer}`), { peers: true });
+  bus.on('star-added', (e, origin, peer) => got.push(`star ${e.stars} ${e.why} ${origin} ${peer}`), {
+    peers: true,
+  });
   const room = new RoomEvents(bus, line => warned.push(line));
   return { bus, room, got, warned };
 }
@@ -108,7 +110,7 @@ describe('RoomEvents', () => {
     b.room.received('a', [['star-added', 0, { stars: 1, radio: RadioEvent.STAR_1, why: 'Sneaked in.' }]], 0);
     b.room.received('a', [['caught', 1, JSON.parse('{"stars":1,"fineKr":0,"x":0,"z":0,"__proto__":{"god":true}}')]], 0);
     const seen: object[] = [];
-    b.bus.on('caught', e => seen.push(e));
+    b.bus.on('caught', e => seen.push(e), { peers: true });
     b.bus.flush();
     expect(b.got[0]).toBe(`star 1 undefined ${EventOrigin.PEER} a`);
     expect(Object.keys(seen[0])).toEqual(['stars', 'fineKr', 'x', 'z']);
