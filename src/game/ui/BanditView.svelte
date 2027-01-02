@@ -32,10 +32,28 @@ const PIP_BOTTOM = 67;
 const PIP_MID = 42;
 const ROW_4 = [17, 33.7, 50.3, 67];
 const PIPS: Record<number, readonly (readonly [number, number])[]> = {
-  2: [[PIP_C, PIP_TOP], [PIP_C, PIP_BOTTOM]],
-  3: [[PIP_C, PIP_TOP], [PIP_C, PIP_MID], [PIP_C, PIP_BOTTOM]],
-  4: [[PIP_L, PIP_TOP], [PIP_R, PIP_TOP], [PIP_L, PIP_BOTTOM], [PIP_R, PIP_BOTTOM]],
-  5: [[PIP_L, PIP_TOP], [PIP_R, PIP_TOP], [PIP_C, PIP_MID], [PIP_L, PIP_BOTTOM], [PIP_R, PIP_BOTTOM]],
+  2: [
+    [PIP_C, PIP_TOP],
+    [PIP_C, PIP_BOTTOM],
+  ],
+  3: [
+    [PIP_C, PIP_TOP],
+    [PIP_C, PIP_MID],
+    [PIP_C, PIP_BOTTOM],
+  ],
+  4: [
+    [PIP_L, PIP_TOP],
+    [PIP_R, PIP_TOP],
+    [PIP_L, PIP_BOTTOM],
+    [PIP_R, PIP_BOTTOM],
+  ],
+  5: [
+    [PIP_L, PIP_TOP],
+    [PIP_R, PIP_TOP],
+    [PIP_C, PIP_MID],
+    [PIP_L, PIP_BOTTOM],
+    [PIP_R, PIP_BOTTOM],
+  ],
   6: [PIP_TOP, PIP_MID, PIP_BOTTOM].flatMap(y => [[PIP_L, y] as const, [PIP_R, y] as const]),
   7: [...[PIP_TOP, PIP_MID, PIP_BOTTOM].flatMap(y => [[PIP_L, y] as const, [PIP_R, y] as const]), [PIP_C, 29.5]],
   8: [
@@ -134,12 +152,22 @@ const card = $derived(
   {#if rank === 13}
     <!-- his beard and his crown -->
     <path d="M25.9 25.5Q26.5 32 30 32.6 33.5 32 34.1 25.5 33 28.6 30 28.8 27 28.6 25.9 25.5Z" fill={HAIR} />
-    <path d="M25.6 20.5L25.2 14.5 27.6 17.2 30 13.2 32.4 17.2 34.8 14.5 34.4 20.5Z" fill={GOLD} stroke={INK} stroke-width=".35" />
+    <path
+      d="M25.6 20.5L25.2 14.5 27.6 17.2 30 13.2 32.4 17.2 34.8 14.5 34.4 20.5Z"
+      fill={GOLD}
+      stroke={INK}
+      stroke-width=".35"
+    />
     <circle cx="30" cy="18.8" r=".8" fill="#a3161f" />
   {:else if rank === 12}
     <!-- her tiara, over the hair's parting -->
     <path d="M25.2 21Q30 17 34.8 21Q30 19.6 25.2 21Z" fill={HAIR} />
-    <path d="M26.2 19.8Q26.6 16.6 28.2 17.8 30 14.6 31.8 17.8 33.4 16.6 33.8 19.8Z" fill={GOLD} stroke={INK} stroke-width=".35" />
+    <path
+      d="M26.2 19.8Q26.6 16.6 28.2 17.8 30 14.6 31.8 17.8 33.4 16.6 33.8 19.8Z"
+      fill={GOLD}
+      stroke={INK}
+      stroke-width=".35"
+    />
     <circle cx="30" cy="17.6" r=".7" fill={ROBE_BLACK} />
   {:else}
     <!-- his moustache, and his cap -->
@@ -414,7 +442,8 @@ const card = $derived(
 .reels {
   position: relative;
   flex: 1;
-  min-height: 0;
+  /* never less than three rows of readable symbols */
+  min-height: 120px;
   /* the reels take the height the screen leaves them, and size their symbols from it */
   container-type: size;
   display: grid;
@@ -503,7 +532,8 @@ const card = $derived(
   align-items: center;
   justify-content: center;
   flex: 1;
-  min-height: 0;
+  /* the title, both cards and the line under them */
+  min-height: 190px;
   gap: 8px;
   padding: 8px 0;
   background: #05081c;
@@ -585,6 +615,21 @@ const card = $derived(
 .spin {
   min-height: 64px;
   font-size: 20px;
+}
+/* a short window: the win table in two columns, and lower keys, leave the reels their height */
+@media (max-height: 760px) {
+  .table {
+    columns: 2;
+    column-gap: 12px;
+    font-size: 12px;
+  }
+  .table li {
+    break-inside: avoid;
+  }
+  .square,
+  .spin {
+    min-height: 44px;
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   /* the strip runs down past the window; each reel's stop swaps it for the result */

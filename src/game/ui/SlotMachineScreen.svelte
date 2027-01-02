@@ -162,7 +162,8 @@ const focusTile = (i: number) => (el: HTMLElement) => {
   align-items: safe center;
   padding: 16px 12px calc(16px + env(safe-area-inset-bottom));
   background: rgba(8, 10, 16, 0.55);
-  overflow: hidden;
+  /* the last resort on a short window: the machine never squeezes its reels away, it scrolls instead */
+  overflow-y: auto;
   outline: none;
 }
 /* the machine: black, silver-edged, as in the room (render/pizzeria.ts) */
@@ -174,6 +175,7 @@ const focusTile = (i: number) => (el: HTMLElement) => {
   width: min(520px, 100%);
   /* one height whatever it shows (coins, the menu, a game, Dubbla), and never past the window: the tube takes what's left */
   height: min(100%, 860px);
+  min-height: min-content;
   padding: 12px;
   border-radius: 10px;
   background: linear-gradient(#1a1a1f, #0e0e12);
@@ -227,7 +229,8 @@ const focusTile = (i: number) => (el: HTMLElement) => {
   display: flex;
   flex-direction: column;
   flex: 1 1 0;
-  min-height: 0;
+  /* room for the win table and three rows of symbols, or Dubbla's two cards */
+  min-height: 280px;
   border-radius: 18px / 14px;
   background: #0a1240;
   border: 6px solid #0e0e12;
@@ -444,6 +447,55 @@ const focusTile = (i: number) => (el: HTMLElement) => {
   }
   .cabinet {
     padding: 8px;
+  }
+  .machine-row {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+/* a short window (a laptop, a small phone): a smaller topper and keys leave the tube its room */
+@media (max-height: 760px) {
+  .cabinet {
+    gap: 8px;
+    padding: 8px;
+  }
+  .topper {
+    padding: 4px 0 6px;
+  }
+  .topper h2 {
+    font-size: 14px;
+  }
+  .topper .last {
+    font-size: 22px;
+  }
+  .big {
+    margin-bottom: 4px;
+    font-size: 18px;
+  }
+  .crt {
+    min-height: 220px;
+  }
+  .cabinet :global(.key) {
+    min-height: 44px;
+  }
+}
+/* a phone held sideways: the deck stands beside the tube, not under it */
+@media (orientation: landscape) and (max-height: 500px) {
+  .cabinet {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+    grid-template-rows: auto minmax(0, 1fr);
+    width: min(900px, 100%);
+  }
+  .topper {
+    grid-area: 1 / 1;
+  }
+  .crt {
+    grid-area: 2 / 1;
+    min-height: 200px;
+  }
+  .deck {
+    grid-area: 1 / 2 / 3 / 3;
+    justify-content: flex-end;
   }
   .machine-row {
     grid-template-columns: repeat(3, 1fr);
