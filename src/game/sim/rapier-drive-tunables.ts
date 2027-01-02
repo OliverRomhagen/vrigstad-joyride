@@ -377,7 +377,7 @@ export function registerRapierDriveTunables(t: Tunables): void {
     max: 30,
     help: 'from this a held slide pulls no harder than gripping, eased from drift-tight-full; held at least 0.5 over it',
   });
-  // never near 0: holdSlide's own countersteer is held under nine tenths of it, so at 0 a slide left alone would never
+  // never near 0: holdSlide's own countersteer is held under nine tenths of it (SELF_CATCH_MOST_SHARE), so at 0 a slide left alone would never
   // open, meet its wall or wash out, and would charge for as long as Space is held. Too little is as bad, as the wall
   // widens while the car slows: at 36 km/h, at 0.2 a slide left alone was still short of it after 12 s; at 0.4 it meets
   // it at 6.1 s and washes out by 6.8, about twice the default's 2.8 and 4.4

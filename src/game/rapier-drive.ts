@@ -133,6 +133,9 @@ export function slideChargeBand(wall: number): Readonly<{ from: number; to: numb
 // how much faster a full countersteer closes a held slide than it opens by itself, at the least (rad/s), whatever
 // physics.drive.drift-steer-rate and drift-oversteer are set to: under it a full countersteer couldn't close a slide
 const COUNTER_OVER_OVERSTEER_RAD_S = 0.5;
+// the most of physics.drive.drift-oversteer the car's own countersteer in a held slide may take back (share): under 1,
+// so a slide left alone still meets its wall (the comment on drift-oversteer in sim/rapier-drive-tunables.ts says so)
+const SELF_CATCH_MOST_SHARE = 0.9;
 /** What a full lock adds to or takes off a held slide's opening (rad/s): DRIFT_STEER_RATE, held so a full countersteer closes it. */
 const steerRateOf = () =>
   Math.max(RAPIER_DRIVE.DRIFT_STEER_RATE, RAPIER_DRIVE.DRIFT_OVERSTEER + COUNTER_OVER_OVERSTEER_RAD_S);
@@ -1014,7 +1017,10 @@ export class RapierDrive {
       open = this.slideOpen(body),
       aim = this.slideAim,
       // the car's own countersteer, held weak enough that a slide left alone still meets its wall
-      selfCatch = Math.min(RAPIER_DRIVE.DRIFT_SELF_CATCH, (0.9 * RAPIER_DRIVE.DRIFT_OVERSTEER) / wall),
+      selfCatch = Math.min(
+        RAPIER_DRIVE.DRIFT_SELF_CATCH,
+        (SELF_CATCH_MOST_SHARE * RAPIER_DRIVE.DRIFT_OVERSTEER) / wall,
+      ),
       free = RAPIER_DRIVE.DRIFT_OVERSTEER + steerRateOf() * into - selfCatch * aim,
       // held off the wall, and never closing past straight
       rate = Math.max(-RAPIER_DRIVE.DRIFT_SWING * aim, Math.min(free, RAPIER_DRIVE.DRIFT_SWING * (wall - aim))),
