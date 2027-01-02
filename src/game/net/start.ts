@@ -7,7 +7,8 @@ import type { Commands } from '#game/commands';
 import type { MenuTab } from '#game/menu-tab';
 import { RemotePlayers, type RemotePlayersDeps } from '#game/render/remote-players';
 import type { AmmoId } from '#game/sim/ammo';
-import type { GameEvents, ShotNoise } from '#game/sim/events';
+import type { GameEvents } from '#game/sim/events';
+import type { GunBuild } from '#game/sim/gun-builds';
 import type { WeaponId } from '#game/sim/shots';
 import type { GameState } from '#game/state';
 import { JOIN_NOTICE_ID, joinLine, NetParam } from './connector-names';
@@ -15,6 +16,7 @@ import { type BeforeJoin, connect } from './connectors';
 import { type Friends, NetPhase } from './friends.svelte';
 import { friendsToasts, showInvitePanel } from './invite-panel';
 import { RoomEvents } from './room-events';
+import { FriendGunBuilds } from './room-guns';
 import { registerRoomCommands, rulesFromUrl } from './room-rules';
 import { type DrawFriendShot, FriendShots, ShotVolleys } from './room-shots';
 import { Session, type ToyRoom } from './session';
@@ -135,6 +137,8 @@ export interface MultiplayerDeps {
   events: Pick<GameEvents, 'on' | 'receive' | 'pending' | 'emit'>;
   /** draws a pull of a friend's trigger, harming nothing (Pickadoll.fireFriends) */
   friendShot: DrawFriendShot;
+  /** this player's own builds of a gun, refitted at the gun bench (Pickadoll.builds): the others draw their shots as them */
+  gunBuilds(): ReadonlyMap<WeaponId, GunBuild>;
 }
 
 /** This player in a room, as the game's loop sees it. */
@@ -157,17 +161,8 @@ export interface Multiplayer {
    * with this player's own plane shot down
    */
   toyHit(to: string, ammo: AmmoId): boolean;
-  /** this player fired a pull of `weapon`'s trigger, making `noise` at the muzzle, from (x, y, z) along yaw and pitch (rad): the others draw it (net/room-shots.ts) */
-  shotFired(
-    weapon: WeaponId,
-    ammo: AmmoId,
-    noise: ShotNoise,
-    x: number,
-    y: number,
-    z: number,
-    yaw: number,
-    pitch: number,
-  ): void;
+  /** this player fired a pull of `weapon`'s trigger from (x, y, z) along yaw and pitch (rad): the others draw it (net/room-shots.ts) */
+  shotFired(weapon: WeaponId, ammo: AmmoId, x: number, y: number, z: number, yaw: number, pitch: number): void;
 }
 
 /** Joins the room, and shows it in the menu's Friends tab. */
@@ -201,10 +196,12 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
   const roomEvents = new RoomEvents(g.events, line => console.warn(line));
   const clock = () => performance.now(); // never set back or forward, as the computer's own clock can be
   const volleys = new ShotVolleys(g.events);
+  const friendGuns = new FriendGunBuilds();
   const session = new Session({
     clock: () => performance.now(), // never set back or forward, as the computer's own clock can be
     transport,
     events: roomEvents,
+    guns: { mine: g.gunBuilds, friends: friendGuns },
     remotes,
     toys: g.toys,
     rules: g.toys ? rulesFromUrl(query) : undefined, // the rules of a room this player hosts: `?toy-hits=paint`
@@ -261,6 +258,7 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
   const friendShots = new FriendShots({
     bus: g.events,
     draw: g.friendShot,
+    weaponOf: (peer, weapon) => friendGuns.weaponOf(peer, weapon),
     clock,
     drawnPlayer: id => session.drawnPlayer(id),
     groundAt: g.remotes.groundAt,
@@ -353,11 +351,11 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     },
     isVillageCar: c => running && session.isVillageCar(c),
     toyHit: (to, ammo) => running && session.toyHit(to, ammo),
-    shotFired: (weapon, ammo, noise, x, y, z, yaw, pitch) => {
+    shotFired: (weapon, ammo, x, y, z, yaw, pitch) => {
       if (!running) return;
       // from where this player's snapshot puts them, as the others draw them: their car, or them on foot
       const o = driven() ?? g.player;
-      volleys.fired(weapon, ammo, noise, x - o.x, y - g.remotes.groundAt(o.x, o.z), z - o.z, yaw, pitch, clock());
+      volleys.fired(weapon, ammo, x - o.x, y - g.remotes.groundAt(o.x, o.z), z - o.z, yaw, pitch, clock());
     },
   };
 }

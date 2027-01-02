@@ -11,8 +11,7 @@ import {
 import type { DrawnPlayer } from '#game/net/session';
 import { AmmoId } from '#game/sim/ammo';
 import { GAME_EVENTS, GameEvents, SHOTS_PER_EVENT_MAX, type ShotFired } from '#game/sim/events';
-import { NoiseKind } from '#game/sim/senses';
-import { WEAPONS, WeaponId } from '#game/sim/shots';
+import { gunAt, WEAPONS, WeaponId } from '#game/sim/shots';
 
 const MINIGUN_COOL_MS = (WEAPONS.find(w => w.id === WeaponId.MINIGUN)?.coolS ?? 0) * 1000;
 const FRAME_MS = 1000 / 60;
@@ -46,12 +45,27 @@ function shooter() {
 /** A friend's game: its bus, and every shot it draws, through a stub, with the player it draws them from. */
 function friend(at: DrawnPlayer | null = { x: 50, z: -20, v: 0, vh: 0, car: null }) {
   const bus = new GameEvents(),
-    drawn: { weapon: string; x: number; y: number; yaw: number; vx: number; car: Car | null; at: number }[] = [],
-    state = { nowMs: 0, paused: false, at };
+    drawn: {
+      weapon: string;
+      row: number;
+      x: number;
+      y: number;
+      yaw: number;
+      vx: number;
+      car: Car | null;
+      at: number;
+    }[] = [],
+    state = { nowMs: 0, paused: false, at },
+    rows = new Map<string, number>(), // `${peer}:${weapon}` to the row a build of theirs was fitted to
+    asked: string[] = [];
   const shots = new FriendShots({
     bus,
-    draw: (weapon, _ammo, _noise, x, y, _z, yaw, _pitch, vx, _vz, car) =>
-      drawn.push({ weapon, x, y, yaw, vx, car, at: state.nowMs }),
+    draw: (row, _ammo, x, y, _z, yaw, _pitch, vx, _vz, car) =>
+      drawn.push({ weapon: gunAt(row)?.id ?? '', row, x, y, yaw, vx, car, at: state.nowMs }),
+    weaponOf: (peer, weapon) => {
+      asked.push(`${peer}:${weapon}`);
+      return rows.get(`${peer}:${weapon}`) ?? WEAPONS.findIndex(w => w.id === weapon);
+    },
     clock: () => state.nowMs,
     drawnPlayer: () => state.at,
     groundAt: () => GROUND_M,
@@ -64,6 +78,8 @@ function friend(at: DrawnPlayer | null = { x: 50, z: -20, v: 0, vh: 0, car: null
     shots,
     drawn,
     state,
+    rows,
+    asked,
     frame(ms: number) {
       state.nowMs = ms;
       bus.flush();
@@ -73,12 +89,12 @@ function friend(at: DrawnPlayer | null = { x: 50, z: -20, v: 0, vh: 0, car: null
 }
 
 const minigunShot = (volleys: ShotVolleys, ms: number, dx = 0) =>
-  volleys.fired(WeaponId.MINIGUN, AmmoId.GEGGA, NoiseKind.SHOT, dx, 1.4, 0, 0.5, 0, ms);
+  volleys.fired(WeaponId.MINIGUN, AmmoId.GEGGA, dx, 1.4, 0, 0.5, 0, ms);
 
 describe('ShotVolleys', () => {
   it('sends a single shot once its stretch is over, from where the player stands, rounded', () => {
     const a = shooter();
-    a.volleys.fired(WeaponId.ALGSTUDSARE, AmmoId.PANG, NoiseKind.SHOT, 0.44, 1.44, -0.56, 7, 0.0004, 1000);
+    a.volleys.fired(WeaponId.ALGSTUDSARE, AmmoId.PANG, 0.44, 1.44, -0.56, 7, 0.0004, 1000);
     a.frame(1000);
     expect(a.raised).toEqual([]); // not at once: every shot waits its stretch, so a burst plays evenly
     a.frame(1000 + SHOT_EVENT_GAP_MS);
@@ -86,7 +102,6 @@ describe('ShotVolleys', () => {
       {
         weapon: WeaponId.ALGSTUDSARE,
         ammo: AmmoId.PANG,
-        noise: NoiseKind.SHOT,
         shots: 1,
         spanMs: 0,
         dx: 0.4,
@@ -132,8 +147,8 @@ describe('ShotVolleys', () => {
   it('keeps the gap when the weapon or ammo changes: each goes in its own stretch, in turn', () => {
     const a = shooter();
     minigunShot(a.volleys, 0);
-    a.volleys.fired(WeaponId.HAGELBOSSA, AmmoId.GEGGA, NoiseKind.SHOT, 0, 0, 0, 0, 0, 20);
-    a.volleys.fired(WeaponId.HAGELBOSSA, AmmoId.PANG, NoiseKind.SHOT, 0, 0, 0, 0, 0, 40);
+    a.volleys.fired(WeaponId.HAGELBOSSA, AmmoId.GEGGA, 0, 0, 0, 0, 0, 20);
+    a.volleys.fired(WeaponId.HAGELBOSSA, AmmoId.PANG, 0, 0, 0, 0, 0, 40);
     minigunShot(a.volleys, 60);
     for (let ms = 0; ms < 3000; ms += FRAME_MS) a.frame(ms);
     expect(a.raised.map(e => [e.weapon, e.ammo])).toEqual([
@@ -146,21 +161,10 @@ describe('ShotVolleys', () => {
       expect(a.raisedAt[i] - a.raisedAt[i - 1]).toBeGreaterThanOrEqual(SHOT_EVENT_GAP_MS);
   });
 
-  it('starts a new stretch when the shot’s noise changes, as a suppressor put on does, and sends which', () => {
-    const a = shooter();
-    a.volleys.fired(WeaponId.ALGSTUDSARE, AmmoId.PANG, NoiseKind.SHOT, 0, 0, 0, 0, 0, 0);
-    a.volleys.fired(WeaponId.ALGSTUDSARE, AmmoId.PANG, NoiseKind.QUIET_SHOT, 0, 0, 0, 0, 0, 20);
-    for (let ms = 0; ms < 3000; ms += FRAME_MS) a.frame(ms);
-    expect(a.raised.map(e => [e.shots, e.noise])).toEqual([
-      [1, 'shot'],
-      [1, 'quiet-shot'],
-    ]);
-  });
-
   it('drops the stretches still waiting when the frames stop, rather than send them seconds late', () => {
     const a = shooter();
     minigunShot(a.volleys, 0);
-    a.volleys.fired(WeaponId.HAGELBOSSA, AmmoId.GEGGA, NoiseKind.SHOT, 0, 0, 0, 0, 0, 20);
+    a.volleys.fired(WeaponId.HAGELBOSSA, AmmoId.GEGGA, 0, 0, 0, 0, 0, 20);
     a.frame(SHOT_EVENT_GAP_MS); // the minigun's goes
     expect(a.raised).toHaveLength(1);
     // the tab is hidden for three seconds: no frames, and on return the shotgun's stretch is long past
@@ -213,7 +217,6 @@ describe('FriendShots', () => {
   const stretch = (shots: number, spanMs: number): ShotFired => ({
     weapon: WeaponId.REPAN,
     ammo: AmmoId.GEGGA,
-    noise: NoiseKind.SHOT,
     shots,
     spanMs,
     dx: 0,
@@ -228,6 +231,20 @@ describe('FriendShots', () => {
     endPitch: 0,
   });
   const at = (x: number): DrawnPlayer => ({ x, z: 0, v: 0, vh: 0, car: null });
+
+  it('draws a friend’s shots as their own build of the gun: the row it was fitted to for them', () => {
+    const b = friend(at(0)),
+      row = WEAPONS.length + 3; // a fitted build's row, past WEAPONS (shots.ts fitWeapon)
+    b.rows.set(`a:${WeaponId.REPAN}`, row);
+    b.bus.receive('a', 'shot-fired', stretch(1, 0));
+    b.bus.receive('c', 'shot-fired', stretch(1, 0));
+    b.frame(0);
+    expect(b.asked.sort()).toEqual([`a:${WeaponId.REPAN}`, `c:${WeaponId.REPAN}`]);
+    expect(b.drawn.map(s => s.row).sort((x, y) => x - y)).toEqual([
+      WEAPONS.findIndex(w => w.id === WeaponId.REPAN),
+      row,
+    ]);
+  });
 
   it('draws a friend’s stretch evenly over its time, from its first shot to its last, then stops', () => {
     const b = friend(at(0));
