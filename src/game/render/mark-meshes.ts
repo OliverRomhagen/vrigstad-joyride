@@ -13,6 +13,7 @@ import {
 } from './ground-ring';
 import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
+import { tiokronaGeometry } from './tiokrona';
 import { INK_CREASE_DEG } from './toon-style';
 
 /** a ring's opacity at rest, and lit (E would act on it); a gateway's rests fainter, cut into dashes */
@@ -59,6 +60,9 @@ export interface MarkMeshesDeps {
   calm(): boolean;
   /** whether a mark shows now, by its id: a gateway's goes while its host is away (Galne Gunnar at night). Every one does, without it */
   shown?(id: string): boolean;
+  /** whether a mark's icon floats over it now, by its id: the kiosk's coin goes while its front hatch is shut, its ring
+   * staying for the word that it's closed. Every icon does, without it */
+  iconShown?(id: string): boolean;
 }
 
 interface Drawn {
@@ -156,6 +160,8 @@ export class MarkMeshes {
       d.fillMat.opacity = fill;
       d.fill.visible = fill > 0;
       if (!d.icon) continue;
+      d.icon.visible = g.iconShown?.(d.mark.id) !== false;
+      if (!d.icon.visible) continue;
       // the icon turns and bobs, and stops while lit, facing you, so its shape reads and not only its colour (edge-on, a
       // coin is a sliver); with less motion it only ever faces you, which follows your own steps, not motion of its own
       if (calm || d.litT > 0) {
@@ -168,10 +174,10 @@ export class MarkMeshes {
   }
 }
 
-// the icons' details, against their purpose's colour: the door, the coin's face, the plate's white field
-const DARK = { HIDE: '#2f8a4f', SHOP: '#c99a1a', CARS: '#f4f1e6', OBJECTIVE: '#2b8fb8' } as const;
+// the icons' details, against their purpose's colour: the door, the plate's white field
+const DARK = { HIDE: '#2f8a4f', CARS: '#f4f1e6', OBJECTIVE: '#2b8fb8' } as const;
 
-/** The icons, by purpose, as the minimap draws them: a house, a coin, a number plate. A gateway gets none: its dashed
+/** The icons, by purpose, as the minimap draws them: a house, a coin (a tiokrona, tiokrona.ts, over the kiosk and the pantmaskin at Hemköp), a number plate. A gateway gets none: its dashed
  * violet ring and whoever stands at it say enough. Baked for ink now, so the toon style needn't rebuild the shared
  * paint's shaders the first time one shows. */
 function iconGeometries(mergeGeo: MarkMeshesDeps['mergeGeo']): Partial<Record<MarkPurpose, THREE.BufferGeometry>> {
@@ -180,10 +186,7 @@ function iconGeometries(mergeGeo: MarkMeshesDeps['mergeGeo']): Partial<Record<Ma
       [extruded(houseShape(), 0.14), MARK_COLOUR[MarkPurpose.HIDE]],
       [new THREE.BoxGeometry(0.16, 0.25, 0.16).translate(0, -0.27, 0), DARK.HIDE], // the door, through both faces
     ]),
-    [MarkPurpose.SHOP]: mergeGeo([
-      [new THREE.CylinderGeometry(0.4, 0.4, 0.12, 20).rotateX(Math.PI / 2), MARK_COLOUR[MarkPurpose.SHOP]],
-      [new THREE.CylinderGeometry(0.26, 0.26, 0.14, 20).rotateX(Math.PI / 2), DARK.SHOP], // the face, a step proud
-    ]),
+    [MarkPurpose.SHOP]: tiokronaGeometry(mergeGeo), // inked already, but for its letters
     [MarkPurpose.CARS]: mergeGeo([
       [extruded(roundedRect(0.9, 0.34, 0.06), 0.08), MARK_COLOUR[MarkPurpose.CARS]],
       [extruded(roundedRect(0.76, 0.22, 0.03), 0.1), DARK.CARS], // the plate's white field in its rust frame
