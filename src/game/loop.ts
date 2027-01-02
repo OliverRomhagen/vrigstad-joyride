@@ -904,7 +904,7 @@ export class GameLoop {
     g.updateCats(T, dt);
     this.lap(PerfSection.CATS);
     // inside a safehouse the police wait outside, as for a car; under a roof you're on, too
-    const door = game.ride || game.onRoof ? null : g.doorstep(); // in the salon they know only its door, and can't catch you through the wall
+    const door = game.ride || game.onRoof ? null : g.doorstep(); // in a shop they know only its door, and can't catch you through the wall
     this.chased = g.wanted.update(
       dt,
       door ?? T,
