@@ -52,6 +52,7 @@ import {
   TAG,
   TOBACCO,
 } from '../../../src/game/cast/knallen';
+import { PastornPose, pastorn } from '../../../src/game/cast/pastorn';
 import { paintGrime } from '../../../src/game/render/cast-mesh';
 import { boxGeo, mergeGeo, paintMat, personParts } from '../../../src/game/render/models';
 import { EPA_CREW } from '../../../src/game/sim/crew-epa-gang';
@@ -607,6 +608,7 @@ export const BodyKind = {
   LANDSFISKAL: 'landsfiskal',
   KAPAREN: 'kaparen',
   GUNNAR: 'gunnar',
+  PASTORN: 'pastorn',
   KNALLEN: KnallenCastId.KNALLEN,
   DRAGEN: KnallenCastId.DRAGEN,
   DRAUGR: KnallenCastId.DRAUGR,
@@ -645,6 +647,7 @@ const BODY_KINDS: readonly AnyKind[] = [
   BodyKind.POLICE_SWAT,
   BodyKind.LANDSFISKAL,
   BodyKind.GUNNAR,
+  BodyKind.PASTORN,
 ];
 
 const BODY_NAMES: Partial<Record<AnyKind, string>> = {
@@ -682,6 +685,8 @@ const BODY_NAMES: Partial<Record<AnyKind, string>> = {
   // the shooting guild's chairman, secretary, treasurer and last living member: the village calls him galen, since he
   // swears his straw members have learned to shoot back
   [BodyKind.GUNNAR]: 'Galne Gunnar',
+  // the village's priest, named only by her title: invented, nothing from the parish's real clergy
+  [BodyKind.PASTORN]: 'Pastorn',
   // a knalle is a pedlar from Sjuhärad, round Borås; this one lives like a luffare, on a round of the village
   [BodyKind.KNALLEN]: 'Knallen',
   // Knallen's old bandmate, who walks the round with him. Dragen is what everyone calls him; nobody knows his real
@@ -881,6 +886,8 @@ const IN_GAME = {
   // his own is the gavel, raised to bang; a gun handed to him, his holding pose
   [BodyKind.GUNNAR]: (armed: boolean, own: boolean) =>
     gunnar(!armed ? GunnarPose.AT_REST : own ? GunnarPose.GAVEL_UP : GunnarPose.HOLDING),
+  // her own is her Bible, back in her arm, as she talks; without it, the arm still folded for it
+  [BodyKind.PASTORN]: (armed: boolean) => pastorn(armed ? PastornPose.TALKING : PastornPose.AT_REST, armed),
 } as const;
 type DraftKind = Exclude<AnyKind, keyof typeof IN_GAME>;
 
@@ -1700,6 +1707,7 @@ const TORSOS: Partial<Record<AnyKind, Taper>> = {
   [BodyKind.PENSIONER]: [0.9, 1],
   [BodyKind.LANDSFISKAL]: [1, 0.85],
   [BodyKind.GUNNAR]: [1, 0.86], // a drill chest over thin old legs
+  [BodyKind.PASTORN]: [1, 0.92], // soft and round
 };
 const samePlace = (a: BoxPart, b: BoxPart) => a.slice(0, 6).every((v, i) => v === b[i]);
 

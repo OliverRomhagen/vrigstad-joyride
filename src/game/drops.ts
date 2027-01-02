@@ -18,6 +18,7 @@ import {
   HALMGUBBE_DROPS,
   OSTKAKA,
   OSTKAKA_SPOTS,
+  PASTORNS_BIBEL,
   rollDrop,
   VILLAGER_DROPS,
   weaponDrop,
@@ -36,15 +37,26 @@ const BESIDE_GUN_M = 0.6;
 /** how long a pickup's line shows (s) */
 const LINE_S = 2.5;
 /** the words `drop` takes besides a weapon's id */
-const DropWord = { OSTKAKA: 'ostkaka', MONEY: 'money' } as const;
+const DropWord = { OSTKAKA: 'ostkaka', MONEY: 'money', BIBLE: 'bibel' } as const;
 /** what walking over a drop says when it is left lying */
 const REFUSED = {
   FULL_HEALTH: 'You’re full. The ostkaka can wait.',
   SAME_GUN: (name: string) => `You have this ${name} already.`,
+  HAVE_IT: (name: string) => `You have ${name} already.`,
   BAG_FULL: 'No room for more ostkaka in your bag.',
+  NONE_IN_BAG: 'No ostkaka in your bag.',
+  DOWN: 'Not while you’re down.',
 } as const;
-/** why `drop` and `swap-gun` refuse */
-const DROP_REFUSAL = { AMOUNT: 'drop-amount', NO_FIT: 'build-does-not-fit' } as const;
+/** why `drop`, `swap-gun` and `eat-ostkaka` refuse */
+const DROP_REFUSAL = {
+  AMOUNT: 'drop-amount',
+  NO_FIT: 'build-does-not-fit',
+  FULL_HEALTH: 'full-health',
+  NO_OSTKAKA: 'no-ostkaka',
+  DOWN: 'down',
+} as const;
+/** the player command that eats a slice from your bag, which the bag screen and its quick key run */
+export const EAT_COMMAND = 'eat-ostkaka';
 /** the player command E runs on another build of a gun you own: yours for the one lying there */
 const SWAP_COMMAND = 'swap-gun';
 /** E's offer at another build of a gun you own; one object, as the prompt asks every frame */
@@ -85,6 +97,12 @@ export interface DropsDeps {
   roomForOstkaka(): boolean;
   /** puts an ostkaka in your bag, which has room */
   bagOstkaka(): void;
+  /** takes one ostkaka from your bag; false, and nothing taken, with none there */
+  takeOstkaka(): boolean;
+  /** whether you own `item` already: a lost thing you carry is left lying */
+  owns(item: string): boolean;
+  /** puts a lost thing in your bag, to give back to whoever lost it */
+  bagLost(item: string): void;
   /** an item's name, as players read it */
   nameOf(item: string): string;
   /** the weapons that can drop: those you can have (another character's own takes one's place); one with no model
@@ -129,20 +147,20 @@ export class Drops {
    * keeps fighting with it (what drops is a copy), and rolls on the arena's table for an ostkaka beside it. Someone in
    * the village rolls on theirs only the first time, whatever it gave. An arrow, so it can be passed on.
    */
-  readonly downedByYou = (n: Npc): void => {
+  readonly downedByYou = (n: Npc, at: { readonly x: number; readonly z: number } = n): void => {
     const f = n.fighter;
     if (f) {
       if (!justFloored(f) || this.droppedAtS.get(f) === this.clockS) return;
       this.droppedAtS.set(f, this.clockS);
       const held = this.g.gunOf(n),
         gun = held && this.g.weaponIds.includes(held) ? held : null; // one you can't have, or with no model, stays his
-      if (gun) this.lay(weaponDrop(gun), n.x, n.z);
-      this.lay(rollDrop(HALMGUBBE_DROPS, this.rnd), n.x + (gun ? BESIDE_GUN_M : 0), n.z);
+      if (gun) this.lay(weaponDrop(gun), at.x, at.z);
+      this.lay(rollDrop(HALMGUBBE_DROPS, this.rnd), at.x + (gun ? BESIDE_GUN_M : 0), at.z);
       return;
     }
     if (n.hasRolledDrop) return;
     n.hasRolledDrop = true;
-    this.lay(rollDrop(VILLAGER_DROPS, this.rnd), n.x, n.z);
+    this.lay(rollDrop(VILLAGER_DROPS, this.rnd), at.x, at.z);
   };
 
   /** Each step: the drops age and go, and on foot you take what you walk over. */
@@ -197,7 +215,9 @@ export class Drops {
         ? { kind: DropKind.HEALTH, item: OSTKAKA.id, kr: 0, gunKey: '', build: undefined }
         : what === DropWord.MONEY
           ? { kind: DropKind.MONEY, item: '', kr: kr ?? DROP_KR, gunKey: '', build: undefined }
-          : weaponDrop(what as WeaponId);
+          : what === DropWord.BIBLE
+            ? { kind: DropKind.LOST, item: PASTORNS_BIBEL.id, kr: 0, gunKey: '', build: undefined }
+            : weaponDrop(what as WeaponId);
     const { x, z, h } = this.g.player,
       fx = Math.sin(h),
       fz = -Math.cos(h); // a heading h faces (sin h, −cos h); its right is (cos h, sin h)
@@ -219,6 +239,7 @@ export class Drops {
   private refusal(d: GroundDrop): string | null {
     const g = this.g;
     if (d.kind === DropKind.HEALTH && g.health.hp >= HP_MAX) return REFUSED.FULL_HEALTH; // as the kiosk won't feed you full
+    if (d.kind === DropKind.LOST && g.owns(d.item)) return REFUSED.HAVE_IT(g.nameOf(d.item));
     if (d.kind !== DropKind.WEAPON) return null;
     // one you're only lent: the one lying there is yours to keep, whatever its build
     if (g.yourGunKey(d.item) === d.gunKey && !g.isOnLoan(d.item)) return REFUSED.SAME_GUN(g.nameOf(d.item));
@@ -272,10 +293,7 @@ export class Drops {
     const g = this.g;
     switch (d.kind) {
       case DropKind.HEALTH:
-        if (g.heartBack()) return `${OSTKAKA.name}: a heart back.`; // false outside a round, or with no heart lost
-        heal(g.health, OSTKAKA_HP);
-        g.drawHealth();
-        return `${OSTKAKA.name}. +${OSTKAKA_HP} health.`;
+        return this.eatSlice();
       case DropKind.MONEY:
         earn(g.wallet, d.kr);
         return '+' + fmtKr(d.kr);
@@ -293,7 +311,30 @@ export class Drops {
         this.list.push({ ...left, x: d.x, y: d.y, z: d.z, ageS: 0, isKept: true });
         return `${g.nameOf(d.item)}: yours, as it was dropped. Your build lies here.`;
       }
+      case DropKind.LOST:
+        g.bagLost(d.item);
+        return `${g.nameOf(d.item)}: in your bag.`;
     }
+  }
+
+  // what eating a slice does, off the ground or from your bag, and the line it says
+  private eatSlice(): string {
+    const g = this.g;
+    if (g.heartBack()) return `${OSTKAKA.name}: a heart back.`; // false outside a round, or with no heart lost
+    heal(g.health, OSTKAKA_HP);
+    g.drawHealth();
+    return `${OSTKAKA.name}. +${OSTKAKA_HP} health.`;
+  }
+
+  /** Eats a slice from your bag, refused at full health as on the ground: the player's `eat-ostkaka`. */
+  eatOstkaka(): string | Outcome {
+    const g = this.g;
+    if (g.health.hp <= 0) return refuse(DROP_REFUSAL.DOWN, REFUSED.DOWN); // knocked out in the arena, until you get up
+    if (g.health.hp >= HP_MAX) return refuse(DROP_REFUSAL.FULL_HEALTH, REFUSED.FULL_HEALTH);
+    if (!g.takeOstkaka()) return refuse(DROP_REFUSAL.NO_OSTKAKA, REFUSED.NONE_IN_BAG);
+    const line = this.eatSlice();
+    g.toast(line, LINE_S);
+    return line;
   }
 
   // an ostkaka set out in the village goes in the bag, unless it's full
@@ -305,8 +346,19 @@ export class Drops {
     return `${OSTKAKA.name}: in your bag.`;
   }
 
-  /** The dev console's `drop ostkaka|money [kr]|<weapon>`: lays one in front of you; and the player's `swap-gun`. */
+  /** The dev console's `drop ostkaka|money [kr]|<weapon>`: lays one in front of you; and the player's `swap-gun` and `eat-ostkaka`. */
   registerCommands(commands: Pick<Commands, 'register'>) {
+    commands.register(
+      EAT_COMMAND,
+      command({
+        help: 'eat an ostkaka from your bag to get health back',
+        details: `${OSTKAKA_HP} health, as one off the ground gives. Refused at full health.`,
+        examples: [EAT_COMMAND],
+        access: 'player',
+        args: [],
+        run: () => this.eatOstkaka(),
+      }),
+    );
     commands.register(
       SWAP_COMMAND,
       command({
@@ -321,11 +373,11 @@ export class Drops {
     commands.register(
       'drop',
       command({
-        help: 'drop an ostkaka, money or a gun in front of you, as someone you knock out might',
+        help: 'drop an ostkaka, money, a gun or Pastorn’s Bible in front of you',
         details: 'Walk over it to take it. `drop money 80` drops that many riksdaler; a gun by its weapon id.',
-        examples: ['drop ostkaka', 'drop money 80', 'drop guldartpuffra'],
+        examples: ['drop ostkaka', 'drop money 80', 'drop guldartpuffra', 'drop bibel'],
         args: [
-          choice('what', () => [DropWord.OSTKAKA, DropWord.MONEY, ...this.g.weaponIds]),
+          choice('what', () => [DropWord.OSTKAKA, DropWord.MONEY, DropWord.BIBLE, ...this.g.weaponIds]),
           optional(int('kr', { min: 1 })),
         ],
         run: ({ what, kr }) => this.dropAhead(what, kr),

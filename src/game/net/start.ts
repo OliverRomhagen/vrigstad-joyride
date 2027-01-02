@@ -48,7 +48,7 @@ function noticeBeforeStart(g: MultiplayerDeps): BeforeJoin {
       line.id = JOIN_NOTICE_ID;
       line.className = 'fine';
       line.textContent = joinLine(notice);
-      if (!shown) document.getElementById('go')?.before(line);
+      if (!shown) document.getElementById('go-box')?.before(line);
       const wait = setInterval(() => {
         if (!g.game.started) return;
         clearInterval(wait);

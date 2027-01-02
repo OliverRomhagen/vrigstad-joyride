@@ -303,10 +303,54 @@ test.describe('game (index.html)', () => {
       .toBeLessThan(0.5);
     expect((await state(page)).water.wet).toBe(false);
     await expect(page.locator('#street')).toHaveText('Slättsjöbadet');
+    // the bathers come down to the water at midday, one a crowd check, out of the crowd's cap (#2602): 10 of 12 at
+    // 12:00, SLATTSJON_CROWD in crowd-hours.ts
+    await expect.poll(async () => (await state(page)).bathers, { timeout: 30_000 }).toBeGreaterThanOrEqual(8);
+    expect((await state(page)).pedestrians).toBeLessThanOrEqual(42); // NPC_MAX
     expect(errors).toEqual([]);
   });
 
-  test("?mode=hopptornet climbs the diving tower's ladder, walks off its top and falls into the lake (#2603)", async ({
+  test("?mode=prickskytt stands you on the church tower's scaffold in first person, the exercise calm (#2911)", async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    await page.goto('/play/?mode=prickskytt&clouds=off&sunrays=off&veg=low');
+    await expectWebGL(page);
+    await pressStart(page);
+    // the mode's `prickskytt again` stands you on the planks (src/game/sniper.ts) and looks from your own eyes
+    await expect.poll(async () => (await state(page)).sniper?.state, { timeout: 60000 }).toBe('calm');
+    await expect.poll(async () => (await state(page)).firstPerson).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  test('?mode=pastorn puts you by Pastorn at the church, and E talks with her: 1–3 answer, Esc says goodbye (#719)', async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    await page.goto('/play/?mode=pastorn&clouds=off&sunrays=off&veg=low');
+    await expectWebGL(page);
+    await pressStart(page);
+    // the mode's `go pastorn` stands you in her reach (PASTORN_REACH_M in src/game/pastorn.ts), wherever she strolls
+    await expect
+      .poll(async () => {
+        const { x, z, pastorn } = await state(page);
+        return Math.hypot(x - pastorn.x, z - pastorn.z);
+      })
+      .toBeLessThan(2.5);
+    await page.keyboard.press('KeyE');
+    await expect.poll(async () => (await state(page)).pastorn.node).toBe('greet.first');
+    await expect(page.locator('#kmenu')).toBeVisible();
+    await page.keyboard.press('Digit3'); // "Hej! Trevligt att träffas."
+    await expect.poll(async () => (await state(page)).pastorn.node).toBe('coffee');
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await state(page)).pastorn.node).toBeNull();
+    await expect(page.locator('#kmenu')).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
+  test("?mode=hopptornet climbs the diving tower's ladder, dives off its top for a score, and walks off it into the lake (#2603)", async ({
     page,
   }) => {
     const errors = watchErrors(page);
@@ -323,7 +367,30 @@ test.describe('game (index.html)', () => {
       .toBeLessThan(0.5);
     expect((await state(page)).climb).toBeNull();
     expect((await state(page)).water.wet).toBe(false);
-    // forward climbs it, puts you on the top, out of reach, and on along the top and off its open end into the water
+    // forward climbs it and puts you on the top, out of reach; past the head's planks, within a metre of its open end,
+    // Space with W still held dives (src/game/sim/dive.ts): scored in the water, heard, and back at the ladder's foot
+    const onTop = () =>
+      expect
+        .poll(
+          async () => {
+            const s = await state(page);
+            return s.climb === null && s.y === s.floor && s.floor > 4; // the bed 1.2 m under the level, so 4.2 m up from it
+          },
+          { timeout: 60000, intervals: [16] },
+        )
+        .toBe(true);
+    await page.keyboard.down('KeyW');
+    await expect.poll(async () => (await state(page)).climb, { timeout: 60000 }).toMatchObject({ ladder: 0 });
+    await onTop();
+    const heard = (await state(page)).sound.started;
+    await page.keyboard.press('Space');
+    await expect.poll(async () => (await state(page)).dive.last, { timeout: 30000 }).not.toBeNull();
+    await page.keyboard.up('KeyW'); // let go, so the stick doesn't swim you off
+    expect((await state(page)).dive.last.kind).toMatch(/^(clean|magplask)$/);
+    await expect.poll(async () => (await state(page)).sound.started).toBeGreaterThan(heard); // its splash
+    await expect.poll(async () => (await state(page)).climb, { timeout: 30000 }).toMatchObject({ ladder: 0, t: 0 });
+    // forward climbs it again, and on along the top and off its open end into the water: a plain fall, no dive
+    const dove = (await state(page)).dive.last;
     await page.keyboard.down('KeyW');
     await expect.poll(async () => (await state(page)).climb, { timeout: 60000 }).toMatchObject({ ladder: 0 });
     await expect
@@ -335,16 +402,7 @@ test.describe('game (index.html)', () => {
         { timeout: 60000, intervals: [50] },
       )
       .toBe(true);
-    // standing on the top past the head's planks, over the water: the bed 1.2 m under the level, so 4.2 m up from it
-    await expect
-      .poll(
-        async () => {
-          const s = await state(page);
-          return s.climb === null && s.y === s.floor && s.floor > 4;
-        },
-        { timeout: 60000, intervals: [50] },
-      )
-      .toBe(true);
+    await onTop();
     await expect
       .poll(
         async () => {
@@ -355,6 +413,7 @@ test.describe('game (index.html)', () => {
       )
       .toBe(true);
     await page.keyboard.up('KeyW');
+    expect((await state(page)).dive.last).toEqual(dove);
     expect(errors).toEqual([]);
   });
 
@@ -573,15 +632,15 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('ragdolls, the cel-shaded style, Rapier and the weapons are on for everyone, and their old lab flags are ignored', async ({
+  test('ragdolls, the cel-shaded style, Rapier, the weapons and the witnesses are on for everyone, and their old lab flags are ignored', async ({
     page,
   }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable: CI is about 3x slower
     const fetched = [];
     page.on('request', r => fetched.push(new URL(r.url()).pathname));
-    // One page load for the five retired flags: none shows up as an experiment, nor switches its feature off.
-    await page.goto('/play/?lab=ragdoll,toon,rapier,pickadoll,rapier-drive');
+    // One page load for the six retired flags: none shows up as an experiment, nor switches its feature off.
+    await page.goto('/play/?lab=ragdoll,toon,rapier,pickadoll,rapier-drive,witnesses');
     await pressStart(page);
     // nobody knocked over yet, no lab without its flag, and the weapons there with none of them yours
     expect(await state(page)).toMatchObject({
@@ -590,6 +649,7 @@ test.describe('game (index.html)', () => {
       styled: true,
       pickadoll: { weapon: 'hands', holstered: true, owned: [] },
       heist: null,
+      witnesses: { deeds: 0, witnessing: 0, called: 0 }, // there from the first frame, with no crime yet (#34)
     });
     await expect(page.locator('.lab-weapon')).toHaveCount(0); // nothing to take out, so no weapon buttons
     await frames(page, 3); // the weapons wait a frame after Start
@@ -624,7 +684,7 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#intro')).toBeHidden(); // Start with it
     await expect(page.locator('#ui')).toBeHidden();
     expect(errors.join('\n')).toContain('simulated by ?loading='); // the error still reaches the console
-    const joke = () => page.locator('.loading .joke').textContent();
+    const joke = () => page.locator('.start-fill .label').first().textContent(); // Start's label, where a long step shows the jokes
     const before = await joke();
     await page.waitForTimeout(3000); // past JOKE_S (2.5 s), when the next joke would show
     expect(await joke()).toBe(before);
@@ -778,10 +838,12 @@ test.describe('game (index.html)', () => {
     expect((await state(page)).lab).toEqual([]); // the old flag is no experiment now
     await expect.poll(async () => (await state(page)).gateway.near, { timeout: 60_000 }).toBe('rc-stand');
     await expect(page.locator('#prompt')).toHaveText("EBorrow Lillebror's RC toys"); // no Lab tag
+    await expect.poll(async () => (await state(page)).rc?.lent, { timeout: 60_000 }).toBe(false); // once the toys' code is in: they wait with him, the car out on its laps
     await page.keyboard.press('KeyE'); // the toys' code may still be on its way: the gateway waits for it
     await expect.poll(async () => (await state(page)).gateway.on, { timeout: 60_000 }).toBe('rc-stand');
     expect(page.url()).toContain('lab=rc'); // the page stayed: no reload
     await expect(page.locator('#mode-on')).toHaveText('RC toys');
+    expect((await state(page)).rc.lent).toBe(true); // lent as he opens his screen
     // Lillebror's screen (src/game/rc-play.ts): the car, its own build, and its time trial in place of the plane's rings
     const setup = page.locator('#mode-setup'),
       setupHidden = () => setup.evaluate(el => el.hidden); // a wrapper of no size of its own, so not toBeVisible
@@ -801,6 +863,7 @@ test.describe('game (index.html)', () => {
     await page.getByRole('button', { name: 'Leave RC toys' }).click();
     await expect.poll(async () => (await state(page)).gateway).toEqual({ near: 'rc-stand', on: null, reading: null });
     await expect(page.locator('#mode-on')).toBeHidden();
+    await expect.poll(async () => (await state(page)).rc.lent).toBe(false); // given back: his car laps again
     expect(errors).toEqual([]);
   });
 
@@ -1124,7 +1187,7 @@ test.describe('game (index.html)', () => {
     // the round waits for Rapier to build the range, counts three, and lights the first board a moment after Eld!
     await expect
       .poll(async () => (await state(page)).gallery, { timeout: 90_000 })
-      .toMatchObject({ running: true, shooting: true, lit: expect.any(Number) });
+      .toMatchObject({ running: true, shooting: true, lit: expect.any(Number), program: 'pistolserien' }); // the pickadoll's round (#2303)
     await expect.poll(async () => (await state(page)).gallery.lit, { timeout: 60_000 }).toBeGreaterThan(0);
     expect((await state(page)).pickadoll).toMatchObject({ weapon: 'pickadoll', ammo: 'gegga', owned: ['pickadoll'] }); // lent for the round: yours until it ends
     expect((await state(page)).held).toBe('pickadoll'); // the weapon out is the one in your hands
@@ -1172,6 +1235,13 @@ test.describe('game (index.html)', () => {
     await typeLine('practice minigun');
     await expect.poll(async () => (await state(page)).held).toBe('minigun');
     expect((await state(page)).pickadoll.owned).toEqual(['minigun']); // and the hagelbössa as the minigun came
+    // the skjutserier mode (#2303): at the firing line with the Älgstudsare lent, E offers its round, Långhållet
+    await typeLine('macro skjutserier');
+    await expect.poll(async () => (await state(page)).held).toBe('algstudsare');
+    expect((await state(page)).gallery).toMatchObject({ running: false, program: 'langhallet' });
+    await expect(page.locator('#prompt')).toHaveText('EShoot Långhållet');
+    await typeLine('practice minigun'); // the minigun back in your hands, for the bench below
+    await expect.poll(async () => (await state(page)).held).toBe('minigun');
     // the bossmakarn mode (#511): the minigun isn't a gun the bench works on, so the range lends the hagelbössa into its
     // vise; taken apart it can't be tried, Trimmaren puts it together in one pick, and Prova gives it back built so
     // the bench's screen closes the console as it opens, and Escape there would be Avbryt: typed without it
@@ -1192,7 +1262,9 @@ test.describe('game (index.html)', () => {
     await bench.locator('[data-act="try"]').click();
     await expect.poll(async () => (await state(page)).gunBench).toMatchObject({ open: false, tried: 1 });
     expect((await state(page)).held).toBe('hagelbossa');
+    expect((await state(page)).gateway.on).toBe('bossmakarn');
     await typeLine('go torget');
+    await expect.poll(async () => (await state(page)).gateway.on).toBeNull(); // walked away from the bench (#2738)
     await expect.poll(async () => (await state(page)).pickadoll.owned, { timeout: 30_000 }).toEqual([]);
     expect(await state(page)).toMatchObject({ owned: { shovel: 1 }, held: 'shovel' }); // what you held before is back
     expect(errors).toEqual([]);
@@ -1558,7 +1630,8 @@ test.describe('game (index.html)', () => {
     // is in it (up to 0.018 round Torget), and only the rise over that is the squat and the lean
     const standing = (await state(page)).body;
     let pitch = standing.pitch,
-      roll = standing.roll;
+      roll = standing.roll,
+      blades = 0; // the spark blades out of the rear tyres, most seen in one frame (#2788)
     await page.keyboard.down('KeyW');
     await expect
       .poll(
@@ -1589,6 +1662,7 @@ test.describe('game (index.html)', () => {
           const q = await state(page);
           expect(q.drift).toBe(1);
           roll = Math.max(roll, q.body.roll);
+          blades = Math.max(blades, q.driftFx.blades);
           return q.charge;
         },
         { intervals: [100], timeout: 60_000 },
@@ -1609,6 +1683,8 @@ test.describe('game (index.html)', () => {
       )
       .toBe(0);
     expect(q.boost).toBeGreaterThan(0);
+    expect(blades).toBe(12); // six blades out of each rear tyre while it slid
+    expect(q.driftFx.burning).toBe(true); // the boost's fire out of the exhaust
     expect(q.loose).toBeGreaterThan(0); // the rear stays loose for a moment after letting go instead of snapping straight
     expect(errors).toEqual([]);
   });
@@ -1914,6 +1990,29 @@ test.describe('game (index.html)', () => {
     await page.keyboard.up('KeyW');
   });
 
+  test('?mode=frisor starts you behind the barber chair, where E opens the builder and a new haircut costs 100 kr (#2924)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    await page.goto('/play/?mode=frisor&clouds=off&sunrays=off&veg=low'); // no ?dev: a mode is for every player
+    await expectWebGL(page);
+    await pressStart(page);
+    await expect.poll(async () => (await state(page)).kr, { timeout: 60000 }).toBe(200);
+    await expect(page.locator('#mode-on')).toHaveText('Permanenten'); // a mode with no gateway has its plate too (#2220)
+    // the mode stands you within reach of the chair: E sits you down, with the builder on your hair only
+    await expect
+      .poll(async () => page.locator('#prompt').textContent(), { timeout: 60_000 })
+      .toMatch(/^ESit in the barber chair/);
+    await page.keyboard.press('KeyE');
+    await expect(page.locator('#look')).toBeVisible({ timeout: 60000 });
+    await page.keyboard.press('Digit2'); // Long
+    await page.keyboard.press('Enter'); // Cut
+    await expect.poll(async () => (await state(page)).kr, { timeout: 60000 }).toBe(100);
+    await expect(page.locator('#look')).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
   test('?mode=vattenskoter puts you on the hire jetski on Slättsjön, and it rides off over the lake (#2786)', async ({
     page,
   }) => {
@@ -1971,7 +2070,9 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('?mode=cats: Leka gets the wand out for your cat, and E puts it away (#1892)', async ({ page }) => {
+  test('?mode=cats: Klappa starts a pet, a hop calls it off, and Leka gets the wand out (#2670, #1892)', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
     const errors = watchErrors(page);
     await page.goto('/play/?mode=cats'); // no ?dev: a mode is for every player (#1516)
@@ -1982,6 +2083,20 @@ test.describe('game (index.html)', () => {
     await expect
       .poll(async () => page.locator('#prompt').textContent(), { timeout: 60_000 })
       .toMatch(/^EHang out with /);
+    // a pet starts, drawn a few frames, and a hop calls it off (#2670), which leaves you by the cat, as a step may not;
+    // when the hand lands is the unit tests' (cat-petting), as CI's software WebGL can run the game at a few steps a
+    // second, too slow to wait for it here
+    await page.keyboard.press('KeyE');
+    await expect(page.locator('#kmenu')).toBeVisible();
+    await page.locator('#kmenu button[data-k="pet"]').click();
+    expect((await state(page)).catPet).toMatchObject({ landed: false });
+    await frames(page, 5);
+    await page.keyboard.press('Space');
+    await expect.poll(async () => (await state(page)).catPet, { timeout: 30_000 }).toBeNull();
+    // called off before the hand got there, the cat sits a moment and is offered again: the prompt keeps its old text
+    // while hidden, so wait for it to show
+    await expect(page.locator('#prompt')).toBeVisible({ timeout: 60_000 });
+    await expect(page.locator('#prompt')).toHaveText(/^EHang out with /);
     expect((await state(page)).catWand).toBeNull();
     await page.keyboard.press('KeyE');
     await expect(page.locator('#kmenu')).toBeVisible();
@@ -2322,6 +2437,21 @@ test.describe('game (index.html)', () => {
     await page.keyboard.down('KeyW');
     await expect.poll(async () => (await state(page)).drops.lying).not.toContain('health');
     await page.keyboard.up('KeyW');
+    // a slice from your bag heals as one off the ground (#2819): Y eats one, and so does a press in the bag
+    await page.keyboard.press('Backquote');
+    for (const line of ['give ostkaka 2', 'health 10']) {
+      await page.keyboard.type(line);
+      await page.keyboard.press('Enter');
+    }
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('KeyY');
+    await expect.poll(async () => (await state(page)).hp).toBeGreaterThanOrEqual(50);
+    await page.keyboard.press('KeyI');
+    await page.getByRole('button', { name: 'Eat Vrigstads ostkaka × 1' }).click();
+    await expect.poll(async () => (await state(page)).hp).toBeGreaterThanOrEqual(90);
+    await expect(page.locator('#inventory .caption')).toContainText('+40 health');
+    // the last slice took its slot with it: focus stays in the bag
+    await expect(page.locator('#inventory :focus')).toHaveCount(1);
     expect(errors).toEqual([]);
   });
 

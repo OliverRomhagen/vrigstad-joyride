@@ -11,13 +11,14 @@ export type CollideStub = (o: { x: number; z: number }, r: number) => boolean;
 export function colony(water: (x: number, z: number) => boolean = () => false, collide: CollideStub = () => false) {
   const toasts: string[] = [];
   const player = { x: 0, z: 0, speed: 0, h: 0 };
-  const drive = { inCar: false, pcar: null as CatCar | null, cars: [] as CatCar[] };
+  const drive = { riding: false, pcar: null as CatCar | null, cars: [] as CatCar[] };
   const bulten = { at: null as { x: number; z: number } | null };
   const pockets = { treats: 0 };
   const keys: { run?: boolean } = {};
   const sky = { dark: 0 };
   const view = { camYaw: 0, camPitch: 0.5 }; // looking north, a little down
   const hearts: Cat[] = [];
+  const landed: { cat: Cat; ready: boolean }[] = []; // each pet as it landed
   const hands = { free: true, armed: false }; // what you hold, when they aren't free, is a weapon or a tool
   const ground = { at: (_x: number, _z: number) => 0, deck: (_x: number, _z: number): number | null => null }; // flat, unless a test lays a bridge
   const deps: CatDeps = {
@@ -36,8 +37,8 @@ export function colony(water: (x: number, z: number) => boolean = () => false, c
     keys,
     joy: { on: false },
     plateOpen: false,
-    get inCar() {
-      return drive.inCar;
+    get riding() {
+      return drive.riding;
     },
     get pcar() {
       return drive.pcar;
@@ -47,6 +48,12 @@ export function colony(water: (x: number, z: number) => boolean = () => false, c
       if (pockets.treats <= 0) return false;
       pockets.treats--;
       return true;
+    },
+    get hasTreat() {
+      return pockets.treats > 0;
+    },
+    petted: (cat, ready) => {
+      landed.push({ cat, ready });
     },
     scratched: () => {},
     get dog() {
@@ -68,9 +75,23 @@ export function colony(water: (x: number, z: number) => boolean = () => false, c
     },
   };
   const c = new CatColony(deps);
+  fixtures.set(c, { player, landed });
   const cat = stray({ x: 1, z: 0 });
   c.cats.push(cat);
-  return { c, cat, player, toasts, drive, pockets, bulten, keys, sky, view, hearts, hands, ground };
+  return { c, cat, player, toasts, drive, pockets, bulten, keys, sky, view, hearts, hands, ground, landed };
+}
+
+const fixtures = new WeakMap<CatColony, { player: { speed: number }; landed: { ready: boolean }[] }>();
+
+/** Pets `cat` on the move, so it all lands at once, as it does with no time to play it out; whether it is ready to be adopted. */
+export function petNow(c: CatColony, cat: Cat) {
+  const f = fixtures.get(c)!,
+    before = f.landed.length,
+    speed = f.player.speed;
+  f.player.speed = 1;
+  c.pet(cat);
+  f.player.speed = speed;
+  return f.landed.length > before && f.landed.at(-1)!.ready;
 }
 
 /** A sitting stray, with `over` changed. */

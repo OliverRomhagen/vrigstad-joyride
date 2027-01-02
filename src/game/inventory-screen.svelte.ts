@@ -3,12 +3,17 @@
 // each key first while open. It changes the game only through the item store's commands, so a refusal reads the same
 // as in the console. ui/InventoryScreen.svelte draws it and ui/InventoryButton.svelte the plate. Page code: it takes keys.
 import type { Outcome } from './commands';
+import { EAT_COMMAND } from './drops';
 import type { Input } from './input';
 import { PanelId, PanelKind, type Panels } from './panels.svelte';
+import { OSTKAKA } from './sim/drops';
 import { countOf, INVENTORY_COMMANDS, type Inventory, ItemKind, type Items } from './sim/inventory';
+import type { Rideable } from './sim/riding';
 
 /** The screen's key: its code, and the letter its plate and close button show. */
 export const INVENTORY_KEY = { CODE: 'KeyI', LABEL: 'I' } as const;
+/** Eats an ostkaka from your bag without opening it (#2819). */
+export const EAT_KEY = { CODE: 'KeyY', LABEL: 'Y' } as const;
 /** The other key that closes it, as the close button names it. */
 export const CLOSE_KEY = { CODE: 'Escape', LABEL: 'Esc' } as const;
 
@@ -21,6 +26,8 @@ export interface InventoryRow {
   isHeld: boolean;
   /** whether a press can put it in your hands now: not a pocket item, nor in a car one that doesn't stay in your hands there (ItemDef.keptInCar) */
   canHold: boolean;
+  /** whether a press eats one: an ostkaka */
+  canEat: boolean;
 }
 
 /** What the inventory screen reads and runs. */
@@ -28,7 +35,13 @@ export interface InventoryScreenDeps {
   root: Pick<HTMLElement, 'hidden'>; // #inventory, which the view is mounted into
   behind: Pick<HTMLElement, 'inert'>[]; // the HUD, the menus and the canvas under it: Tab and clicks can't reach them while it's open
   canvas: Pick<HTMLElement, 'focus'>;
-  game: { readonly started: boolean; paused: boolean; readonly inCar: boolean; readonly inventory: Inventory };
+  game: {
+    readonly started: boolean;
+    paused: boolean;
+    readonly ride: Rideable | null;
+    readonly inCar: boolean;
+    readonly inventory: Inventory;
+  };
   items: Pick<Items, 'list'>;
   readonly input: Pick<Input, 'releaseKeys' | 'isGameKey'>;
   panels: Pick<Panels, 'register' | 'open' | 'close' | 'screenOpen'>;
@@ -40,7 +53,7 @@ export class InventoryScreen {
   isOpen = $state(false);
   /** what you own, in the order the items were registered */
   rows = $state.raw<InventoryRow[]>([]);
-  /** what the last button was told when it was refused, for the screen to show; '' when it was done */
+  /** what the last button was told when it was refused, or what eating did, for the screen to show; else '' */
   note = $state('');
   private readonly g: InventoryScreenDeps;
   private pausedBefore = false; // whether the game was paused when the screen opened: closing it puts that back
@@ -73,7 +86,8 @@ export class InventoryScreen {
         name: def.name,
         count: def.kind === ItemKind.COUNTED ? countOf(inv, def.id) : null,
         isHeld: inv.held === def.id,
-        canHold: !!def.holdable && (!game.inCar || !!def.keptInCar),
+        canHold: !!def.holdable && (!game.ride || (game.inCar && !!def.keptInCar)), // on a horse (lab horses), nothing
+        canEat: def.id === OSTKAKA.id,
       }));
   }
 
@@ -115,6 +129,12 @@ export class InventoryScreen {
   hold = (id: string) => this.runCommand(`${INVENTORY_COMMANDS.HOLD} ${id}`);
 
   stow = () => this.runCommand(INVENTORY_COMMANDS.STOW);
+
+  /** Eats an ostkaka. The toast lies under the screen, so what it did is shown here too. */
+  eat = () => {
+    this.note = this.g.run(EAT_COMMAND).text;
+    this.refresh();
+  };
 
   private runCommand(line: string) {
     const outcome = this.g.run(line);

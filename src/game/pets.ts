@@ -23,8 +23,9 @@ export interface PetsDeps {
   openMenu(kind: string, title: string, items: MenuItem[], pick: (k: string) => void): void;
   openRename(p: Pet): void; // the menu with a text field for the new name
   esc(t: string): string; // escapes a name for the menu's HTML
-  readonly caller: Point; // where a called pet comes to: you, or the car you drive
-  readonly inCar: boolean; // the adopt command waits until you're out: a cat made by the car would land inside it
+  readonly caller: Point; // where a called pet comes to: you, or what you ride
+  readonly riding: boolean; // the adopt command waits until you're on foot: a cat made by the car would land inside it
+  offFirst(): string; // what to say while you ride: out of the car, or off the horse (Actions.offFirst)
   showHeart(cat: Cat): void; // over a newly adopted cat
 }
 
@@ -125,9 +126,9 @@ export class Pets {
   }
 
   private adoptCat() {
-    const { colony, inCar, caller, showHeart } = this.g;
+    const { colony, riding, caller, showHeart } = this.g;
     if (colony.owned) return 'You already have a cat, ' + colony.owned.name + '. Set it free first (P).';
-    if (inCar) return 'Get out of the car first.';
+    if (riding) return this.g.offFirst();
     const cat = colony.spawnNear(caller); // out of the car, the caller is you
     colony.adopt(cat);
     showHeart(cat);

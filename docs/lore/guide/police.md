@@ -14,9 +14,11 @@ The stars at the top of the screen are how badly the police want you. Each star 
 You get a star when somebody calls the police on you:
 
 - when you pull a driver out of their car and take it, or take a crew's car;
-- when you take a parked car, sometimes, if a neighbour sees you, and always if the police are already after you;
-- when you knock somebody down;
-- when you ram a police car.
+- when you ram a police car;
+- when somebody sees you take a parked car, or sees or hears you knock somebody down, fire a gun or set off a grenade. A police car that sees it calls straight away;
+- when you shoot somebody, or catch them in a blast. They know who did it, and they're quick on the phone.
+
+Somebody who saw it stops and stares at you first, then makes the call: a ring over their head fills as it goes through. Get to them before it does and they'll think better of it. Nobody can tell on you for what nobody saw, so pick your moment and your spot.
 
 The police cars show on the minimap as squares flashing red and blue.
 

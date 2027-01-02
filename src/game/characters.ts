@@ -2,7 +2,7 @@
 // show who they are. Plain data; the prompt draws it and main.ts opens the page.
 
 /** The named characters, by id: kebab-case, as their wiki pages are named. */
-export const NamedCharacter = { PLAT_PELLE: 'plat-pelle' } as const;
+export const NamedCharacter = { PLAT_PELLE: 'plat-pelle', PASTORN: 'pastorn' } as const;
 export type NamedCharacter = (typeof NamedCharacter)[keyof typeof NamedCharacter];
 
 /** What the game shows of a named character, and where their page is: its path in docs/lore/, without `.md`. */
@@ -14,6 +14,7 @@ export interface CharacterEntry {
 /** Each named character's name and wiki page; a unit test checks every page is in docs/lore/. */
 export const CHARACTERS: Readonly<Record<NamedCharacter, CharacterEntry>> = {
   [NamedCharacter.PLAT_PELLE]: { name: 'Plåt-Pelle', wiki: 'characters/plat-pelle' },
+  [NamedCharacter.PASTORN]: { name: 'Pastorn', wiki: 'characters/pastorn' },
 };
 
 /**

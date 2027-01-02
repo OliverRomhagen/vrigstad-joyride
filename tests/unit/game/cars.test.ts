@@ -23,6 +23,7 @@ import { AIRTIME } from '#game/sim/airtime';
 import { PERSON_RADIUS_M } from '#game/sim/car-body';
 import { PART_SLOTS } from '#game/sim/car-part-types';
 import { PERFORMANCE } from '#game/sim/parts/performance';
+import { Keeper } from '#game/sim/riding';
 import { UPGRADES } from '#game/sim/upgrades';
 import { type CarType, Locomotion, specFor } from '#game/sim/vehicle-spec';
 import { BOATING } from '#game/sim/water-drive';
@@ -75,6 +76,7 @@ function fleet(
   };
   const player = { x: 0, z: -800 };
   const walkers: { x: number; z: number; down?: boolean }[] = []; // the crowd: nobody until a test puts someone in
+  const you = { riding: false, inCar: false }; // on foot until a test puts you on something
   const cars: Fleet = new Fleet({
     roads,
     onTrack,
@@ -103,10 +105,16 @@ function fleet(
     canPark,
     boundariesTouching,
     player,
-    inCar: false,
+    get riding() {
+      return you.riding;
+    },
+    get inCar() {
+      return you.inCar;
+    },
+    offFirst: () => (you.inCar ? 'Get out of the car first.' : 'Get off the horse first.'), // as Actions.offFirst
     walkers,
   });
-  return { cars, log, player, walkers, rolls: () => rolls };
+  return { cars, log, player, walkers, you, rolls: () => rolls };
 }
 
 /** A traffic car of `type` on road 0, `t` m along it from vertex 0, keeping `pace`: every field a TrafficCar needs. */
@@ -128,7 +136,7 @@ describe('drivenByGame', () => {
 });
 
 describe('newCar', () => {
-  it('stands still where it is put, nose and line of travel the same way, undamaged and owned by nobody', () => {
+  it('stands still where it is put, nose and line of travel the same way, undamaged and kept by the village', () => {
     const T = specFor('saab'),
       c = newCar('saab', 10, -20, 1.2, CarMode.PARKED, T, '#8c1c1c');
     expect(c).toMatchObject({
@@ -140,7 +148,7 @@ describe('newCar', () => {
       vh: 1.2,
       v: 0,
       mode: 'parked',
-      owned: false,
+      keeper: Keeper.VILLAGE,
       dmg: 0,
       color: '#8c1c1c',
     });
@@ -1162,7 +1170,7 @@ describe('traffic and people walking', () => {
   type Walker = (typeof Walker)[keyof typeof Walker];
   // a traffic car up to speed, and someone `ahead` m in front of it and `side` m to its right (its left is (-cos h, -sin h))
   const withWalker = (ahead: number, side: number, down = false, who: Walker = Walker.SOMEONE) => {
-    const { cars, walkers, player } = fleet();
+    const { cars, walkers, player, you } = fleet();
     const c = trafficCar('volvo', 0, 500, 400);
     cars.add(c);
     for (let t = 0; t < 3; t += DT) cars.updateTraffic(c, DT); // up to speed
@@ -1171,7 +1179,7 @@ describe('traffic and people walking', () => {
     const at = { x: c.x + fx * ahead - fz * side, z: c.z + fz * ahead + fx * side };
     if (who === Walker.YOU) Object.assign(player, at);
     else walkers.push({ ...at, down });
-    return { cars, c, walker: who === Walker.YOU ? player : walkers[0]! };
+    return { cars, c, you, walker: who === Walker.YOU ? player : walkers[0]! };
   };
 
   it.each([Walker.SOMEONE, Walker.YOU])(
@@ -1187,6 +1195,19 @@ describe('traffic and people walking', () => {
       expect(c.v).toBeGreaterThan(1);
     },
   );
+
+  it('stops for you on a horse in its lane, but not for you in your car, which it sees among the cars', () => {
+    const onHorse = withWalker(8, 0.5, false, Walker.YOU);
+    onHorse.you.riding = true;
+    for (let t = 0; t < 2; t += DT) onHorse.cars.updateTraffic(onHorse.c, DT);
+    expect(onHorse.c.v).toBe(0);
+    // in your car where you stand: the car, not you, is what it stops for (none here, so it drives on)
+    const inCar = withWalker(8, 0.5, false, Walker.YOU);
+    inCar.you.riding = inCar.you.inCar = true;
+    const v = inCar.c.v;
+    inCar.cars.updateTraffic(inCar.c, DT);
+    expect(inCar.c.v).toBeGreaterThanOrEqual(v);
+  });
 
   it('stops short of someone standing in its lane on a main road, from its top speed there', () => {
     const { cars, c, walker } = withWalker(40, 0);
@@ -1378,12 +1399,28 @@ describe('the car command', () => {
     const { cars, log, player, c } = withCommand();
     expect(c.run('car Volvo240')).toBe('Parked a ' + specFor('volvo').name + ' next to you.');
     const parked = cars.cars.at(-1)!;
-    expect(parked.owned).toBe(true);
+    expect(parked.keeper).toBe('player');
     expect(Math.hypot(parked.x - player.x, parked.z - player.z)).toBeCloseTo(3.5);
     expect(log.models.at(-1)).toBe('volvo240');
     expect(specFor('volvo').cols).toContain(log.colours.at(-1)); // one of the type's own, rolled by the command
     c.run('car traktor');
     expect(log.models.at(-1)).toBeUndefined(); // a type: main.ts picks one of its models
+  });
+
+  it('parks nothing while you ride, and says to get off what you ride first', () => {
+    const { cars, you, c } = withCommand(),
+      before = cars.cars.length;
+    you.riding = true; // on a horse
+    expect(c.run('car volvo240')).toBe('Get off the horse first.');
+    expect(cars.cars).toHaveLength(before);
+  });
+
+  it("parks someone's car, not yours, with someones, in any order: taking it is a theft", () => {
+    const { cars, c } = withCommand();
+    expect(c.run('car someones volvo240')).toBe("Parked someone's " + specFor('volvo').name + ' next to you.');
+    expect(cars.cars.at(-1)!.keeper).toBe(Keeper.VILLAGE);
+    c.run('car volvo240 guldmetallic someones');
+    expect(cars.cars.at(-1)!.keeper).toBe(Keeper.VILLAGE);
   });
 
   it('parks a tractor in John Deere green every time, and in another of its paints when you name one', () => {
@@ -1472,6 +1509,60 @@ describe('the car command', () => {
     expect(c.run('car jd6820 guldmetallic')).toContain('Parked'); // the model asked for, by name, takes a paint too
   });
 
+  it('with drop, takes away the car it parked on the same spot before, but not one moved off it', () => {
+    const f = fleet(undefined),
+      c = new Commands(),
+      dropped: unknown[] = [];
+    f.cars.registerCommands(
+      c,
+      MODELS,
+      PAINTS,
+      () => 0,
+      x => x.T.name,
+      makeRnd(1),
+      car => {
+        dropped.push(car);
+        f.cars.remove(car);
+      },
+    );
+    const count = f.cars.cars.length;
+    c.run('car volvo240 someones');
+    const first = f.cars.cars.at(-1)!;
+    c.run('car volvo240 someones'); // a mode run twice, as E at Bakgården after ?mode=witness
+    expect(dropped).toEqual([first]);
+    expect(f.cars.cars.length).toBe(count + 1);
+    const second = f.cars.cars.at(-1)!;
+    second.x += 10; // driven off the spot
+    c.run('car volvo240');
+    expect(dropped).toEqual([first]);
+    expect(f.cars.cars).toContain(second);
+  });
+
+  it('with drop, keeps a car it parked that someone got into, even left back on its spot', () => {
+    const f = fleet(undefined),
+      c = new Commands(),
+      dropped: unknown[] = [];
+    f.cars.registerCommands(
+      c,
+      MODELS,
+      PAINTS,
+      () => 0,
+      x => x.T.name,
+      makeRnd(1),
+      car => {
+        dropped.push(car);
+        f.cars.remove(car);
+      },
+    );
+    c.run('car volvo240');
+    const driven = f.cars.cars.at(-1)!;
+    driven.mode = CarMode.PLAYER; // got in, as actions.ts does
+    driven.mode = CarMode.IDLE; // and out again where it was parked, as leaveCar does
+    c.run('car volvo240');
+    expect(dropped).toEqual([]);
+    expect(f.cars.cars).toContain(driven);
+  });
+
   it("takes the car's own of the paints a name shares", () => {
     const { log, c } = withCommand();
     c.run('car volvo240 röd');
@@ -1490,22 +1581,24 @@ describe('the car command', () => {
 
   it('says in help that the order is free, and names the models and the paints apart', () => {
     expect(withCommand().c.run('help car')).toBe(
-      'car [model] [paint]: park a car next to you\n' +
+      'car [model] [paint] [owner]: park a car next to you\n' +
         '  - model (optional): traktor|volvo240 (traktor is a car type, which picks its model)\n' +
         '  - paint (optional): guldmetallic|röd\n' +
-        'Give both in either order, or one, or neither: what is left out is randomized.\n' +
-        'Examples:\n  car\n  car volvo240\n  car guldmetallic\n  car volvo240 guldmetallic',
+        '  - owner (optional): someones\n' +
+        'Give the model and paint in either order, or one, or neither: what is left out is randomized. It is yours, unless you add ' +
+        'someones: then taking it is a theft, for whoever sees it.\n' +
+        'Examples:\n  car\n  car volvo240\n  car guldmetallic\n  car volvo240 guldmetallic\n  car volvo240 someones',
     );
   });
 
   it('refuses a name it does not know, and Tab offers the models and paints it does', () => {
     const { c } = withCommand();
     expect(c.run('car lada')).toBe(
-      'No model called lada. Pick one of: traktor, volvo240. No paint called lada. Pick one of: guldmetallic, röd. Usage: car [model] [paint]',
+      'No model called lada. Pick one of: traktor, volvo240. No paint called lada. Pick one of: guldmetallic, röd. No owner called lada. Pick one of: someones. Usage: car [model] [paint] [owner]',
     );
-    expect(c.complete('car ')).toEqual(['guldmetallic', 'röd', 'traktor', 'volvo240']);
-    expect(c.complete('car volvo240 ')).toEqual(['guldmetallic', 'röd']);
-    expect(c.complete('car röd ')).toEqual(['traktor', 'volvo240']);
+    expect(c.complete('car ')).toEqual(['guldmetallic', 'röd', 'someones', 'traktor', 'volvo240']);
+    expect(c.complete('car volvo240 ')).toEqual(['guldmetallic', 'röd', 'someones']);
+    expect(c.complete('car röd ')).toEqual(['someones', 'traktor', 'volvo240']);
   });
 
   it('gets no replacement when it is sold, so the cheat adds no cars to the village', () => {

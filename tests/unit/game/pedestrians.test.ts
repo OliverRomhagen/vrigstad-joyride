@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import { SKIN } from '#game/appearance-colours';
+import { BATHER_SPOTS, BATHERS_MAX, BatherKind } from '#game/bathers';
 import { CarMode } from '#game/cars';
-import { CHAT_LINES, NIGHT_CHAT_LINES, TIRED_LINES } from '#game/dialogue/pedestrians';
+import {
+  BATHER_COURT_LINES,
+  BATHER_TOWEL_LINES,
+  BATHER_WATER_LINES,
+  CHAT_LINES,
+  NIGHT_CHAT_LINES,
+  TIRED_LINES,
+} from '#game/dialogue/pedestrians';
 import {
   Crowd,
   type CrowdCar,
@@ -25,16 +34,30 @@ import {
   TIRED_AFTER,
   TIRED_LOOK_S,
 } from '#game/pedestrians';
+import { PERSON_RADIUS_M } from '#game/sim/car-body';
 import { damageFighter, FIGHTER, newFighter, Team } from '#game/sim/fighter';
 import { GLANCE_BASE_M, GLANCE_RAGGAR_M, RAGGAR_MAX } from '#game/sim/raggar';
 import { SpeakerKind, Speech } from '#game/sim/speech';
 import { newWitness, type Witness, WitnessMode } from '#game/sim/witness-modes';
 import type { BuildingIndex } from '#world/buildings';
-import { type Label, LabelKind } from '#world/data';
+import { type Label, LabelKind, type WorldData } from '#world/data';
 import { Decks } from '#world/decks';
+import { Heightfield } from '#world/heightfield';
+import { landmarkPoint } from '#world/landmarks';
+import { inFrame } from '#world/polygon';
 import { makeRnd } from '#world/random';
 import { ROAD_CELL_M, type RoadLine } from '#world/roads';
-import { BEACH_LABEL } from '#world/slattsjon';
+import {
+  BATHING_JETTY,
+  BEACH_LABEL,
+  BEACH_SPOT,
+  DIVING_JETTY,
+  shallows,
+  WAY_IN,
+  withSlattsjon,
+} from '#world/slattsjon';
+import { WaterBodies } from '#world/water-shapes';
+import data from '../../../data/vrigstad.json';
 
 // a round car (as long as it's wide), so its spine is a point and the crowd's push is plain distance
 const car = (x: number, z: number, v = 0, vh = 0, mode: CarMode = CarMode.PARKED): CrowdCar => ({
@@ -66,12 +89,29 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
       depthAt: (x: number, z: number): number => (lake.isWet(x, z) ? 1 : 0),
     },
     // a jetty that keeps waders off (Decks.keepOff, from feet at the ground they came from): none unless a test sets one
-    jetty = { keepOff: (_o: { x: number; z: number }, _x0: number, _z0: number) => false };
+    jetty = {
+      keepOff: (_o: { x: number; z: number }, _x0: number, _z0: number) => false,
+      // the way over the planks (Decks.wayOver): straight there unless a test sets a jetty
+      wayOver: (from: { x: number; z: number }, to: { x: number; z: number }, out: { x: number; z: number }) => {
+        out.x = to.x;
+        out.z = to.z;
+        return Math.hypot(to.x - from.x, to.z - from.z);
+      },
+    };
   const player = { x: 0, z: 0 },
     // knocks: whether the ragdolls take a car's hit (your car, fast enough, room for one more): they decide, not the crowd
-    drive = { inCar: false, outOfReach: false, airborne: false, knocks: false, raggar: 0, emptied: false },
+    drive = {
+      riding: false,
+      rideRadiusM: null as number | null, // riding, what you ride if it isn't a car
+      outOfReach: false,
+      airborne: false,
+      knocks: false,
+      raggar: 0,
+      emptied: false,
+    },
     // how dark it is, and how lit the ground is wherever anyone stands (one value for the whole path)
     sky = { dark: 0, light: 1 },
+    clock = { hour: 10 },
     cars: CrowdCar[] = [],
     speech = new Speech();
   const path: RoadLine = {
@@ -93,7 +133,9 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
     labels: town?.labels ?? [],
     walkOffset: () => sideM,
     coarse: false,
-    hour: 10,
+    get hour() {
+      return clock.hour;
+    },
     get dark() {
       return sky.dark;
     },
@@ -101,6 +143,7 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
     inWater: (x, z) => lake.isWet(x, z),
     waterDepthAt: (x, z) => lake.depthAt(x, z),
     offDeck: (o, x0, z0) => jetty.keepOff(o, x0, z0),
+    wayOver: (from, to, out) => jetty.wayOver(from, to, out),
     rnd: () => {
       rolls.n++;
       return town?.rnd() ?? 0.5;
@@ -113,8 +156,11 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
     cars,
     hit: () => drive.knocks,
     player,
-    get inCar() {
-      return drive.inCar;
+    get riding() {
+      return drive.riding;
+    },
+    get rideRadiusM() {
+      return drive.rideRadiusM;
     },
     get outOfReach() {
       return drive.outOfReach;
@@ -168,14 +214,47 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
   const run = (secs: number) => {
     for (let t = 0; t < secs; t += 0.05) c.update(player, 0.05);
   };
-  return { c, n, player, drive, sky, cars, toasts, later, hurts, shoves, rolls, walls, lake, jetty, speech, run };
+  return {
+    c,
+    n,
+    player,
+    drive,
+    sky,
+    clock,
+    cars,
+    toasts,
+    later,
+    hurts,
+    shoves,
+    rolls,
+    walls,
+    lake,
+    jetty,
+    speech,
+    run,
+  };
 }
+
+describe('people and the horse you ride', () => {
+  it('are kept out of the horse, where in a car they are left to the car', () => {
+    for (const rideRadiusM of [0.9, null]) {
+      const w = crowd();
+      w.drive.riding = true;
+      w.drive.rideRadiusM = rideRadiusM;
+      w.n.x = 0.5; // half a metre east of where you sit
+      w.n.t = w.n.x + 200;
+      w.run(0.05);
+      if (rideRadiusM) expect(w.n.x).toBeGreaterThanOrEqual(rideRadiusM + PERSON_RADIUS_M - 1e-9);
+      else expect(w.n.x).toBeCloseTo(0.5, 1);
+    }
+  });
+});
 
 describe('pedestrians glancing at your car', () => {
   // standing between the range everyone glances from and the range of the loudest car, north-facing, east of the player
   const standingBetween = (raggar: number) => {
     const w = crowd();
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.drive.raggar = raggar;
     w.n.x = GLANCE_BASE_M + GLANCE_RAGGAR_M / 2;
     w.n.t = w.n.x + 200; // its place along the path, which starts at x = -200
@@ -211,7 +290,7 @@ describe('pedestrians you drive into', () => {
   it('get angry when a hit knocks them over', () => {
     const w = crowd();
     w.cars.push(car(30, 1)); // within reach: 0.9 m of body and 0.4 m of person, 1 m apart
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.drive.knocks = true;
     w.run(0.05);
     expect(w.n.down).toBe(true);
@@ -223,7 +302,7 @@ describe('pedestrians you drive into', () => {
   it('shout once for a car through a group, not once each', () => {
     const w = crowd();
     w.cars.push(car(30, 1));
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.drive.knocks = true;
     const second: Npc = { ...w.n, x: 31 };
     w.c.npcs.push(second);
@@ -240,7 +319,7 @@ describe('pedestrians you drive into', () => {
   it("stay calm when a car's hit doesn't knock them over: too slow, another car's, or no ragdoll free", () => {
     const w = crowd();
     w.cars.push(car(30, 1));
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.run(0.05);
     expect(w.n.down).toBeFalsy();
     expect(w.n.mad).toBe(0);
@@ -290,11 +369,11 @@ describe('pedestrians you drive into', () => {
   it('wait where they are while the player is in a car, rather than run into it', () => {
     const w = crowd();
     w.n.mad = MAD_S;
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.run(2);
     expect(w.n.x).toBe(30);
     expect(w.shoves).toHaveLength(0);
-    w.drive.inCar = false; // out of the car: the chase goes on
+    w.drive.riding = false; // out of the car: the chase goes on
     w.run(1);
     expect(w.n.x).toBeLessThan(30);
   });
@@ -532,7 +611,7 @@ describe('people standing together', () => {
     w.run(3);
     const h = w.m.h;
     w.cars.push(car(w.n.x, 1));
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.drive.knocks = true;
     w.run(0.1);
     expect(w.n.down).toBe(true);
@@ -565,7 +644,7 @@ describe('pedestrians and a car coming at them', () => {
   const aimed = (w: ReturnType<typeof crowd>, v: number, z = 0, mode: CarMode = CarMode.PLAYER) => {
     const c = car(w.n.x - 20, z, v, EAST, mode);
     w.cars.push(c);
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.drive.knocks = true; // a hit knocks them over: the dodge has to keep them out of reach
     return c;
   };
@@ -623,6 +702,18 @@ describe('pedestrians and a car coming at them', () => {
     expect(w.n.phase).toBe(phase); // standing, not marching against it
   });
 
+  it('step round an RC toy steered at them, where a car on the same line makes them jump', () => {
+    const w = crowd(),
+      c = aimed(w, 8);
+    const toy = { ...c, T: { ...c.T, toy: true } };
+    w.cars[w.cars.indexOf(c)] = toy;
+    drive(w, toy, 1.3);
+    expect(w.n.dodge).toBeUndefined();
+    const real = crowd();
+    drive(real, aimed(real, 8), 1.3);
+    expect(real.n.dodge).toBeDefined();
+  });
+
   it("don't jump from traffic, which keeps to its lane", () => {
     const w = crowd(),
       c = aimed(w, 8, 0, CarMode.AI);
@@ -633,7 +724,7 @@ describe('pedestrians and a car coming at them', () => {
   it("don't jump while angry", () => {
     const angry = crowd();
     angry.n.mad = MAD_S;
-    angry.drive.inCar = true; // you in your car nearby: they wait, glaring, rather than run at you
+    angry.drive.riding = true; // you in your car nearby: they wait, glaring, rather than run at you
     const c = car(angry.n.x - 20, 0, 8, EAST, CarMode.PLAYER);
     angry.cars.push(c);
     drive(angry, c, 0.5);
@@ -662,7 +753,7 @@ describe('pedestrians and a car coming at them', () => {
     const reversing = crowd(),
       back = car(reversing.n.x + 20, 0, -8, EAST, CarMode.PLAYER); // east of them, nose east, backing west
     reversing.cars.push(back);
-    reversing.drive.inCar = true;
+    reversing.drive.riding = true;
     drive(reversing, back, 1.4);
     expect(reversing.n.dodge).toBeDefined();
     const police = crowd(),
@@ -740,7 +831,7 @@ describe('pedestrians and a car coming at them', () => {
     const volvo = (w: ReturnType<typeof crowd>, v: number) => {
       const c = { ...car(w.n.x - 25, 0, v, EAST, CarMode.PLAYER), T: { lengthM: 4.8, widthM: 1.8 } };
       w.cars.push(c);
-      w.drive.inCar = true;
+      w.drive.riding = true;
       w.drive.knocks = true;
       return c;
     };
@@ -873,15 +964,16 @@ describe('a fighter in the crowd', () => {
   });
 });
 
-// A footpath through each of the crowd's cells (ROAD_CELL_M) in a square round (atM, atM), far from Torget's
+// A footpath through each of the crowd's cells (ROAD_CELL_M) in a square round (atM, atZ), far from Torget's
 // extra crowd. A built-up town has 16 houses in every cell, which makes it as busy as houses alone can; else none.
-function townAt(atM: number, builtUp: boolean, labels: Label[] = []) {
+function townAt(atM: number, builtUp: boolean, labels: Label[] = [], atZ = atM) {
   const lines: RoadLine[] = [],
     cells: [number, number][] = [],
     footprints: { x0: number; x1: number; z0: number; z1: number }[] = [],
-    mid = Math.round(atM / ROAD_CELL_M);
+    mid = Math.round(atM / ROAD_CELL_M),
+    midZ = Math.round(atZ / ROAD_CELL_M);
   for (let i = mid - 8; i <= mid + 8; i++)
-    for (let j = mid - 8; j <= mid + 8; j++) {
+    for (let j = midZ - 8; j <= midZ + 8; j++) {
       const x = i * ROAD_CELL_M,
         z = (j + 0.5) * ROAD_CELL_M;
       lines.push({
@@ -1101,9 +1193,606 @@ describe('pedestrians you walk past', () => {
 
   it('say nothing to you in a car', () => {
     const w = among();
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.run(5);
     expect(w.speech.now).toHaveLength(0);
     expect(w.c.npcs.some(n => n.remarked)).toBe(false);
+  });
+});
+
+describe('bathers at Slättsjöbadet (#2602)', () => {
+  // you on the sand at `hour`, just arrived from far off: the first check fills the beach at once, as after a jump
+  const atBeach = (hour: number, town?: ReturnType<typeof townAt>) => {
+    const w = crowd(0, town);
+    w.c.npcs.length = 0;
+    w.clock.hour = hour;
+    w.player.x = BEACH_SPOT.x;
+    w.player.z = BEACH_SPOT.z;
+    w.c.update(w.player, 0.05);
+    return w;
+  };
+  const bathers = (w: ReturnType<typeof crowd>) => w.c.npcs.filter(n => n.bathe);
+  const spotOf = (n: Npc) => BATHER_SPOTS[n.bathe!.spot];
+  const kinds = (w: ReturnType<typeof crowd>) => bathers(w).map(n => spotOf(n).kind);
+  const EAST = Math.PI / 2;
+  const driveOn = (w: ReturnType<typeof crowd>, c: CrowdCar, secs: number) => {
+    for (let t = 0; t < secs; t += 0.05) {
+      c.x += Math.sin(c.vh) * c.v * 0.05;
+      c.z -= Math.cos(c.vh) * c.v * 0.05;
+      w.c.update(w.player, 0.05);
+    }
+  };
+
+  it('come twelve strong around midday and in the afternoon, most of them into the pool, and none at night', () => {
+    for (const hour of [13, 15]) {
+      const w = atBeach(hour);
+      expect(bathers(w)).toHaveLength(BATHERS_MAX);
+      expect(BATHERS_MAX).toBe(12);
+      const k = kinds(w);
+      expect(k.filter(s => s === BatherKind.WADING).length).toBeGreaterThan(BATHERS_MAX / 2);
+      for (const kind of Object.values(BatherKind)) expect(k).toContain(kind);
+    }
+    expect(bathers(atBeach(3))).toHaveLength(0);
+    expect(bathers(atBeach(23.5))).toHaveLength(0);
+    for (const hour of [21, 22, 6, 7]) expect(bathers(atBeach(hour)).length).toBeLessThanOrEqual(1);
+  });
+
+  it('each stand at a spot of their own, in trunks or a swimsuit', () => {
+    const w = atBeach(13);
+    expect(new Set(bathers(w).map(n => n.bathe!.spot)).size).toBe(BATHERS_MAX);
+    for (const n of bathers(w)) {
+      expect(n.x).toBeCloseTo(spotOf(n).x);
+      expect(n.z).toBeCloseTo(spotOf(n).z);
+      expect(n.swimwear).toBe(true);
+      expect(n.look.shirt === SKIN || n.look.shirt === n.look.pants).toBe(true); // bare-chested, or all one colour
+      expect(n.scale).toBeGreaterThan(0.9); // grown-ups, as anyone in the crowd
+      expect(n.scale).toBeLessThan(1.1);
+    }
+    expect(bathers(w).filter(n => n.towel)).toHaveLength(kinds(w).filter(k => k === BatherKind.TOWEL).length);
+  });
+
+  it("roll their looks in a stream of their own, so the game's rolls stay where they were", () => {
+    const w = atBeach(13);
+    expect(w.rolls.n).toBe(0); // the fixture has no walk paths near the beach: nobody else spawns
+    const again = atBeach(13);
+    expect(bathers(again).map(n => n.look)).toEqual(bathers(w).map(n => n.look));
+  });
+
+  it("keep the village's crowd within the cap, and bring no walkers of their own", () => {
+    const busy = atBeach(13, townAt(BEACH_SPOT.x, true, [], BEACH_SPOT.z));
+    expect(busy.c.npcs).toHaveLength(NPC_MAX);
+    expect(bathers(busy)).toHaveLength(BATHERS_MAX);
+    const bare = atBeach(10, townAt(BEACH_SPOT.x, false, [], BEACH_SPOT.z));
+    expect(bare.c.npcs.filter(n => !n.bathe)).toHaveLength(4); // as many as anywhere this bare: 42 * 0.04 * 2.2, rounded
+  });
+
+  it('stay away from an emptied village and from a player far off', () => {
+    const w = atBeach(13);
+    w.drive.emptied = true;
+    w.c.update(w.player, 0.4);
+    expect(bathers(w)).toHaveLength(0);
+    const far = crowd();
+    far.clock.hour = 13;
+    far.player.x = BEACH_SPOT.x + 260;
+    far.player.z = BEACH_SPOT.z;
+    far.c.update(far.player, 0.05);
+    expect(bathers(far)).toHaveLength(0);
+  });
+
+  it('jump clear of a car coming at them, towel and all, then go back to their spot', () => {
+    const w = atBeach(13),
+      n = bathers(w).find(b => spotOf(b).kind === BatherKind.TOWEL)!,
+      s = spotOf(n);
+    w.player.x = s.x - 40; // out of the way, in the car
+    const c = car(s.x - 20, s.z, 8, EAST, CarMode.PLAYER);
+    w.cars.push(c);
+    w.drive.riding = true;
+    w.drive.knocks = true;
+    driveOn(w, c, 2.5);
+    expect(n.dodge).toBeDefined();
+    expect(n.down).toBeFalsy();
+    expect(n.towel).toBeDefined(); // they take it with them
+    c.v = 0;
+    c.x = 1e4; // gone
+    w.run(15);
+    expect(Math.hypot(n.x - s.x, n.z - s.z)).toBeLessThan(0.1);
+    expect(n.lost).toBeFalsy();
+  });
+
+  it('wade after you when angry, but never deeper than where they stand (#2799)', () => {
+    const w = atBeach(13),
+      n = bathers(w).find(b => spotOf(b).kind === BatherKind.WADING)!,
+      s = spotOf(n);
+    w.lake.isWet = () => true;
+    w.lake.depthAt = x => 0.6 + (s.x - x) * 0.1; // deeper to the west, out in the lake
+    n.mad = MAD_S;
+    w.player.x = s.x - 5; // out where it's deeper: they wait
+    w.player.z = s.z;
+    w.run(1);
+    expect(Math.hypot(n.x - s.x, n.z - s.z)).toBeLessThan(0.01);
+    w.player.x = s.x + 5; // in towards the sand: they come after you
+    w.run(1);
+    expect(n.x).toBeGreaterThan(s.x + 1);
+  });
+
+  it('jump into the shallows if they must: they are dressed for it', () => {
+    const w = atBeach(13),
+      n = bathers(w).find(b => spotOf(b).kind === BatherKind.TOWEL)!,
+      s = spotOf(n);
+    w.lake.isWet = () => true; // water on every side, as round a bather wading
+    const c = car(s.x - 20, s.z, 8, EAST, CarMode.PLAYER);
+    w.cars.push(c);
+    w.drive.riding = true;
+    driveOn(w, c, 1.4);
+    expect(n.dodge?.s).toBeGreaterThan(0);
+  });
+
+  it('get knocked over and angry like anyone, and come back to their spot once calm', () => {
+    const w = atBeach(13),
+      n = bathers(w)[0],
+      s = spotOf(n);
+    w.cars.push(car(n.x, n.z + 1));
+    w.drive.riding = true;
+    w.drive.knocks = true;
+    w.c.update(w.player, 0.05);
+    expect(n.down).toBe(true);
+    expect(n.mad).toBe(MAD_S);
+    expect(w.later).toHaveLength(1);
+    n.down = false; // the ragdolls have them up again, a few metres off
+    n.x += 6;
+    w.cars.length = 0;
+    w.drive.riding = false;
+    w.player.x = s.x + MAD_GIVE_UP_M + 20; // gone far off: they give up
+    w.run(0.1);
+    expect(n.mad).toBe(0);
+    expect(n.lost).toBeGreaterThan(0);
+    w.player.x = s.x + 5; // back, out of their way
+    w.run(15);
+    expect(Math.hypot(n.x - s.x, n.z - s.z)).toBeLessThan(0.1);
+    expect(n.bathe).toBeDefined();
+  });
+
+  it('leave one at a time as the evening comes, up the road in their swimwear', () => {
+    const w = atBeach(13);
+    w.clock.hour = 21;
+    w.c.update(w.player, 0.4);
+    expect(bathers(w)).toHaveLength(BATHERS_MAX - 1);
+    const left = w.c.npcs.find(n => !n.bathe)!;
+    expect(left.swimwear).toBe(true);
+    expect(left.lost).toBeGreaterThan(0); // on their way to the road
+    w.run(10);
+    expect(bathers(w)).toHaveLength(1);
+  });
+
+  it('find their place on the road waiting for them when they get there, not walked off without them', () => {
+    const w = atBeach(13);
+    w.clock.hour = 23;
+    w.c.update(w.player, 0.4);
+    const n = w.c.npcs.find(m => m.swimwear && !m.bathe)!;
+    const place = { ri: n.ri, a: n.a, t: n.t };
+    w.run(5);
+    expect(n.lost).toBeGreaterThan(0); // still on their way
+    expect({ ri: n.ri, a: n.a, t: n.t }).toEqual(place);
+  });
+
+  it('turn back for home at nightfall even while still on their way down to the water', () => {
+    const w = atBeach(7);
+    w.clock.hour = 13;
+    w.run(6); // all twelve on their way in from the road, one a check
+    expect(bathers(w)).toHaveLength(BATHERS_MAX);
+    expect(bathers(w).every(n => n.lost)).toBe(true);
+    w.clock.hour = 23;
+    w.run(6); // one a check
+    expect(bathers(w)).toHaveLength(0);
+    // and on to the gap, without standing stuck: how near they got to their spot counts for nothing on the way out
+    w.run(40);
+    expect(w.c.npcs.filter(n => n.swimwear && n.leaving)).toHaveLength(0);
+  });
+
+  it('stay away once it is dark, and pack up and go home as dusk falls', () => {
+    const w = atBeach(15);
+    expect(bathers(w)).toHaveLength(BATHERS_MAX);
+    w.sky.dark = 0.5; // a winter's afternoon gone dark, at an hour that wants a crowd
+    w.run(6); // one a check
+    expect(bathers(w)).toHaveLength(0);
+    w.run(6);
+    expect(bathers(w)).toHaveLength(0); // and nobody new comes
+  });
+
+  it('are met by a car where their body lies on the towel, not only at their feet', () => {
+    const w = atBeach(13),
+      n = bathers(w).find(b => spotOf(b).kind === BatherKind.TOWEL)!,
+      s = spotOf(n),
+      k = s.front ? 1 : -1,
+      hx = Math.sin(s.h) * k, // towards their head
+      hz = -Math.cos(s.h) * k;
+    // a car at their head end, 1.7 m from their feet: out of reach of the feet, but on the body
+    w.cars.push(car(s.x + hx * 1.7, s.z + hz * 1.7, 0.5, s.h + Math.PI / 2)); // creeping: a standing car knocks nobody over
+    w.drive.riding = true;
+    w.drive.knocks = true;
+    w.c.update(w.player, 0.05);
+    expect(n.down).toBe(true);
+  });
+
+  it('stand up, and stay up, while a car stands over where their head would lie', () => {
+    const w = atBeach(13),
+      n = bathers(w).find(b => spotOf(b).kind === BatherKind.TOWEL)!,
+      s = spotOf(n),
+      k = s.front ? 1 : -1;
+    w.cars.push(car(s.x + Math.sin(s.h) * k * 1.3, s.z - Math.cos(s.h) * k * 1.3, 0, s.h + Math.PI / 2));
+    let flips = 0,
+      was = false;
+    for (let t = 0; t < 30; t += 0.05) {
+      w.c.update(w.player, 0.05);
+      if (!!n.lost !== was) flips++;
+      was = !!n.lost;
+    }
+    expect(flips).toBeLessThanOrEqual(2);
+    expect(n.covered).toBe(true);
+    w.cars.length = 0; // driven off: back down on the towel
+    w.run(15);
+    expect(n.covered).toBeFalsy();
+    expect(Math.hypot(n.x - s.x, n.z - s.z)).toBeLessThan(0.1);
+  });
+
+  it('say a line that fits what they do: in the water, on a towel or at the net', () => {
+    const w = atBeach(13),
+      pools = {
+        [BatherKind.WADING]: BATHER_WATER_LINES,
+        [BatherKind.JETTY]: BATHER_WATER_LINES,
+        [BatherKind.TOWEL]: BATHER_TOWEL_LINES,
+        [BatherKind.COURT]: BATHER_COURT_LINES,
+      };
+    for (const n of bathers(w))
+      for (let i = 0; i < 4; i++) {
+        n.talk = undefined; // asked for the first time, each time: not tired of you yet
+        expect(pools[spotOf(n).kind], `spot ${n.bathe!.spot}`).toContain(w.c.talkTo(n));
+      }
+  });
+});
+
+// Slättsjöbadet as the game has it: the lake's real bed and level, and the jetties' real planks, which nobody wading
+// beside them can step up onto (Decks.keepOff, from the ground they came from, as main.ts's offJetties)
+describe('bathers at Slättsjöbadet, on the real lake and jetties (#2602)', () => {
+  const mapped = data as unknown as WorldData,
+    D = withSlattsjon(mapped),
+    bodies = new WaterBodies(D, new Heightfield(D), { levelsFrom: mapped, shallows }),
+    ground = new Heightfield(D, { cut: bodies }),
+    decks = new Decks([BATHING_JETTY, DIVING_JETTY], (x, z) => bodies.levelAt(x, z)),
+    groundAt = (x: number, z: number) => decks.deckAt(x, z) ?? ground.heightAt(x, z),
+    // how deep someone at (x, z) stands: 0 up on the planks
+    depthAt = (x: number, z: number) => Math.max(0, bodies.levelAt(x, z) - groundAt(x, z)) || 0, // 0 off the water too
+    STEP_S = 0.05;
+  const atBeach = (hour: number) => {
+    const w = crowd();
+    w.c.npcs.length = 0;
+    w.lake.isWet = (x, z) => depthAt(x, z) > 0;
+    w.lake.depthAt = depthAt;
+    w.jetty.keepOff = (o, x0, z0) => decks.onDeck(o.x, o.z) && decks.keepOff(o, x0, z0, groundAt(x0, z0));
+    w.jetty.wayOver = (from, to, out) => decks.wayOver(from, to, out);
+    w.clock.hour = hour;
+    w.player.x = BEACH_SPOT.x;
+    w.player.z = BEACH_SPOT.z;
+    w.c.update(w.player, STEP_S);
+    return w;
+  };
+  const jettyBather = (w: ReturnType<typeof crowd>) =>
+    w.c.npcs.find(n => n.bathe && BATHER_SPOTS[n.bathe.spot].kind === BatherKind.JETTY)!;
+  // runs w for `secs`, and returns the longest step anyone took in one update (m), and how deep the deepest stood
+  const watch = (w: ReturnType<typeof crowd>, secs: number, who?: () => Npc | undefined) => {
+    let step = 0,
+      deep = 0;
+    const was = new Map<Npc, { x: number; z: number }>();
+    for (let t = 0; t < secs; t += STEP_S) {
+      w.c.update(w.player, STEP_S);
+      for (const n of w.c.npcs) {
+        const p = was.get(n);
+        if (p) step = Math.max(step, Math.hypot(n.x - p.x, n.z - p.z));
+        was.set(n, { x: n.x, z: n.z });
+      }
+      const n = who?.();
+      if (n) deep = Math.max(deep, depthAt(n.x, n.z));
+    }
+    return { step, deep };
+  };
+  // twice the most anyone runs in one update, for a nudge from a neighbour: nobody is put anywhere while you watch
+  const RUN_STEP_M = 0.3;
+
+  it('come in from the road and reach every spot on foot, the jetty one by its planks, with no jump', () => {
+    const w = atBeach(7);
+    w.clock.hour = 13;
+    const { step } = watch(w, 90);
+    expect(step).toBeLessThan(RUN_STEP_M);
+    const all = w.c.npcs.filter(n => n.bathe);
+    expect(all).toHaveLength(BATHERS_MAX);
+    for (const n of all) {
+      const s = BATHER_SPOTS[n.bathe!.spot];
+      expect(Math.hypot(n.x - s.x, n.z - s.z), `spot ${n.bathe!.spot}`).toBeLessThan(0.1);
+    }
+    expect(decks.onDeck(jettyBather(w).x, jettyBather(w).z)).toBe(true);
+  });
+
+  it('climb back up by the shore end when knocked off the planks into the pool', () => {
+    const w = atBeach(13),
+      n = jettyBather(w),
+      s = BATHER_SPOTS[n.bathe!.spot],
+      { u, v } = inFrame(BATHING_JETTY, s.x, s.z),
+      off = landmarkPoint(BATHING_JETTY, u, v - 2); // off the arm's pool side, waist-deep
+    n.x = off.x;
+    n.z = off.z;
+    expect(decks.onDeck(n.x, n.z)).toBe(false);
+    const { step } = watch(w, 60);
+    expect(step).toBeLessThan(RUN_STEP_M);
+    expect(Math.hypot(n.x - s.x, n.z - s.z)).toBeLessThan(0.1);
+  });
+
+  it('leave for home out through the gap in the fence, whichever spot they leave from', () => {
+    const w = atBeach(13);
+    w.clock.hour = 23;
+    const nearest = new Map<Npc, number>();
+    for (let t = 0; t < 60; t += STEP_S) {
+      w.c.update(w.player, STEP_S);
+      for (const n of w.c.npcs)
+        if (n.swimwear && !n.bathe)
+          nearest.set(n, Math.min(nearest.get(n) ?? Infinity, Math.hypot(n.x - WAY_IN.x, n.z - WAY_IN.z)));
+    }
+    expect(nearest.size).toBeGreaterThan(3); // those you can see go on foot; the rest are gone when you look
+    for (const d of nearest.values()) expect(d).toBeLessThan(1.5); // through once this near it
+  });
+
+  // points in the water all round both jetties, off their planks: either side, past their ends and between their arms
+  const roundJetties = [BATHING_JETTY, DIVING_JETTY].flatMap(J => {
+    const at: { x: number; z: number }[] = [];
+    for (let u = -23; u <= 8; u += J === DIVING_JETTY ? 4 : 2.5)
+      for (let v = -3; v <= (J === DIVING_JETTY ? 45 : 16); v += J === DIVING_JETTY ? 6 : 2) {
+        const p = landmarkPoint(J, u, v);
+        if (depthAt(p.x, p.z) > 0 && !decks.onDeck(p.x, p.z)) at.push(p);
+      }
+    return at;
+  });
+  // runs w until `done`, for `secs` at most, and returns how long that took (s): Infinity if it never was
+  // runs w until `done`, for `secs` at most, and returns how long that took (s): Infinity if it never was. Nobody within
+  // sight of you (90 m, BATHE_UNSEEN_M) may be put anywhere on the way
+  const until = (w: ReturnType<typeof crowd>, secs: number, done: () => boolean) => {
+    const was = new Map<Npc, { x: number; z: number }>();
+    for (let t = 0; t < secs; t += STEP_S) {
+      if (done()) return t;
+      for (const n of w.c.npcs) was.set(n, { x: n.x, z: n.z });
+      w.c.update(w.player, STEP_S);
+      for (const n of w.c.npcs) {
+        const p = was.get(n);
+        if (p && Math.hypot(p.x - w.player.x, p.z - w.player.z) < 90)
+          expect(Math.hypot(n.x - p.x, n.z - p.z), `a step at ${t.toFixed(2)} s`).toBeLessThan(RUN_STEP_M);
+      }
+    }
+    return done() ? secs : Infinity;
+  };
+  const spotOf = (n: Npc) => BATHER_SPOTS[n.bathe!.spot],
+    atSpot = (n: Npc) => !n.lost && Math.hypot(n.x - spotOf(n).x, n.z - spotOf(n).z) < 0.1;
+  // the longest way back, from the diving jetty's far end round to the bathing jetty's arm, at the slowest run, with time to spare
+  const BACK_S = 80;
+
+  it('get back to their spot on foot from anywhere in the water round either jetty, in a bounded time', () => {
+    expect(roundJetties.length).toBeGreaterThan(80);
+    for (let i = 0; i < roundJetties.length; i++) {
+      const w = atBeach(13),
+        all = w.c.npcs.filter(n => n.bathe),
+        j = jettyBather(w);
+      // the jetty bather from each point in turn, and the others from points round the rest of the grid
+      all.forEach((n, k) => {
+        const p = roundJetties[n === j ? i : (i + 7 * (k + 1)) % roundJetties.length];
+        n.x = p.x;
+        n.z = p.z;
+      });
+      const t = until(w, BACK_S, () => all.every(atSpot));
+      expect(t, `from point ${i}`).toBeLessThan(BACK_S);
+    }
+  });
+
+  it('get out through the gap going home from anywhere in the water round either jetty, in a bounded time', () => {
+    for (let i = 0; i < roundJetties.length; i += 12) {
+      const w = atBeach(13);
+      w.clock.hour = 23;
+      until(w, 30, () => w.c.npcs.every(n => !n.bathe));
+      const going = w.c.npcs.filter(n => n.swimwear && !n.bathe);
+      expect(going).toHaveLength(BATHERS_MAX); // you're near: all of them go on foot
+      going.forEach((n, k) => {
+        const p = roundJetties[(i + k) % roundJetties.length];
+        n.x = p.x;
+        n.z = p.z;
+        n.way = undefined; // put there halfway home, as nothing in the game does: their way so far counts for nothing
+      });
+      const t = until(w, BACK_S, () => going.every(n => !w.c.npcs.includes(n) || !n.leaving));
+      expect(t, `from point ${i}`).toBeLessThan(BACK_S);
+    }
+  });
+
+  it('come in from the road one at a time as the day warms up, while you are there', () => {
+    const w = atBeach(7);
+    expect(w.c.npcs.filter(m => m.bathe)).toHaveLength(0);
+    w.clock.hour = 13;
+    w.c.update(w.player, 0.4);
+    expect(w.c.npcs.filter(m => m.bathe)).toHaveLength(1);
+    const n = w.c.npcs.filter(m => m.bathe)[0],
+      s = BATHER_SPOTS[n.bathe!.spot];
+    // out of sight on the road, not at the gap in the fence in plain view
+    expect(Math.hypot(n.x - w.player.x, n.z - w.player.z)).toBeGreaterThan(90);
+    expect(n.lost).toBeGreaterThan(0);
+    let gap = Infinity; // and they come in through the gap
+    const t = until(w, 120, () => {
+      gap = Math.min(gap, Math.hypot(n.x - WAY_IN.x, n.z - WAY_IN.z));
+      return Math.hypot(n.x - s.x, n.z - s.z) < 0.1;
+    });
+    expect(t).toBeLessThan(120);
+    expect(gap).toBeLessThan(2);
+    w.run(60);
+    expect(w.c.npcs.filter(m => m.bathe)).toHaveLength(BATHERS_MAX);
+  });
+
+  it('walk off from where they are when sent home still out on the road, not in to the gap first', () => {
+    const w = atBeach(7);
+    w.clock.hour = 13;
+    w.c.update(w.player, 0.4);
+    const n = w.c.npcs.find(m => m.bathe)!;
+    w.clock.hour = 23;
+    w.c.update(w.player, 0.4);
+    expect(n.bathe).toBeUndefined();
+    expect(n.comingIn).toBeUndefined();
+    expect(n.leaving).toBeFalsy();
+  });
+
+  it('are not put on a spot in sight when held up on the way in out of sight', () => {
+    const w = atBeach(7);
+    w.clock.hour = 13;
+    w.c.update(w.player, 0.4);
+    w.jetty.keepOff = (o, x0, z0) => {
+      o.x = x0; // a wall all round them
+      o.z = z0;
+      return true;
+    };
+    expect(until(w, 15, () => false)).toBe(Infinity); // until() fails on a step taken within sight
+    for (const n of w.c.npcs.filter(m => m.bathe))
+      expect(Math.hypot(n.x - w.player.x, n.z - w.player.z)).toBeGreaterThan(90);
+  });
+
+  it('get past you out through the gap in the fence while you stand in it', () => {
+    const w = atBeach(13);
+    w.player.x = WAY_IN.x;
+    w.player.z = WAY_IN.z;
+    w.clock.hour = 22;
+    const seen = new Set<Npc>();
+    const t = until(w, 90, () => {
+      for (const n of w.c.npcs) if (n.swimwear && !n.bathe) seen.add(n);
+      return seen.size > 0 && w.c.npcs.every(n => !n.bathe) && [...seen].every(n => !n.leaving);
+    });
+    expect(seen.size).toBeGreaterThan(0);
+    expect(t).toBeLessThan(90);
+  });
+
+  it('wait, not go round and round, while a car stands on the arm in their way, and get back once it has gone', () => {
+    const w = atBeach(13),
+      n = jettyBather(w),
+      pool = landmarkPoint(BATHING_JETTY, -10, 8),
+      on = landmarkPoint(BATHING_JETTY, -4, 11); // between the stem and their spot
+    n.x = pool.x;
+    n.z = pool.z;
+    w.cars.push({ ...car(on.x, on.z, 0, 2.208), T: { lengthM: 4.4, widthM: 1.8 } }); // along the arm
+    let falls = 0, // off the planks into the water
+      moving = 0,
+      steps = 0,
+      was = false;
+    for (let t = 0; t < 120; t += STEP_S) {
+      const x = n.x,
+        z = n.z;
+      w.c.update(w.player, STEP_S);
+      const deck = decks.onDeck(n.x, n.z);
+      if (was && !deck) falls++;
+      was = deck;
+      if (Math.hypot(n.x - x, n.z - z) > 0.01) moving++;
+      steps++;
+    }
+    expect(falls).toBeLessThanOrEqual(5); // twice, then once more after each rest
+    expect(moving / steps).toBeLessThan(0.7); // standing a good part of it, not running round and round
+    w.cars.length = 0; // driven off
+    expect(until(w, BACK_S, () => atSpot(n))).toBeLessThan(BACK_S);
+  });
+
+  it('get back round the jetty when your body pushes them along the planks and then off into the lake', () => {
+    const w = atBeach(13),
+      n = jettyBather(w),
+      s = spotOf(n);
+    const along = landmarkPoint(BATHING_JETTY, -9.3, 11.2); // nudged along the arm first: on their way back already
+    n.x = along.x;
+    n.z = along.z;
+    w.run(0.2);
+    expect(n.lost).toBeGreaterThan(0);
+    const lake = landmarkPoint(BATHING_JETTY, -8.3, 12.75); // and on over its lake edge
+    n.x = lake.x;
+    n.z = lake.z;
+    let tries = 0;
+    const t = until(w, BACK_S, () => {
+      tries = Math.max(tries, n.way?.tries ?? 0);
+      return atSpot(n);
+    });
+    expect(tries).toBe(0);
+    expect(t).toBeLessThan(40);
+    expect(Math.hypot(n.x - s.x, n.z - s.z)).toBeLessThan(0.1);
+  });
+
+  it('start their way back afresh after jumping from a car, not taken as held up for how much longer it got', () => {
+    const w = atBeach(13),
+      n = jettyBather(w),
+      pool = landmarkPoint(BATHING_JETTY, -10, 8);
+    n.x = pool.x;
+    n.z = pool.z;
+    w.run(4); // most of the way round to the shore end
+    const far = landmarkPoint(BATHING_JETTY, -14, 14); // a car's jump put them out past the arm, far behind where they got
+    n.x = far.x;
+    n.z = far.z;
+    n.dodge = { s: 0.5, dashS: 0, vx: 0, vz: 0 };
+    let tries = 0;
+    for (let t = 0; t < 10; t += STEP_S) {
+      w.c.update(w.player, STEP_S);
+      tries = Math.max(tries, n.way?.tries ?? 0);
+    }
+    expect(tries).toBe(0);
+    expect(until(w, BACK_S, () => atSpot(n))).toBeLessThan(BACK_S);
+  });
+
+  it("don't run on the spot for ever when something they can't pass is in the way: they stand, and are put right unseen", () => {
+    const w = atBeach(13),
+      n = jettyBather(w),
+      s = spotOf(n);
+    w.jetty.keepOff = (o, x0, z0) => {
+      o.x = x0; // a wall all round them
+      o.z = z0;
+      return true;
+    };
+    const off = landmarkPoint(BATHING_JETTY, -10, 13);
+    n.x = off.x;
+    n.z = off.z;
+    let moving = 0,
+      steps = 0;
+    for (let t = 0; t < 60; t += STEP_S) {
+      const phase = n.phase;
+      w.c.update(w.player, STEP_S);
+      if (n.phase - phase > 0.01) moving++;
+      steps++;
+    }
+    expect(moving / steps).toBeLessThan(0.5); // standing, trying again now and then, more than running on the spot
+    expect(Math.hypot(n.x - off.x, n.z - off.z)).toBeLessThan(0.5); // and not put on their spot while you watch
+    // you walk off along the shore, out of sight, still near the beach
+    w.player.x = BEACH_LABEL.x - 95;
+    w.player.z = BEACH_LABEL.z;
+    w.run(3);
+    expect(n.bathe).toBeDefined();
+    expect(Math.hypot(n.x - s.x, n.z - s.z)).toBeLessThan(0.1);
+  });
+
+  it('are not put on their spot in front of your car, however far off you got into it', () => {
+    const w = atBeach(13),
+      n = jettyBather(w);
+    w.jetty.keepOff = (o, x0, z0) => {
+      o.x = x0; // a wall all round them
+      o.z = z0;
+      return true;
+    };
+    const off = landmarkPoint(BATHING_JETTY, -10, 13);
+    n.x = off.x;
+    n.z = off.z;
+    w.player.x = BEACH_SPOT.x - 500; // where you got in, back in the village
+    w.drive.riding = true;
+    const carAt = { x: BEACH_SPOT.x, z: BEACH_SPOT.z };
+    for (let t = 0; t < 10; t += STEP_S) w.c.update(carAt, STEP_S);
+    expect(Math.hypot(n.x - off.x, n.z - off.z)).toBeLessThan(0.5);
+  });
+
+  it('walk home off the jetty by its planks, not through the water', () => {
+    const w = atBeach(13),
+      n = jettyBather(w);
+    w.clock.hour = 23;
+    const { step, deep } = watch(w, 30, () => w.c.npcs.find(m => m === n));
+    expect(step).toBeLessThan(RUN_STEP_M);
+    expect(deep).toBeLessThan(0.2); // ankle-deep at most, by the shore end
   });
 });

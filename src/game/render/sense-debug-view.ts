@@ -27,7 +27,7 @@ export const Shade = {
   SUSPICIOUS: 'suspicious',
   SEARCH: 'search',
   ALERT: 'alert',
-  /** a witness watching you, before they count as having seen it (lab witnesses) */
+  /** a witness watching you, before they count as having seen it */
   NOTICING: 'noticing',
 } as const;
 export type Shade = (typeof Shade)[keyof typeof Shade];

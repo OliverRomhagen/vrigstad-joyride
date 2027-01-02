@@ -4,16 +4,21 @@ import { BACK_KNOCK_AT } from '#game/kiosk-back-hatch';
 import { HOME } from '#game/player';
 import { standFor } from '#game/rc-lab';
 import {
+  closetSite,
   GATEWAY_BACK_M,
   GATEWAY_REACH_M,
   GATEWAYS,
   GatewayId,
+  GatewayKind,
   gatewayById,
   hagabananSite,
+  hasMode,
+  INDOOR_GATEWAY_REACH_M,
   RC_HOST_AT,
   RC_STAND_SPOT,
   rcStandSite,
   siteInReach,
+  siteReachM,
   skjutbananSite,
   spotBeside,
   tallasenSite,
@@ -24,6 +29,8 @@ import { LandUse } from '#world/data';
 import { tallasenFurniture } from '#world/furniture/tallasen';
 import { CLUB_BOOTH, CLUB_DECK, CLUB_GATE, CLUB_HOUSE, GRILL_KIOSK, landmarkPoint } from '#world/landmarks';
 import { pointInPolygon, segmentDistance } from '#world/polygon';
+import { inRoom } from '#world/rooms';
+import { BARBER_CHAIR, SALON_FACING_FRONT, SALON_FURNITURE, salonPoint, salonRoom, salonSolids } from '#world/salon';
 import { A_PLAN, A_RAIL, type PitchFrame, pitchPoint, STREET_FENCE } from '#world/tallasen';
 import { GroundCover, TALLASEN_GROUND } from '#world/tallasen-markings';
 import { TORGET_GROUND } from '#world/torget-ground';
@@ -52,7 +59,7 @@ describe('the gateways', () => {
           return macro ? expand(macro.lines) : [l];
         });
     for (const g of GATEWAYS)
-      for (const line of expand(`${g.lines};${g.leaveLines ?? ''}`))
+      for (const line of expand(`${'lines' in g ? g.lines : ''};${(hasMode(g) && g.leaveLines) || ''}`))
         expect(['time', 'settings'], `${g.id}: ${line}`).not.toContain(line.split(/\s+/)[0]);
   });
 
@@ -61,12 +68,23 @@ describe('the gateways', () => {
     for (const g of GATEWAYS) if (g.lab) expect(labs).toContain(g.lab);
   });
 
-  it('each has something to say on the way in, out and when its mode ends', () => {
+  it('each into a mode has something to say on the way in, out and when its mode ends, and a try gateway once its lab is on', () => {
     for (const g of GATEWAYS) {
+      if (g.kind === GatewayKind.TRY) {
+        expect(g.says).not.toBe('');
+        continue;
+      }
+      if (!hasMode(g)) continue; // a panel says nothing of its own: it opens
       expect(g.saysIn.length).toBeGreaterThan(0);
       expect(g.saysOut.length).toBeGreaterThan(0);
       expect(g.saysEnded).not.toBe('');
     }
+  });
+
+  it('the salon’s closet opens the character picker, a lab panel', () => {
+    const s = closetSite();
+    expect(hasMode(s.gateway)).toBe(false);
+    expect(s.gateway).toMatchObject({ lines: 'look characters', lab: 'characters' });
   });
 
   it('finds a gateway by id, and nothing for another word', () => {
@@ -76,6 +94,31 @@ describe('the gateways', () => {
 });
 
 describe('where the gateways stand', () => {
+  it('puts the closet’s ring inside the salon, in front of the closet, where you fit, and out of the barber chair’s reach', () => {
+    const s = closetSite(),
+      room = salonRoom({ heightAt: () => 0 }),
+      solids = salonSolids(),
+      body = 0.5; // the player's radius (player.ts WALL_R_M)
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * 2 * Math.PI,
+        x = s.x + Math.cos(a) * body,
+        z = s.z + Math.sin(a) * body;
+      expect(inRoom(room, x, z)).toBe(true);
+      for (const { p } of solids) expect(pointInPolygon(p, x, z)).toBe(false);
+      // and its ring, drawn as wide as E reaches, stays inside the walls
+      const r = siteReachM(s);
+      expect(inRoom(room, s.x + Math.cos(a) * r, s.z + Math.sin(a) * r)).toBe(true);
+    }
+    expect(siteReachM(s)).toBe(INDOOR_GATEWAY_REACH_M);
+    // standing against the closet's doors you are in the ring, and you face away from them, out into the shop
+    const { closet } = SALON_FURNITURE,
+      doors = salonPoint((closet.u0 + closet.u1) / 2, closet.v0);
+    expect(Math.hypot(doors.x - s.x, doors.z - s.z) - body).toBeLessThan(siteReachM(s));
+    expect(s.h).toBe(SALON_FACING_FRONT);
+    const chair = salonPoint(BARBER_CHAIR.u, BARBER_CHAIR.v);
+    expect(Math.hypot(chair.x - s.x, chair.z - s.z)).toBeGreaterThan(siteReachM(s) + 1.3); // the chair's CHAIR_REACH_M
+  });
+
   it('puts Lillebror behind Torggrillen, out of the way of Start, the back hatch and the RC toys’ reach, so E at him is his', () => {
     const toys = RC_STAND_SPOT,
       s = rcStandSite();
@@ -214,6 +257,15 @@ describe('siteInReach', () => {
 
   it('takes none past the reach', () => {
     expect(siteInReach([a], a.x + GATEWAY_REACH_M + 0.01, a.z)).toBeNull();
+  });
+
+  it('reaches only as far as a site’s own smaller reach, as the closet’s indoors', () => {
+    const indoors = { ...a, reachM: INDOOR_GATEWAY_REACH_M };
+    expect(siteInReach([indoors], a.x + INDOOR_GATEWAY_REACH_M - 0.01, a.z)).toBe(indoors);
+    expect(siteInReach([indoors], a.x + INDOOR_GATEWAY_REACH_M + 0.01, a.z)).toBeNull();
+    // a nearer site with a smaller reach still wins over a further one in reach
+    const far = { ...b, x: a.x + 1.2 };
+    expect(siteInReach([far, indoors], a.x + 0.3, a.z)).toBe(indoors);
   });
 
   it('leaves out a site the filter hides', () => {

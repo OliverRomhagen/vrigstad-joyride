@@ -17,7 +17,7 @@ type Point = { x: number; z: number };
 
 /** What the menus read from the rest of the game. */
 export interface KioskCatMenusDeps {
-  game: Pick<GameState, 'inCar' | 'inventory'>;
+  game: Pick<GameState, 'ride' | 'inventory'>;
   items: Items; // every item there is: the treats' limit is theirs
   readonly player: Point;
   colony: Pick<CatColony, 'pet' | 'adopt' | 'decline' | 'treat' | 'play' | 'sendHome'>;
@@ -123,11 +123,15 @@ export class KioskCatMenus {
   }
 
   // a cat's menu stays open while canTend holds (src/game/cats.ts)
-  private nearMenuCat = (k: Cat) => () => canTend(k, this.g.player, this.g.game.inCar);
-  // a good pet that makes a cat ready to be adopted asks whether it comes home with you
+  private nearMenuCat = (k: Cat) => () => canTend(k, this.g.player, !!this.g.game.ride);
+  // petting plays out first (cat-petting.ts): `petted` comes when your hand gets there
   petCat = (k: Cat) => {
+    // your own cat's menu stays open out of reach (CAT_MENU_M), so Klappa can be chosen from where a pet can't start
+    if (!this.g.colony.pet(k)) this.g.toast(`Go closer to pet ${k.name}.`, 2.5);
+  };
+  // the pet landed: the heart, and on the good pet that makes a cat ready to be adopted, whether it comes home with you
+  petted = (k: Cat, ready: boolean) => {
     const { colony, openMenu, showHeart, drawPets } = this.g;
-    const ready = colony.pet(k);
     showHeart(k);
     if (ready)
       openMenu(

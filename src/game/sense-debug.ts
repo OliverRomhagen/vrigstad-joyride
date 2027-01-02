@@ -119,7 +119,7 @@ const newCellCast = (rays: number, perRay: number): CellCast => ({
   frame: 0,
 });
 
-/** A person near you, with their crowd id (for their attentiveness) and what they witness (lab witnesses). */
+/** A person near you, with their crowd id (for their attentiveness) and what they witness. */
 type Person = Looker & { readonly id: number; readonly witness?: Readonly<Witness> };
 
 /** A police car as the view looks from it: where, facing where, and how high it is off the ground in a jump (m). */
@@ -140,9 +140,9 @@ export interface SenseDebugDeps {
   clearLineFrom(person: Looker | null): ClearLine;
   noises: Pick<Noises, 'count' | 'at' | 'timeS' | 'clearestHeard'>;
   muffle: Muffle;
-  /** the people near you, with what they witness (lab witnesses) */
+  /** the people near you, with what they witness */
   readonly people: readonly Person[];
-  /** the deeds witnesses sense, once the lab `witnesses` runs */
+  /** the deeds witnesses sense */
   readonly deeds?: Pick<Deeds, 'at' | 'timeS'> | null;
   readonly cats: readonly Looker[];
   wanted: Pick<Wanted, 'police' | 'eyesFor'>;
@@ -422,12 +422,12 @@ export class SenseDebug {
     this.g.view().fan(x, z, this.cone, n, false, shade, false);
   }
 
-  /** `p`'s senses: a person's own attentiveness while the witnesses run (lab), otherwise their kind's */
+  /** `p`'s senses: a person's own attentiveness while the witnesses run, otherwise their kind's */
   private sensesOf(p: { kind: PickKind; it: Looker }): Readonly<SenseSpec> {
     return p.kind === PickKind.PERSON ? this.personSenses(p.it as Person) : SENSES[SENSE_OF[p.kind]];
   }
 
-  /** A person's senses: their attentiveness scales their sight while the witnesses run (lab), as the witnesses' check does. */
+  /** A person's senses: their attentiveness scales their sight while the witnesses run, as the witnesses' check does. */
   private personSenses(p: Person): Readonly<SenseSpec> {
     if (!this.g.deeds) return SENSES[SenseKind.PEDESTRIAN];
     return witnessSenses(this.scaledSenses, p.witness?.attentiveness ?? attentiveness(p.id));

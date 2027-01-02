@@ -2,9 +2,11 @@
 // one, add a line: a kebab-case name, its lines as you would type them after `macro add <name>`, and what it is for.
 // A saved macro can't take a built-in's name: one that had it first is renamed (macros.ts). A built-in can't be removed.
 
+import { CAR_BY_YOU_M, SOMEONES_CAR } from './cars';
 import { splitLines } from './commands';
 import { PANT_MACHINE_AT } from './pant';
 import { GO_COMMAND } from './places';
+import { HOME } from './player';
 
 /** A macro that comes with the game. */
 export interface BuiltInMacro {
@@ -37,6 +39,15 @@ export interface BuiltInMacro {
  */
 export const TALLASEN_LINES = 'go tallasen; car volvo240; enter; go tallasen';
 
+/**
+ * The `witness` mode's setup (#34): someone's Volvo on Torget, in plain view (`car` parks it `CAR_BY_YOU_M` east of
+ * where `go torget` stands you), then you in the yard behind Torget's east block, beside someone's car that houses hide
+ * from every street, with a waypoint to the one on Torget. Take the one here and nobody notices; take the one on Torget, and
+ * someone who sees you calls the police. Both are someone else's, whatever you did with the start car. Its gateway runs
+ * this alone, as Tallåsen's does.
+ */
+export const WITNESS_LINES = `go torget; car volvo240 ${SOMEONES_CAR}; go bakgarden; car volvo240 ${SOMEONES_CAR}; waypoint ${(HOME.x + CAR_BY_YOU_M).toFixed(1)} ${HOME.z.toFixed(1)}`;
+
 export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   { name: 'dusk-torget', lines: 'go torget; time dusk; time hold', help: 'Torget at dusk, the clock held' },
   { name: 'noon', lines: 'time noon; time hold', help: 'midday light, the clock held' },
@@ -63,6 +74,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'in the Volvo on Växjövägen with three stars: drive on, and the police block the road ahead',
     showcase: true,
   },
+  // a few steps in front of Pastorn as she strolls before the church tower, by day: press E to talk to her (#719)
+  {
+    name: 'pastorn',
+    title: 'Pastorn',
+    lines: 'go pastorn',
+    help: 'in front of Pastorn at the church: press E to talk to her, and 1–3 to answer',
+    showcase: true,
+  },
   {
     name: 'build',
     title: 'Build mode',
@@ -76,6 +95,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     title: 'Horn',
     lines: 'car volvo240; enter',
     help: 'in a Volvo 240 at Torget: hold H to sound its horn',
+    showcase: true,
+  },
+  // the Volvo at Torget, to drift: the sparks out of the rear tyres as the turbo charges, and the boost's fire (#2788)
+  {
+    name: 'drift',
+    title: 'Drift',
+    lines: 'car volvo240; enter',
+    help: 'in a Volvo 240 at Torget: at speed, hold Space and steer to drift; hold the slide until the sparks turn blue or orange, then let go for the boost',
     showcase: true,
   },
   // a drop of each kind lying in front of you at Torget, as someone you knock out leaves them, and your health two
@@ -175,6 +202,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'on Torget at noon with empty cans lying about: pick them up and pant them in the machine at Hemköp',
     showcase: true,
   },
+  // inside Permanenten, the hair salon on Torget, behind the barber chair, facing it and the mirror (#2924): E sits you down for a haircut
+  {
+    name: 'frisor',
+    title: 'Permanenten', // the salon's sign (withSalonSign in src/world/salon.ts)
+    lines: 'time noon; go frisor', // within the salon's hours (SALON_HOURS), its lamps on
+    help: 'in the hair salon on Torget, at the barber chair: sit down and pick a new haircut in the mirror',
+    showcase: true,
+  },
   // midday held, on the sand at Slättsjön's bathing place, facing the lake and both jetties (#2602)
   {
     name: 'slattsjon',
@@ -188,7 +223,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     name: 'hopptornet',
     title: 'The diving tower',
     lines: 'time noon; time hold; go hopptornet',
-    help: "at the foot of the diving tower's ladder on Slättsjön's diving jetty at midday: climb it and jump in",
+    help: "at the foot of the diving tower's ladder on Slättsjön's diving jetty at midday: climb it and dive, for a score",
+    showcase: true,
+  },
+  // midday, so the lesson isn't the dark's: at night fewer see you anywhere
+  {
+    name: 'witness',
+    lines: `time noon; ${WITNESS_LINES}`,
+    help: 'behind Torget at midday: take the car here, where nobody sees, then the Volvo on Torget, where people do',
     showcase: true,
   },
   // the spot is on Gästgivaregatan, about 80 m from Torget: a short walk, well past the arrival distance
@@ -222,6 +264,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: "at the shooting range's weapon table with the pickadoll lent: E at another gun swaps it, and leaving the range hands it back",
     showcase: true,
   },
+  // each gun on the table has a round of its own (#2303): at the firing line with the Älgstudsare lent, E starts
+  // Långhållet, its round. The skjutbanan gateway's mode, so Leave hands the gun back
+  {
+    name: 'skjutserier',
+    lines: 'go range; practice algstudsare',
+    help: "at the shooting range's firing line with the Älgstudsare lent: E starts Långhållet, its round, and a gun from the table starts its own",
+    showcase: true,
+  },
   // the arena north-west of the range: the village switched off around it, and Halmgubben, the first fighter, to shoot
   // until he's utslagen; walking off its grounds brings the village back. Each arena mode lays out one of its stages
   // (sim/arena-stages.ts), which are plain data
@@ -229,6 +279,15 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     name: 'arena',
     lines: 'arena stage halmgubben',
     help: 'in the arena with the pickadoll lent: no traffic, people or police, and Halmgubben to shoot',
+    showcase: true,
+  },
+  // the arena with the shovel and a Halmgubbe lying on his back in front of you, waiting for your first hit (#2909): a
+  // kick (right mouse, C) takes some of his health where he lies, and a swing (left mouse, X) after it knocks him out
+  // there; once he's up, one blow floors him again
+  {
+    name: 'arena-knocked-down',
+    lines: 'arena stage knocked-down',
+    help: 'in the arena with the shovel, and a Halmgubbe lying in front of you: a kick takes some of his health where he lies, and a swing after it knocks him out; one blow floors him again once he is up',
     showcase: true,
   },
   // the arena at a harder setting: four Halmgubbar who shoot back, among cover on both sides
@@ -243,6 +302,15 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     name: 'arena-challenge',
     lines: 'arena stage challenge',
     help: 'a challenge round in the arena: pick your weapons at the rack, then down four Halmgubbar who shoot back and stay down, before they down you',
+    showcase: true,
+  },
+  // the gun club's marksman exercise (src/game/sniper.ts): up the scaffold on the church tower with a scoped rifle, the
+  // Halmgubbar a party at Vrigstad Värdshus 90 to 175 m below, and Målgubben, all in red, to paint before anyone
+  // sees you. Its gateway is at the scaffold's foot in the churchyard
+  {
+    name: 'prickskytt',
+    lines: 'prickskytt again', // it looks from your own eyes: behind you, the camera would stand inside the tower
+    help: 'up the scaffold on the church tower with the Älgstudsare lent: paint Målgubben, all in red, at the inn below before the funktionärer see you',
     showcase: true,
   },
   // the mixed track in the training room, out past the village (sim/arena-stages.ts): five sections start to finish,

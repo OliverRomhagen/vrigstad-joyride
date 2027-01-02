@@ -41,14 +41,20 @@ export const INTERACTION_RANK = {
   PLACE: 800,
   /** the pantmaskin at Hemköp: E feeds it your empty cans (pant.ts) */
   PANTMASKIN: 850,
+  /** the barber chair in the salon on Torget (#2924): E sits you down for a haircut */
+  BARBER_CHAIR: 860,
   /** the range's firing line (#545) */
   RANGE: 900,
   /** the kiosk's secret back hatch on her night side */
   KIOSK_BACK: 1000,
   /** Bulten, Skroten's yard dog */
   DOG: 1100,
+  /** a horse in reach over the paddock's fence (lab horses) */
+  HORSE: 1150,
   /** Plåt-Pelle */
   OWNER: 1200,
+  /** Pastorn outside the church tower's door (#719): E starts a conversation with her */
+  PASTORN: 1250,
   /** an RC toy in reach on foot */
   REMOTE_TOY: 1300,
   /** in a car on Skroten's ring or the workshop's lift: his offer before getting out */
@@ -74,7 +80,7 @@ export const INTERACTION_RANK = {
 export const MarkPurpose = {
   /** a safehouse: lie low to lose the stars */
   HIDE: 'hide',
-  /** the kiosk: money changes hands */
+  /** the kiosk, and the pantmaskin at Hemköp: money changes hands */
   SHOP: 'shop',
   /** Skroten: sell, mend or buy a car */
   CARS: 'cars',

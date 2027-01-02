@@ -5,8 +5,10 @@
 // at once. With ?lab=characters its Characters tab picks who you play as (#1872): confirming one loads the page again,
 // through the console's `play-as`.
 // Page code; main.ts saves the look through AppearanceStore (appearance-store.ts).
-import type { Commands } from './commands';
-import { BuilderTab, LOOK_PARTS, type LookBuilder } from './look-builder';
+import { choice, command, described, optional } from './command-args';
+import { type Commands, refuse } from './commands';
+import { fmtKr } from './economy';
+import { BuilderTab, type LookBuilder, type LookSession } from './look-builder';
 import { esc } from './menu';
 import { PanelId, PanelKind, type Panels } from './panels.svelte';
 import { type Appearance, AppearancePart, Hat, Top } from './sim/appearance';
@@ -28,6 +30,13 @@ export interface LookBuilderHudDeps {
 
 /** How long the live region stays empty before a line is written again, ms: long enough for screen readers to read it as new. */
 const REREAD_MS = 100;
+/** Why `look` didn't open. */
+const LOOK_REFUSAL = {
+  /** the tab asked for isn't there: Characters, with the characters lab off */
+  NO_TAB: 'no-tab',
+  /** something else holds you (a car, the cat wand): its reason says what */
+  BUSY: 'busy',
+} as const;
 const PART_LABELS: Readonly<Record<AppearancePart, string>> = {
   [AppearancePart.BUILD]: 'Build',
   [AppearancePart.SKIN]: 'Skin',
@@ -70,6 +79,8 @@ const RELOAD_ID = 'look-reload',
 // what confirming costs when it plays someone else: beside the button, and read out as you pick them
 const RELOAD_LINE =
   'Playing someone else loads the page again: you start where you stand, on foot, and your car, money and stars start over.';
+/** Why the builder can't open for a session while it is open for another, or for none. */
+const BUILDER_BUSY_LINE = 'Close the character builder first.';
 
 /** Draws the builder while it's open, and takes its clicks and keys. */
 export class LookBuilderHud {
@@ -98,29 +109,56 @@ export class LookBuilderHud {
       takeKey: this.takeKey,
       close: this.close,
     });
-    g.commands.register('look', {
-      help: 'change how your character looks',
-      access: 'player',
-      run: () => this.tryOpen() ?? 'Opened the character builder.',
-    });
+    g.commands.register(
+      'look',
+      command({
+        help: 'change how your character looks, or who you play',
+        details: 'The closet at the back of the salon on Torget opens it on Characters.',
+        examples: ['look', 'look characters'],
+        access: 'player',
+        args: [
+          optional(
+            described(
+              choice('tab', Object.values(BuilderTab)),
+              'the tab to open it on: Characters (with ?lab=characters) or Your look',
+            ),
+          ),
+        ],
+        run: ({ tab }) => {
+          // open for a session (the barber chair's), its tabs are the session's: tryOpen says it is busy, the right reason
+          if (tab && !g.builder.session && !g.builder.tabs.includes(tab))
+            return refuse(LOOK_REFUSAL.NO_TAB, 'Who you play is picked with the characters lab on: lab on characters.');
+          const why = this.tryOpen(tab);
+          return why ? refuse(LOOK_REFUSAL.BUSY, why) : 'Opened the character builder.'; // a refusal, so a gateway's E says it
+        },
+      }),
+    );
   }
 
-  /** Opens the builder, on a tab when given one; why it can't open now, or null when it did. */
-  tryOpen(tab?: BuilderTab): string | null {
+  /** Opens the builder, on a tab when given one, or for a session's parts only (the barber chair's); why it can't open
+   * now, or null when it did. */
+  tryOpen(tab?: BuilderTab, session: LookSession | null = null): string | null {
     const why = this.g.refusal();
     if (why) return why;
-    if (tab) this.g.builder.setTab(tab);
-    this.open();
-    this.sync(); // open() does nothing when it's open already: the tab still shows
+    const { builder } = this.g;
+    if (!builder.isOpen) {
+      this.open(session, tab);
+      return null;
+    }
+    // open already: for another session, or none, it would keep that one's parts and bill
+    if (builder.session !== session) return BUILDER_BUSY_LINE;
+    if (tab) builder.setTab(tab);
+    this.sync();
     return null;
   }
 
-  open() {
+  /** Opens the builder, for a session when given one, on `tab` when it shows; nothing when it's open already. */
+  open(session: LookSession | null = null, tab?: BuilderTab) {
     const { builder, panels, root, body } = this.g;
     if (builder.isOpen) return;
     const before = root.ownerDocument.activeElement;
     this.returnFocus = before instanceof HTMLElement && !root.contains(before) ? before : null;
-    builder.open();
+    builder.open(session, tab);
     panels.open(PanelId.LOOK);
     root.hidden = false;
     body.classList.add('in-look');
@@ -267,23 +305,32 @@ export class LookBuilderHud {
     const { builder } = this.g;
     if (!builder.canConfirm) return;
     const keptPick = builder.saveKeepsPick ? builder.keptPickLine : null,
-      who = builder.confirm();
-    if (keptPick) {
-      // the pick stays for Characters' button: the builder stays open, and says where to play them from. Not kept in
-      // `said`, so the next say() leaves it be until the tab or character changes
+      who = builder.confirm(),
+      refused = builder.refusal;
+    // nothing kept (the haircut you can't pay for): the builder stays open and says why, beside the button. Or the pick
+    // stays for Characters' button: the builder stays open, and says where to play them from
+    const stays = refused ?? keptPick;
+    if (stays) {
       this.sync();
-      // emptied first, then written a moment later: a live region doesn't read out a line it already holds, which a
-      // second save in a row would write
-      this.live.textContent = '';
-      clearTimeout(this.sayLater);
-      this.sayLater = window.setTimeout(() => {
-        this.live.textContent = keptPick;
-      }, REREAD_MS);
+      this.sayAgain(stays);
       if (!this.focusedAct()) this.focusLitRow();
       return;
     }
     this.close();
     if (who) this.g.playAs(who);
+  }
+
+  /**
+   * Reads out `line`, also when the live region holds it already, as a second refusal or save in a row writes: emptied
+   * first, then written a moment later. Not kept in `said`, so the next say() leaves it be until the tab or character
+   * changes.
+   */
+  private sayAgain(line: string) {
+    this.live.textContent = '';
+    clearTimeout(this.sayLater);
+    this.sayLater = window.setTimeout(() => {
+      this.live.textContent = line;
+    }, REREAD_MS);
   }
 
   /** Dresses you in a look that changed, stands in whom the mirror shows, and draws the screen again when anything did. */
@@ -329,7 +376,8 @@ export class LookBuilderHud {
           )
           .join('')}</div>`
       : '';
-    const keys = (tabbed ? TAB_KEYS : '') + (characters ? '' : PART_KEYS) + KEYS;
+    // ↑ ↓ only where there is another part to go to
+    const keys = (tabbed ? TAB_KEYS : '') + (characters || builder.parts.length < 2 ? '' : PART_KEYS) + KEYS;
     const refocus = this.focusedAct();
     // the plate scrolls on a short screen, and the redraw makes it anew at its top: on the same tab and part, put it back,
     // so a pick doesn't scroll the confirm button out of view (as the garage does)
@@ -353,10 +401,12 @@ ${characters ? this.charactersView() : this.lookView()}
   /** The parts down one side, the options of the one you're changing on the other, with the buttons under them. */
   private lookView(): string {
     const { builder } = this.g;
-    const parts = LOOK_PARTS.map(
-      p =>
-        `<button type="button" class="g-row" data-act="${ACTS.PART}:${p}" aria-pressed="${p === builder.part}"><span class="g-name">${PART_LABELS[p]}</span><span class="g-sub">${optionLabel(builder.look[p])}</span><span class="g-dot" aria-hidden="true">${builder.lookChanged(p) ? '●' : ''}</span></button>`,
-    ).join('');
+    const parts = builder.parts
+      .map(
+        p =>
+          `<button type="button" class="g-row" data-act="${ACTS.PART}:${p}" aria-pressed="${p === builder.part}"><span class="g-name">${PART_LABELS[p]}</span><span class="g-sub">${optionLabel(builder.look[p])}</span><span class="g-dot" aria-hidden="true">${builder.lookChanged(p) ? '●' : ''}</span></button>`,
+      )
+      .join('');
     const options = builder
       .options()
       .map(
@@ -393,13 +443,19 @@ ${characters ? this.charactersView() : this.lookView()}
     const { builder } = this.g,
       who = builder.confirmPlays,
       // playing someone else, the look waits for you: their bodies keep their own colours
-      lookNote = builder.lookNote;
+      lookNote = builder.refusal ?? builder.lookNote,
+      bill = builder.bill;
     // playing someone else costs the run: say so beside the button that does it
     const reload = who ? `<p class="g-reload" id="${RELOAD_ID}">${RELOAD_LINE}</p>` : '',
       note = lookNote ? `<p class="g-note" id="${NOTE_ID}">${esc(lookNote)}</p>` : '',
       describedBy = who ? RELOAD_ID : lookNote ? NOTE_ID : null;
+    // what a session's confirm costs, as the garage shows its bill: the button keeps to a word, so the price fits a phone
+    const billed = bill
+      ? `<div class="g-bill"><span>${esc(bill.what)}</span><b class="${bill.over ? 'over' : ''}">${fmtKr(bill.kr)}</b></div>`
+      : '';
     return `<div class="g-fill"></div>
   ${reload}
+  ${billed}
   <div class="g-actions"><button type="button" lang="sv" data-act="${ACTS.UNDO}"${builder.canUndo ? '' : ' disabled'}>Ångra</button><button type="button" class="g-pay" data-act="${ACTS.CONFIRM}"${describedBy ? ` aria-describedby="${describedBy}"` : ''}${builder.canConfirm ? '' : ' disabled'}>${esc(builder.confirmLabel)}</button></div>
   ${note}
   <div class="g-leave"><button type="button" class="g-close" data-act="${ACTS.CLOSE}">Leave</button></div>`;

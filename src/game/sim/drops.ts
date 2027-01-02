@@ -6,8 +6,10 @@ import { buildKey, GUN_BUILDS, type GunBuild } from './gun-builds';
 import { type ItemDef, ItemKind } from './inventory';
 import type { WeaponId } from './weapon-id';
 
-/** Vrigstads ostkaka as an item in your bag: the ones set out in the village go there; eating one from it comes later. */
+/** Vrigstads ostkaka as an item in your bag: the ones set out in the village go there, to eat later. */
 export const OSTKAKA: ItemDef = { id: 'ostkaka', name: 'Vrigstads ostkaka', kind: ItemKind.COUNTED, max: 5 };
+/** Pastorn's Bible, which she keeps misplacing (#4): it lies lost somewhere in the village until you bring it back */
+export const PASTORNS_BIBEL: ItemDef = { id: 'pastorns-bibel', name: 'Pastorns bibel', kind: ItemKind.TOOL };
 
 /** What a drop is, which says what walking over it does and which glow it has. */
 export const DropKind = {
@@ -17,6 +19,8 @@ export const DropKind = {
   MONEY: 'money',
   /** a gun: yours, if you don't own one already */
   WEAPON: 'weapon',
+  /** something a villager has lost, such as Pastorn's Bible: into your bag, to give back */
+  LOST: 'lost',
 } as const;
 export type DropKind = (typeof DropKind)[keyof typeof DropKind];
 
@@ -202,12 +206,13 @@ export interface OstkakaSpot {
 
 /**
  * The ostkaka set out in the village (#30), each where someone might leave one: all on open ground off the roads and the
- * houses, checked against data/vrigstad.json. Each is there once a visit: taken, it stays gone until the page loads again.
+ * houses, checked against data/vrigstad.json or the hand-built landmarks it stands among (src/world/landmarks.ts). Each
+ * is there once a visit: taken, it stays gone until the page loads again.
  */
 export const OSTKAKA_SPOTS: readonly OstkakaSpot[] = [
-  { x: 0, z: 40, name: 'Torget, on the square’s east side' },
-  // 2.4 m behind its back wall, past where you knock at night (BACK_KNOCK_AT, 0.7 m out), so knocking doesn't take it
-  { x: -26.9, z: 51.3, name: 'behind the kiosk' },
+  // Torget's one: on Torggrillen's paving between its two café tables (GRILL_TABLES), 0.8 m clear of each, on their
+  // side away from the wall, so it stays 1.4 m off the RC trial's last gate (ring-course.ts) and doesn't read as part of it
+  { x: -18.6, z: 44.1, name: 'Torget, between the kiosk’s café tables' },
   { x: -338, z: 14, name: 'the church hill, by Vrigstad kyrka’s east wall' },
   { x: 147.5, z: -83, name: 'outside Änglastugan kafé, by its wall' }, // off Njudungsvägen's carriageway
   { x: -476, z: -657, name: 'a picnic spot on Slättsjön’s shore, by the caravan site' },

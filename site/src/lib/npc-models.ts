@@ -37,6 +37,8 @@ export const NPC_MODELS: Record<string, ModelMaker> = {
   'plat-pelle': cast(() => import('#game/cast/plat-pelle').then(m => m.PLAT_PELLE)),
   // her day look; the gun stays off its hooks, as in the game
   'kiosk-keeper': cast(() => import('#game/cast/kiosk-keeper').then(m => m.KIOSK_KEEPER_IN_GAME)),
+  // at rest, the Bible under her arm left out, as she strolls the churchyard
+  pastorn: cast(() => import('#game/cast/pastorn').then(m => m.pastorn())),
   moose: boxes(() => import('#game/cast/moose').then(m => m.MOOSE_PARTS)),
   bulten: () => import('#game/render/yard-dog-mesh').then(m => m.bultenModel()),
   // the calico, the coat with the most to see

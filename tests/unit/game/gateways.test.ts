@@ -7,20 +7,47 @@ import { ModeNow } from '#game/menu-tabs.svelte';
 import { HOME } from '#game/player';
 import {
   arenaSite,
+  bossmakarnSite,
+  closetSite,
   GATEWAYS,
   GatewayId,
+  GatewayKind,
   type GatewaySite,
   gatewayMark,
   gilletNoticeSite,
   hagabananSite,
+  hasMode,
+  INDOOR_GATEWAY_REACH_M,
+  type ModeGateway,
   rcStandSite,
   skjutbananSite,
   spotBeside,
+  type TryGateway,
 } from '#game/sim/gateways';
 import { NoteId } from '#game/sim/notes';
+import type { Rideable } from '#game/sim/riding';
+import { GUN_BENCH, PAVILION } from '#game/sim/shooting-range';
+import { ridden } from './ridden';
 
 const rc = rcStandSite({ x: 0, z: 0, h: -Math.PI / 2 }),
-  haga = hagabananSite({ x: 100, z: 0, h: 0 });
+  haga = hagabananSite({ x: 100, z: 0, h: 0 }),
+  hagaMode = haga.gateway as ModeGateway, // what the motocross says: a mode's
+  closet = closetSite(),
+  // a try gateway, as the paddock's (#97), made up here so the test holds whatever the paddock's says
+  paddockGateway: TryGateway = {
+    kind: GatewayKind.TRY,
+    id: 'paddock' as GatewayId,
+    name: 'Horses',
+    enter: 'See the horses',
+    lab: 'horses',
+    says: 'The horses graze in the paddock.',
+  },
+  paddock = {
+    gateway: paddockGateway,
+    x: 0,
+    z: 100,
+    h: 0,
+  };
 
 /** A game with both gateways, the lines they run recorded, and the menu plate's last menu kept to press. */
 function setUp(over: Partial<GatewaysDeps> = {}, labs: string[] = []) {
@@ -49,10 +76,17 @@ function setUp(over: Partial<GatewaysDeps> = {}, labs: string[] = []) {
       return 'ok';
     },
   });
+  commands.register('look', {
+    help: 'a stand-in',
+    run: a => {
+      ran.push('look ' + a.join(' '));
+      return 'ok';
+    },
+  });
   const player = { x: rc.x, z: rc.z, h: 0 },
-    game = { started: true, inCar: false },
+    game = { started: true, ride: null as Rideable | null },
     deps: GatewaysDeps = {
-      sites: [rc, haga],
+      sites: [rc, haga, paddock],
       player,
       game,
       labOn: id => labs.includes(id),
@@ -166,7 +200,7 @@ describe('a gateway without a lab', () => {
     expect(gateways.press()).toBe(false);
     player.x = haga.x;
     player.z = haga.z;
-    game.inCar = true;
+    game.ride = ridden();
     expect(gateways.offer).toBeNull();
     expect(gateways.press()).toBe(false);
   });
@@ -183,7 +217,7 @@ describe('a gateway without a lab', () => {
     expect(deps.toast).not.toHaveBeenCalled(); // R or Back to Torget: you chose to go
     gateways.press();
     gateways.end(true);
-    expect(deps.toast).toHaveBeenLastCalledWith(haga.gateway.saysEnded, 3);
+    expect(deps.toast).toHaveBeenLastCalledWith(hagaMode.saysEnded, 3);
   });
 
   it('refuses the Play tab’s Leave while the police are after you, away from the gateway', () => {
@@ -222,7 +256,7 @@ describe('a mode left from inside it', () => {
     expect(deps.standAt).toHaveBeenLastCalledWith(at.x, at.z, at.h);
     expect(gateways.on).toBeNull();
     expect(deps.toast).toHaveBeenCalledOnce();
-    expect(deps.toast).toHaveBeenCalledWith(haga.gateway.saysOut[0]);
+    expect(deps.toast).toHaveBeenCalledWith(hagaMode.saysOut[0]);
   });
 
   it("says goodbye once when its own leave lines end the mode, as the arena's do", () => {
@@ -290,7 +324,7 @@ describe('a lab gateway', () => {
     gateways.press(); // leave: its own lines, then back beside Lillebror
     gateways.press(); // and in again, with no notice
     expect(menus).toHaveLength(1);
-    expect(ran).toEqual(['go rc', 'rc setup', 'go rc', 'go rc', 'rc setup']);
+    expect(ran).toEqual(['go rc', 'rc setup', 'rc back', 'go rc', 'rc setup']);
   });
 
   it("tidies its mode's things away when another gateway's mode starts", () => {
@@ -302,7 +336,7 @@ describe('a lab gateway', () => {
     player.x = haga.x;
     player.z = haga.z;
     gateways.press();
-    expect(ran).toEqual(['go rc', 'rc setup', 'go rc', 'macro hagabanan']); // the toys handed back, then the motocross
+    expect(ran).toEqual(['go rc', 'rc setup', 'rc back', 'macro hagabanan']); // the toys handed back, then the motocross
     expect(gateways.on).toBe('hagabanan');
   });
 
@@ -372,6 +406,59 @@ describe('a lab gateway', () => {
     store.set(SEEN_KEY, '{oops');
     gateways.press();
     expect(menus).toHaveLength(1);
+  });
+});
+
+describe('a try gateway', () => {
+  function atPaddock(over: Partial<GatewaysDeps> = {}, labs: string[] = []) {
+    const t = setUp(over, labs);
+    t.player.x = paddock.x;
+    t.player.z = paddock.z;
+    return t;
+  }
+
+  it('with its lab off, offers it as a lab and loads the page again with it on', () => {
+    const { gateways, deps, menus, ran } = atPaddock();
+    expect(gateways.offer).toMatchObject({ label: 'See the horses', notes: [{ kind: 'tag', text: 'Lab' }] });
+    gateways.press();
+    expect(menus[0]!.title).toBe('Horses is an experiment');
+    menus[0]!.pick(MenuKey.OK);
+    expect(deps.reloadWith).toHaveBeenCalledWith('horses', 'paddock');
+    expect(ran).toEqual([]);
+  });
+
+  it('after the reload, says what there is to try once the lab’s code is in, and puts you in no mode', () => {
+    let loaded = false;
+    const { gateways, deps, ran, store } = atPaddock({ pending: 'paddock', modeLoaded: () => loaded }, ['horses']);
+    gateways.update();
+    expect(deps.toast).not.toHaveBeenCalled();
+    loaded = true;
+    gateways.update();
+    expect(deps.toast).toHaveBeenCalledWith('The horses graze in the paddock.', 3.5);
+    expect(gateways.on).toBeNull();
+    expect(deps.plate.hidden).toBe(true);
+    expect(ran).toEqual([]);
+    expect(store.get(SEEN_KEY)).toBe('["horses"]');
+  });
+
+  it('shows only while its lab is off, and never in a room', () => {
+    expect(atPaddock().gateways.shows(paddock)).toBe(true);
+    const on = atPaddock({}, ['horses']).gateways;
+    expect(on.shows(paddock)).toBe(false);
+    expect(on.near()).toBeNull(); // so E does what else is there
+    expect(on.marks.map(m => m.id)).not.toContain('gateway:paddock');
+    expect(atPaddock({ inRoom: true }).gateways.shows(paddock)).toBe(false);
+    expect(atPaddock({ inRoom: true }, ['horses']).gateways.shows(paddock)).toBe(false);
+  });
+
+  it('leaves the mode you are in as it is', () => {
+    const { gateways, ran, player } = atPaddock({ pending: 'paddock', modeLoaded: () => true }, ['horses']);
+    player.x = haga.x;
+    player.z = haga.z;
+    gateways.press();
+    gateways.update();
+    expect(gateways.on).toBe('hagabanan');
+    expect(ran).toEqual(['macro hagabanan']);
   });
 });
 
@@ -534,9 +621,9 @@ describe('a mode you came into by its macro (?mode= or the console, #2220)', () 
     const { gateways, deps, player, store } = setUp({ commands }, ['rc']);
     for (const name of ['go', 'rc'])
       commands.register(name, {
-        help: 'a stand-in: go rc puts you behind the plane, as the real one does',
+        help: 'a stand-in that moves you, as a leave line may',
         run: a => {
-          if (name === 'go') [player.x, player.z] = [rc.x + 3, rc.z];
+          [player.x, player.z] = [rc.x + 3, rc.z];
           return `${ran.push(`${name} ${a.join(' ')}`)}`;
         },
       });
@@ -548,7 +635,7 @@ describe('a mode you came into by its macro (?mode= or the console, #2220)', () 
     player.z = haga.z;
     vi.mocked(deps.standAt).mockClear();
     gateways.press();
-    expect(ran.at(-1)).toBe('go rc'); // the toys handed back
+    expect(ran.at(-1)).toBe('rc back'); // the toys handed back
     expect(deps.standAt).toHaveBeenCalledWith(haga.x, haga.z, 0);
     expect([player.x, player.z]).toEqual([haga.x, haga.z]); // not left at the RC stand
   });
@@ -571,27 +658,26 @@ describe('a mode you came into by its macro (?mode= or the console, #2220)', () 
   });
 
   it('tidies the last mode from a car too, beside its gateway, where its lines can run', () => {
-    const game = { started: true, inCar: false },
+    const game = { started: true, ride: null as Rideable | null },
       ran: string[] = [],
       commands = new Commands();
     for (const name of ['go', 'rc'])
       commands.register(name, {
-        help: 'a stand-in that refuses in a car, as go rc does',
-        run: a =>
-          game.inCar ? refuse('in-car', 'Get out of the car first.') : `${ran.push(`${name} ${a.join(' ')}`)}`,
+        help: 'a stand-in that refuses in a car, as a leave line may',
+        run: a => (game.ride ? refuse('in-car', 'Get out of the car first.') : `${ran.push(`${name} ${a.join(' ')}`)}`),
       });
     const standAt = vi.fn(() => {
-      game.inCar = false;
+      game.ride = null;
     });
     const { gateways, deps, store } = setUp({ game, commands, standAt }, ['rc']);
     store.set(SEEN_KEY, '["rc"]');
     gateways.press(); // Lillebror's toys
     expect(gateways.on).toBe('rc-stand');
-    game.inCar = true; // got into a car since
+    game.ride = ridden(); // got into a car since
     run(gateways, 'horn');
     const at = spotBeside(rc);
     expect(standAt).toHaveBeenCalledWith(at.x, at.z, at.h);
-    expect(ran).toEqual(['go rc', 'rc setup', 'go rc']); // the toys handed back, not refused
+    expect(ran).toEqual(['go rc', 'rc setup', 'rc back']); // the toys handed back, not refused
     expect(deps.modeNow.name).toBe('Horn');
   });
 
@@ -603,12 +689,13 @@ describe('a mode you came into by its macro (?mode= or the console, #2220)', () 
   });
 
   it('has a plate name for every mode there is', () => {
-    const ofGateway = (name: string) => GATEWAYS.find(g => g.id === name || g.modes?.includes(name));
+    const ofGateway = (name: string) => GATEWAYS.filter(hasMode).find(g => g.id === name || g.modes?.includes(name));
     for (const m of BUILT_IN_MACROS.filter(m => m.showcase)) expect(m.title ?? ofGateway(m.name), m.name).toBeTruthy();
   });
 
   it("lists only modes there are as a gateway's own", () => {
-    for (const g of GATEWAYS) for (const name of g.modes ?? []) expect(MODES, `${g.id}: ${name}`).toContain(name);
+    for (const g of GATEWAYS.filter(hasMode))
+      for (const name of g.modes ?? []) expect(MODES, `${g.id}: ${name}`).toContain(name);
   });
 });
 
@@ -753,5 +840,187 @@ describe('a gateway whose host is away (Galne Gunnar at night, #2677)', () => {
     gateways.press();
     gateways.leave();
     expect(vi.mocked(deps.toast).mock.lastCall![0]).toMatch(/^Gunnar: /);
+  });
+});
+
+describe('the closet at the back of the salon, a panel gateway', () => {
+  /** in front of the closet, in the salon */
+  function atCloset(labs: string[] = [], over: Partial<GatewaysDeps> = {}) {
+    const t = setUp({ sites: [rc, haga, closet], ...over }, labs);
+    t.player.x = closet.x;
+    t.player.z = closet.z;
+    return t;
+  }
+
+  it('is E at its ring, tagged as the lab’s', () => {
+    const { gateways } = atCloset(['characters']);
+    expect(gateways.offer).toMatchObject({
+      label: 'Open the closet',
+      run: 'gateway',
+      mark: gatewayMark(closet),
+      notes: [{ kind: 'tag', text: 'Lab' }],
+    });
+    expect(gateways.marks.map(m => m.id)).toContain(gatewayMark(closet));
+    // its ring as small as its reach indoors, which E still reaches from its edge
+    expect(gateways.marks.find(m => m.id === gatewayMark(closet))?.radiusM).toBe(INDOOR_GATEWAY_REACH_M);
+  });
+
+  it('reaches only as far as its smaller ring', () => {
+    const t = atCloset(['characters']);
+    t.player.x = closet.x + INDOOR_GATEWAY_REACH_M - 0.05;
+    expect(t.gateways.offer?.mark).toBe(gatewayMark(closet));
+    t.player.x = closet.x + INDOOR_GATEWAY_REACH_M + 0.05;
+    expect(t.gateways.offer).toBeNull();
+  });
+
+  it('opens the character picker and nothing more: no mode, no plate, nothing said', () => {
+    const { gateways, deps, ran, store } = atCloset(['characters']);
+    store.set(SEEN_KEY, '["characters"]');
+    expect(gateways.press()).toBe(true);
+    expect(ran).toEqual(['look characters']);
+    expect(gateways.on).toBeNull();
+    expect(deps.plate.hidden).toBe(true);
+    expect(deps.toast).not.toHaveBeenCalled();
+    expect(gateways.offer?.label).toBe('Open the closet'); // never a Leave
+    expect(gateways.press()).toBe(true);
+    expect(ran).toEqual(['look characters', 'look characters']);
+  });
+
+  it('turns you where you stand to face out into the shop first, so the picker’s camera is in the room', () => {
+    const { gateways, deps, store } = atCloset(['characters']);
+    store.set(SEEN_KEY, '["characters"]');
+    gateways.press();
+    expect(deps.standAt).toHaveBeenCalledWith(closet.x, closet.z, closet.h);
+  });
+
+  it('refused (the wand out), says why and leaves you as you were, not turned from it', () => {
+    const { gateways, deps, ran, store } = atCloset(['characters'], {
+      panelRefusal: id => (id === closet.gateway.id ? 'Put the wand away first.' : null),
+    });
+    store.set(SEEN_KEY, '["characters"]');
+    expect(gateways.press()).toBe(true);
+    expect(deps.toast).toHaveBeenCalledWith('Put the wand away first.', 2.5);
+    expect(deps.standAt).not.toHaveBeenCalled();
+    expect(ran).toEqual([]);
+  });
+
+  it('leaves a mode you are in running behind the picker', () => {
+    const { gateways, ran, store, player } = atCloset(['characters']);
+    store.set(SEEN_KEY, '["characters"]');
+    player.x = haga.x;
+    player.z = haga.z;
+    gateways.press();
+    player.x = closet.x;
+    player.z = closet.z;
+    gateways.press();
+    expect(ran).toEqual(['macro hagabanan', 'look characters']);
+    expect(gateways.on).toBe('hagabanan');
+  });
+
+  it('with the lab off, says so and loads the page again with it on', () => {
+    const { gateways, deps, menus, ran } = atCloset();
+    gateways.press();
+    expect(menus[0]!.title).toBe('The character picker is an experiment');
+    menus[0]!.pick(MenuKey.OK);
+    expect(deps.reloadWith).toHaveBeenCalledWith('characters', 'closet');
+    expect(ran).toEqual([]);
+  });
+
+  it('after the reload, opens the picker where the page starts you, in front of the closet', () => {
+    const t = atCloset(['characters'], { pending: 'closet' });
+    t.gateways.update();
+    expect(t.ran).toEqual(['look characters']);
+    expect(t.deps.forgetPending).toHaveBeenCalled();
+  });
+
+  it('from a ?gateway= link that starts you away from the closet, opens nothing', () => {
+    const t = atCloset(['characters'], { pending: 'closet' });
+    t.player.x = haga.x;
+    t.player.z = haga.z;
+    t.gateways.update();
+    expect(t.ran).toEqual([]);
+    expect(t.deps.forgetPending).toHaveBeenCalled();
+  });
+
+  it('after the reload, opens the picker from a spot its ?at= rounded just past the ring', () => {
+    // E at (-28.954, 76.953), 0.64 m from the closet; the reload's ?at= rounds that to 0.1 m
+    const t = atCloset(['characters'], { pending: 'closet' });
+    t.player.x = -29.0;
+    t.player.z = 77.0;
+    expect(Math.hypot(t.player.x - closet.x, t.player.z - closet.z)).toBeGreaterThan(INDOOR_GATEWAY_REACH_M);
+    t.gateways.update();
+    expect(t.ran).toEqual(['look characters']);
+  });
+
+  it('drops a way in that waits for the lab’s code once you step out of its ring, and keeps it while you stay', () => {
+    let loaded = false;
+    const t = atCloset(['characters'], { modeLoaded: () => loaded });
+    t.store.set(SEEN_KEY, '["characters"]');
+    t.gateways.press();
+    t.player.x = closet.x + INDOOR_GATEWAY_REACH_M / 2; // a step about, still at the closet
+    t.gateways.update();
+    loaded = true;
+    t.gateways.update();
+    expect(t.ran).toEqual(['look characters']);
+
+    loaded = false;
+    t.player.x = closet.x;
+    vi.mocked(t.deps.forgetPending).mockClear();
+    t.gateways.press();
+    t.player.x = closet.x + 1; // a metre off while its code comes in: nearer than a mode's way in allows
+    t.gateways.update();
+    expect(t.deps.forgetPending).toHaveBeenCalled();
+    loaded = true;
+    t.player.x = closet.x; // back again: the old press doesn't open it
+    t.gateways.update();
+    expect(t.ran).toEqual(['look characters']);
+  });
+
+  it('after the reload, waits for the lab’s code when it comes in after Start', () => {
+    let loaded = false;
+    const t = atCloset(['characters'], { pending: 'closet', modeLoaded: () => loaded });
+    t.gateways.update(); // a slow phone: the stand-in's code isn't in yet
+    expect(t.ran).toEqual([]);
+    loaded = true;
+    t.gateways.update();
+    expect(t.ran).toEqual(['look characters']);
+  });
+});
+
+describe('the gun bench’s mode', () => {
+  const bench = bossmakarnSite();
+
+  function atTheBench() {
+    const setup = setUp({ sites: [bench] });
+    Object.assign(setup.player, { x: bench.x, z: bench.z });
+    setup.gateways.press();
+    Object.assign(setup.player, { x: GUN_BENCH.x, z: GUN_BENCH.z });
+    return setup;
+  }
+
+  it('stays on all over the pavilion and at its gateway, where E leaves it', () => {
+    const { gateways, player } = atTheBench();
+    for (const at of [bench, spotBeside(bench), { x: PAVILION.x, z: PAVILION.z }]) {
+      Object.assign(player, { x: at.x, z: at.z });
+      gateways.update();
+      expect(gateways.on).toBe('bossmakarn');
+    }
+  });
+
+  it('ends with its line once you walk away from the bench', () => {
+    const { gateways, deps, player, ran } = atTheBench();
+    player.z = GUN_BENCH.z + 10;
+    gateways.update();
+    expect(gateways.on).toBeNull();
+    expect(deps.modeNow.name).toBeNull();
+    expect(deps.toast).toHaveBeenLastCalledWith('You’re away from the gun bench.', 3);
+    expect(ran).toEqual(['macro bossmakarn']); // no leave lines: the range takes its gun back when you leave the range
+  });
+
+  it('ends when you drive off, wherever you left yourself on foot', () => {
+    const { gateways, game } = atTheBench();
+    game.ride = { ...ridden(), x: GUN_BENCH.x, z: GUN_BENCH.z + 10 };
+    gateways.update();
+    expect(gateways.on).toBeNull();
   });
 });

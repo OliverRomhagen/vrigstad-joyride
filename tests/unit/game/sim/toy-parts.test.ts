@@ -6,6 +6,7 @@ import {
   aimClimbMaxRad,
   buildToy,
   carSpecOf,
+  ceilingM,
   climbMs,
   DEFAULT_BUILDS,
   type GunPart,
@@ -307,5 +308,28 @@ describe('toy parts: the ready-made builds', () => {
     const glider = plane(VARIANT_BUILDS.GLIDER.build);
     expect(glider.STALL_MS).toBeLessThan(plane(PLANE).STALL_MS);
     expect(numbersOf(VARIANT_BUILDS.GLIDER.build).motion).toBe(ToyMotion.FLIES);
+  });
+});
+
+describe('toy parts: how high a build climbs', () => {
+  const ceil = (b: ToyBuild) => ceilingM(buildToy(b).numbers!);
+
+  it("keeps the standard plane's and helicopter's ceilings, and none for the car", () => {
+    expect(ceil(DEFAULT_BUILDS.RC_PLANE)).toBeCloseTo(RC_PLANE.CEILING_M);
+    expect(ceil(DEFAULT_BUILDS.RC_HELI)).toBeCloseTo(RC_HELI.CEILING_M);
+    expect(ceil(DEFAULT_BUILDS.RC_CAR)).toBe(0);
+  });
+
+  it('lets the light, big-winged glider climb highest, and a lighter helicopter higher', () => {
+    expect(ceil(VARIANT_BUILDS.GLIDER.build)).toBeGreaterThan(ceil(VARIANT_BUILDS.RACER.build));
+    expect(ceil(VARIANT_BUILDS.GLIDER.build)).toBeGreaterThan(RC_PLANE.CEILING_M * 1.5);
+    expect(ceil(VARIANT_BUILDS.BARE_HELI.build)).toBeGreaterThan(RC_HELI.CEILING_M);
+  });
+
+  it('puts the ceiling on the flight models, where the motor runs out of pull', () => {
+    const glider = buildToy(VARIANT_BUILDS.GLIDER.build).numbers!;
+    expect(planeSpecOf(glider).CEILING_M).toBe(ceilingM(glider));
+    const bare = buildToy(VARIANT_BUILDS.BARE_HELI.build).numbers!;
+    expect(heliSpecOf(bare).CEILING_M).toBe(ceilingM(bare));
   });
 });

@@ -3,20 +3,31 @@ import { type Car, CarMode, newCar } from '#game/cars';
 import { RcLab, signalAt, TOY_PITCH_RAD } from '#game/rc-lab';
 import { AMMOS, AmmoId } from '#game/sim/ammo';
 import { HeliEvent } from '#game/sim/rc-heli';
+import { LapBlock } from '#game/sim/rc-laps';
 import { type PlaneWorld, RC_PLANE } from '#game/sim/rc-plane';
+import type { Rideable } from '#game/sim/riding';
+import { TORGET_TRIAL } from '#game/sim/ring-course';
 import type { GunShot, MissileFlight } from '#game/sim/toy-guns';
 import { RANGE_M, ToyKind } from '#game/sim/toy-kinds';
 import { DEFAULT_BUILDS, type ToyBuild, ToySlot, VARIANT_BUILDS } from '#game/sim/toy-parts';
 import { specFor } from '#game/sim/vehicle-spec';
 import { wrap } from '#world/math';
+import { ridden } from './ridden';
 
 const DT = 1 / 60;
 
 // the toys' stand at (0, 0), facing east: the car there, the plane 1.6 m south of it and the helicopter 3.2 m, on flat
 // ground with no houses, unless `world` has some
 const FLAT: PlaneWorld = { groundAt: () => 0, roofAbove: () => Number.NEGATIVE_INFINITY, inWater: () => false };
-function setup(mouseFlies = false, invertClimb = false, world = FLAT) {
-  const game = { started: true, inCar: false, onRoof: false, titleCardT: 0 },
+function setup(
+  mouseFlies = false,
+  invertClimb = false,
+  world = FLAT,
+  isLent = true,
+  stand = { x: 0, z: 0 },
+  lapBlocked?: () => LapBlock,
+) {
+  const game = { started: true, ride: null as Rideable | null, onRoof: false, titleCardT: 0 },
     view = { camYaw: Math.PI / 2, camPitch: 0.3, lookOff: 0 },
     player = { x: -1, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: Math.PI / 2, speed: 0, phase: 0 },
     toasts: string[] = [],
@@ -64,10 +75,12 @@ function setup(mouseFlies = false, invertClimb = false, world = FLAT) {
       soundHit: ammo => void hitsHeard.push(ammo),
       fireShot: (shot, sizeK, _seed, _ammo, _flare, flight) =>
         void shots.push({ shot: { ...shot }, sizeK, flight: flight ? { ...flight } : null }),
+      lapBlocked,
     },
-    { x: 0, z: 0 },
+    stand,
     Math.PI / 2,
   );
+  if (isLent) lab.lend(); // lent, as Lillebror's screen or go rc does: the toys at their stand, to take
   return { game, view, player, lab, toasts, trigger, shots, held, broke, hitsHeard };
 }
 
@@ -90,6 +103,20 @@ describe('rc lab: the remote’s range', () => {
     expect(Math.hypot(lab.car.x - player.x, lab.car.z - player.z)).toBeGreaterThanOrEqual(RANGE_M[ToyKind.CAR]);
     expect(lab.car.v).toBe(0);
     expect(lab.car.mode).toBe(CarMode.PARKED);
+  });
+
+  it("tells the minimap the remote's reach round you and where the toy is, only while you steer it", () => {
+    const { lab, player } = setup();
+    expect(lab.reach).toBeNull();
+    lab.press(); // the car
+    lab.step(DT, 1, 0, false);
+    const r = lab.reach!;
+    expect([r.x, r.z, r.rangeM]).toEqual([player.x, player.z, RANGE_M[ToyKind.CAR]]);
+    expect(r.fadeM).toBeLessThan(r.rangeM);
+    expect([r.toyX, r.toyZ]).toEqual([lab.car.x, lab.car.z]);
+    expect(r.toyH).toBe(lab.car.h); // what turns the minimap's arrow
+    lab.press();
+    expect(lab.reach).toBeNull();
   });
 });
 
@@ -135,9 +162,9 @@ describe('rc lab: taking and putting down the remote', () => {
 
   it('offers nothing while you drive a car, or out of reach of both toys', () => {
     const { lab, game, player } = setup();
-    game.inCar = true;
+    game.ride = ridden();
     expect(lab.near()).toBeNull();
-    game.inCar = false;
+    game.ride = null;
     player.x = 10;
     expect(lab.near()).toBeNull();
     expect(lab.nearM).toBeNull();
@@ -851,7 +878,7 @@ describe('rc lab: the helicopter', () => {
     while (!lab.heli.onGround && steps++ < 60 * 20) lab.step(DT, 0, 0, false);
     expect(lab.report.heliEvent).toBe(HeliEvent.LANDED);
     expect(lab.heli.y).toBe(4);
-    expect(lab.plate?.name).toContain(' 0 m '); // its height over the roof it stands on
+    expect(lab.reach?.heightM).toBeCloseTo(0); // its height over the roof it stands on
     held.down = false;
     lab.press();
     for (let i = 0; i < 60; i++) lab.step(DT, 0, 0, false);
@@ -934,6 +961,77 @@ describe('rc lab: the helicopter', () => {
     for (let i = 0; i < 90; i++) lab.step(DT, 0, 1, false); // D: to the right, east, with the nose still north
     expect(lab.heli.x).toBeGreaterThan(x + 1);
     expect(Math.abs(lab.heli.h)).toBeLessThan(0.1);
+  });
+});
+
+describe('rc lab: the toys at home with Lillebror', () => {
+  it('offers none of them to take until he lends them, and takes them back as they are given back', () => {
+    const { lab, player } = setup(false, false, FLAT, false);
+    Object.assign(player, { x: 0.2, z: 0.3 }); // right by the car and the plane
+    expect(lab.lent).toBe(false);
+    expect(lab.near()).toBeNull(); // E goes to Lillebror
+    expect(lab.prompt).toBeNull();
+    expect(lab.press()).toBe(false);
+    lab.readyAtStand(); // his screen, go rc and go ringbanan all come this way
+    expect(lab.lent).toBe(true);
+    Object.assign(player, { x: 0.2, z: 0.3 });
+    expect(lab.near()).not.toBeNull();
+    lab.giveBack();
+    expect(lab.lent).toBe(false);
+    expect(lab.steering).toBeNull();
+    expect(lab.near()).toBeNull();
+  });
+
+  it('laps while you drive by in a car, measuring from the car and not from where you got in', () => {
+    const g0 = TORGET_TRIAL.rings[0]!,
+      { lab, game, player } = setup(false, false, FLAT, false, { x: g0.x, z: g0.z }); // his stand on the loop
+    Object.assign(player, { x: g0.x + 500, z: g0.z }); // where you got in, far off
+    lab.step(0.1, 0, 0, false);
+    expect(lab.lapping).toBe(false); // nobody there to see it: parked
+    game.ride = newCar('volvo', g0.x + 10, g0.z + 10, 0, CarMode.PLAYER, specFor('volvo'), '#fff'); // driving by
+    lab.step(0.1, 0, 0, false);
+    expect(lab.lapping).toBe(true);
+  });
+
+  it('waits at home for a car that held it up past backing out, and sets off once that car has moved', () => {
+    const g0 = TORGET_TRIAL.rings[0]!;
+    let blocked: LapBlock = LapBlock.CAR; // a car parked across the loop, ahead and behind
+    const { lab, player } = setup(false, false, FLAT, false, { x: g0.x, z: g0.z }, () => blocked);
+    Object.assign(player, { x: g0.x + 3, z: g0.z + 3 }); // there to see it
+    let t = 0;
+    for (; t < 60 && !lab.lapping; t += 0.1) lab.step(0.1, 0, 0, false); // set off: lapping from its first step
+    for (; t < 60 && lab.lapping; t += 0.1) lab.step(0.1, 0, 0, false); // held up past backing out: home, parked
+    expect(t).toBeLessThan(60);
+    for (let i = 0; i < 300; i++) lab.step(0.1, 0, 0, false); // half a minute with the car still there
+    expect(lab.lapping).toBe(false); // waits at home, rather than drive into it again every lap
+    blocked = LapBlock.SOMEONE; // someone walks by it: the car may still be there behind them
+    for (let i = 0; i < 30; i++) lab.step(0.1, 0, 0, false);
+    expect(lab.lapping).toBe(false);
+    blocked = LapBlock.CLEAR; // the car drove off
+    for (let i = 0; i < 30; i++) lab.step(0.1, 0, 0, false);
+    expect(lab.lapping).toBe(true);
+  });
+
+  it('gives the toys back to the first stand, which he laps from, whichever a room seated them at', () => {
+    const { lab } = setup();
+    lab.stand = 2;
+    lab.giveBack();
+    expect(lab.stand).toBe(0);
+    expect(lab.lent).toBe(false);
+  });
+
+  it('brings his car home from its laps as he lends it, and puts the remote down and every toy home as it comes back', () => {
+    const { lab } = setup(false, false, FLAT, false);
+    lab.car.x += 5;
+    lab.car.v = 3; // out on a lap
+    lab.lend();
+    expect(lab.car.x).toBeCloseTo(0);
+    expect(lab.car.v).toBe(0);
+    lab.take(ToyKind.CAR);
+    lab.car.x += 4;
+    lab.giveBack();
+    expect(lab.steering).toBeNull();
+    expect(lab.car.x).toBeCloseTo(0);
   });
 });
 

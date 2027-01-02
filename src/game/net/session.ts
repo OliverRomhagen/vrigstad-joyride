@@ -7,7 +7,7 @@ import { DMG_MAX } from '#game/health';
 import { AMMOS, type Ammo, type AmmoId } from '#game/sim/ammo';
 import { ToyKind } from '#game/sim/toy-kinds';
 import { type GunPart, type ToyBuild, ToySlot } from '#game/sim/toy-parts';
-import { type CarType, NON_TOY_TYPES } from '#game/sim/vehicle-spec';
+import { type CarType, DRIVEN_TYPES } from '#game/sim/vehicle-spec';
 import { DEFAULT_ROOM_RULES, isRoomRules, type RoomRules, ToyHits } from './room-rules';
 import { isRoomTime, type RoomClock, type RoomTime, TimeFollower, TimeSender } from './room-time';
 import {
@@ -142,7 +142,7 @@ const isColor = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(
 const isLook = (l: CarLook) =>
   !!l &&
   typeof l.type === 'string' &&
-  NON_TOY_TYPES.includes(l.type as CarType) &&
+  DRIVEN_TYPES.includes(l.type as CarType) &&
   (l.model === null || isStr(l.model)) &&
   isColor(l.color);
 const isDmg = (v: unknown) => isNum(v) && (v as number) >= 0 && (v as number) <= DMG_MAX;

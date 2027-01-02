@@ -4,7 +4,7 @@ import { newWallet } from '#game/economy';
 import { HP_MAX, newHealth, OSTKAKA_HP } from '#game/health';
 import { INTERACTION_RANK, Interactions } from '#game/interactions';
 import type { Npc } from '#game/pedestrians';
-import { DROPS_MAX, DropKind, gunKeyOf, isLegendary, OSTKAKA_SPOTS, weaponDrop } from '#game/sim/drops';
+import { DROPS_MAX, DropKind, gunKeyOf, isLegendary, OSTKAKA_SPOTS, PASTORNS_BIBEL, weaponDrop } from '#game/sim/drops';
 import { damageFighter, FIGHTER, newFighter, stepFighter, Team } from '#game/sim/fighter';
 import { GUN_BUILDS, type GunBuild } from '#game/sim/gun-builds';
 import { WeaponId } from '#game/sim/weapon-id';
@@ -20,7 +20,7 @@ function setUp(rnd = always) {
     lent = new Set<string>(), // those of them only lent you
     benched = new Map<string, GunBuild>(), // a bench build kept for a gun you don't hold, as Pickadoll's fitted keeps it
     armed: { n: Npc | null; gun: WeaponId } = { n: null, gun: WeaponId.HAGELBOSSA },
-    bag = { ostkaka: 0, max: 2 },
+    bag = { ostkaka: 0, max: 2, lost: [] as string[] },
     round = { running: false, hearts: 0 };
   const g = {
     health: newHealth(),
@@ -53,6 +53,13 @@ function setUp(rnd = always) {
     },
     roomForOstkaka: () => bag.ostkaka < bag.max,
     bagOstkaka: () => bag.ostkaka++,
+    takeOstkaka: () => {
+      if (!bag.ostkaka) return false;
+      bag.ostkaka--;
+      return true;
+    },
+    owns: (item: string) => bag.lost.includes(item),
+    bagLost: (item: string) => bag.lost.push(item),
     nameOf: (item: string) => item,
     weaponIds: [WeaponId.PICKADOLL, WeaponId.HAGELBOSSA],
   } satisfies DropsDeps;
@@ -165,6 +172,21 @@ describe('Drops: walking over them', () => {
     walkTo(drops.list[0].x, drops.list[0].z);
     expect(g.wallet.kr).toBe(before + 70);
     expect(drops.list).toHaveLength(0);
+  });
+
+  it('puts a lost thing in your bag, and leaves a second one lying while you carry it, saying so once', () => {
+    const { drops, bag, said, walkTo } = setUp();
+    drops.dropAhead('bibel');
+    expect(drops.list[0]).toMatchObject({ kind: DropKind.LOST, item: PASTORNS_BIBEL.id });
+    walkTo(drops.list[0].x, drops.list[0].z);
+    expect(bag.lost).toEqual([PASTORNS_BIBEL.id]);
+    expect(drops.list).toHaveLength(0);
+    drops.dropAhead('bibel');
+    walkTo(drops.list[0].x, drops.list[0].z);
+    walkTo(drops.list[0].x, drops.list[0].z);
+    expect(bag.lost).toHaveLength(1);
+    expect(drops.list).toHaveLength(1);
+    expect(said.filter(l => l.includes('already'))).toHaveLength(1);
   });
 
   it('gives you a gun, and leaves the exact same gun lying once you own it, saying so once', () => {
@@ -452,5 +474,47 @@ describe('Drops: the ostkaka set out in the village', () => {
     for (let i = 0; i < 100; i++) drops.step(1);
     expect(drops.placed).toHaveLength(OSTKAKA_SPOTS.length);
     expect(HP_MAX).toBeGreaterThan(OSTKAKA_HP);
+  });
+});
+
+describe('Drops: eating an ostkaka from your bag (#2819)', () => {
+  it('gives the health one off the ground does, and takes one from the bag', () => {
+    const { g, drops, bag, said } = setUp();
+    g.health.hp = 20;
+    bag.ostkaka = 2;
+    drops.eatOstkaka();
+    expect([g.health.hp, bag.ostkaka]).toEqual([20 + OSTKAKA_HP, 1]);
+    expect(said).toHaveLength(1);
+  });
+
+  it('is refused at full health, and the slice stays in the bag', () => {
+    const { drops, bag } = setUp();
+    bag.ostkaka = 1;
+    expect(drops.eatOstkaka()).toMatchObject({ ok: false, code: 'full-health' });
+    expect(bag.ostkaka).toBe(1);
+  });
+
+  it('is refused with none in the bag', () => {
+    const { g, drops } = setUp();
+    g.health.hp = 20;
+    expect(drops.eatOstkaka()).toMatchObject({ ok: false, code: 'no-ostkaka' });
+    expect(g.health.hp).toBe(20);
+  });
+
+  it('is refused while you lie at no health, as in the arena, and the slice stays', () => {
+    const { g, drops, bag } = setUp();
+    g.health.hp = 0;
+    bag.ostkaka = 1;
+    expect(drops.eatOstkaka()).toMatchObject({ ok: false, code: 'down' });
+    expect([g.health.hp, bag.ostkaka]).toEqual([0, 1]);
+  });
+
+  it('gives a lost heart back in an arena round', () => {
+    const { g, drops, bag, round } = setUp();
+    g.health.hp = 20;
+    bag.ostkaka = 1;
+    round.running = true;
+    drops.eatOstkaka();
+    expect([round.hearts, g.health.hp, bag.ostkaka]).toEqual([1, 20, 0]);
   });
 });

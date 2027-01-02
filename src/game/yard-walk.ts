@@ -62,7 +62,7 @@ export function faceTowards(w: Walker, gait: Gait, p: Point, dt: number) {
 }
 
 /** Turns the walker towards heading h, no faster than their gait's turnRadS: a turn about takes a moment, rather than a frame. */
-export function turnTowards(w: Walker, gait: Gait, h: number, dt: number) {
+export function turnTowards(w: Pick<Walker, 'h'>, gait: Pick<Gait, 'turnRadS'>, h: number, dt: number) {
   const most = gait.turnRadS * dt;
   w.h = wrap(w.h + clamp(wrap(h - w.h), -most, most));
 }

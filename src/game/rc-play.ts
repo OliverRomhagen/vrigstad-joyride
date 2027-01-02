@@ -31,6 +31,7 @@ import {
   SketchMarkKind,
   SketchRoute,
 } from './sim/mode-setup';
+import type { Rideable } from './sim/riding';
 import { MISS_PENALTY_S, TORGET_RINGS, TORGET_TRIAL } from './sim/ring-course';
 import { type SketchWorld, sketchCourse } from './sim/setup-sketch';
 import { RANGE_M, ToyKind } from './sim/toy-kinds';
@@ -132,10 +133,14 @@ const SV = 'sv';
 const STOCK_ID = 'standard';
 /** The setup's fields, by id: the order is `rc play`'s words. */
 const RcField = { TOY: 'toy', BUILD: 'build', ACTIVITY: 'activity' } as const;
-/** `rc setup` opens the screen, `rc play` starts what it picks, `rc off` leaves a challenge, the remote put down */
+/**
+ * `rc setup` opens the screen, `rc play` starts what it picks, `rc off` leaves a challenge, the remote put down, and
+ * `rc back` gives the toys back to Lillebror, who laps Torget with the car again
+ */
 const RC_SETUP = 'setup';
 const RC_PLAY = 'play';
 const RC_OFF = 'off';
+const RC_BACK = 'back';
 const RC_BUILD = 'build';
 const RC_REFUSAL = {
   NOT_STARTED: 'not-started',
@@ -147,6 +152,7 @@ const RC_REFUSAL = {
   ALONE: 'alone',
   STEERING: 'steering',
   NOT_ON: 'not-on',
+  NOT_LENT: 'not-lent',
 } as const;
 
 /** A ready-made build's id, as `rc play` names it: its key in VARIANT_BUILDS in kebab-case, `fan-buggy`. */
@@ -165,6 +171,9 @@ export interface RcPlayDeps {
     | 'applyBuild'
     | 'steering'
     | 'putDown'
+    | 'giveBack'
+    | 'lend'
+    | 'lent'
     | 'carBase'
     | 'preview'
     | 'endPreview'
@@ -173,7 +182,8 @@ export interface RcPlayDeps {
   >;
   builds: Pick<ToyBuildsStore, 'list' | 'byId'>;
   records: Pick<RecordsStore, 'best'>;
-  game: { readonly started: boolean; readonly inCar: boolean };
+  game: { readonly started: boolean; readonly ride: Rideable | null };
+  offFirst(): string; // what to say while you ride: out of the car, or off the horse (Actions.offFirst)
   /** stands you at (x, z) facing h, the camera behind you, off any roof */
   standAt(x: number, z: number, h: number): void;
   /**
@@ -204,6 +214,9 @@ export class RcPlay {
   // the screen's stage: the toy picked, with its build, framed by the camera behind the screen
   private readonly stage: SetupStage = {
     show: values => {
+      // he lends the toys for the screen, as every way to them does, so his car is home and the plane and helicopter drawn;
+      // lent here, after the screen's own busy check, so a refused setup lends nothing (lend does nothing when lent already)
+      this.g.rc.lend();
       const kind = this.toyIn(values);
       this.g.rc.preview(kind, this.buildFor(kind, this.buildIn(values)) ?? this.toyOfKind(kind).stock);
       this.g.redraw();
@@ -220,7 +233,7 @@ export class RcPlay {
 
   constructor(private readonly g: RcPlayDeps) {
     g.commands.register('rc', {
-      usage: `${RC_SETUP} | ${RC_PLAY} <toy> <build> <activity> | ${RC_BUILD} <toy> <build> [activity] | ${RC_OFF}`,
+      usage: `${RC_SETUP} | ${RC_PLAY} <toy> <build> <activity> | ${RC_BUILD} <toy> <build> [activity] | ${RC_OFF} | ${RC_BACK}`,
       help: "the RC toys' setup screen, or a toy with a build to roam or race with",
       details:
         `rc setup opens the screen Lillebror shows: a toy, its build and what to do with it. Its Start runs rc play ` +
@@ -229,18 +242,26 @@ export class RcPlay {
         `(${TOYS.map(t => CHALLENGE_OF[t.kind].id).join(', ')}) or, for the plane with others in your room, ` +
         `${RcActivity.DOGFIGHT}. It stands you behind the toy with its remote. ` +
         'rc build opens the build mode on the toy, from that build, and the screen again as it closes. ' +
-        'rc off puts the remote down and leaves the challenge.',
+        'rc off puts the remote down and leaves the challenge. rc back gives the toys back to Lillebror.',
       examples: [
         'rc setup',
         `rc play car ${STOCK_ID} ${TORGET_TRIAL.id}`,
         'rc play plane glider free',
         `rc build car ${STOCK_ID}`,
         'rc off',
+        'rc back',
       ],
       access: 'player',
       complete: (i, before) => this.complete(i, before),
       run: words => {
         const word = words[0]?.toLowerCase();
+        if (word === RC_BACK) {
+          // not lent: he is out on his laps, and a give-back would snap his car home to the stand
+          if (!this.g.rc.lent) return refuse(RC_REFUSAL.NOT_LENT, 'Lillebror has the RC toys already.');
+          this.forget();
+          this.g.rc.giveBack();
+          return 'The RC toys are back with Lillebror.';
+        }
         if (word === RC_OFF) {
           // a challenge set up for a remote not taken yet (go ringbanan) is left too
           if (!this.g.rc.steering) {
@@ -253,10 +274,11 @@ export class RcPlay {
           return 'Remote put down.';
         }
         if (!g.game.started) return refuse(RC_REFUSAL.NOT_STARTED, 'Press Start first.');
-        if (g.game.inCar) return refuse(RC_REFUSAL.IN_CAR, 'Get out of the car first.');
+        if (g.game.ride) return refuse(RC_REFUSAL.IN_CAR, g.offFirst());
         if (word === RC_SETUP) {
           // the screen frames a toy at its stand: one in your hands is out, and its own camera follows it
           if (this.g.rc.steering) return refuse(RC_REFUSAL.STEERING, 'Put the remote down first.');
+          // the stage lends the toys once the screen opens, so a refusal leaves his car on its laps
           if (!g.openSetup(this.setup(), this.values))
             return refuse(RC_REFUSAL.SCREEN_BUSY, 'Close what is open first.');
           return 'Pick a toy.';
@@ -586,7 +608,7 @@ export class RcPlay {
   }
 
   private complete(i: number, before: readonly string[]): readonly string[] {
-    if (i === 0) return [RC_SETUP, RC_PLAY, RC_BUILD, RC_OFF];
+    if (i === 0) return [RC_SETUP, RC_PLAY, RC_BUILD, RC_OFF, RC_BACK];
     if (before[0] !== RC_PLAY && before[0] !== RC_BUILD) return [];
     if (i === 1) return TOYS.map(t => t.kind);
     const toy = TOYS.find(t => t.kind === before[1]);

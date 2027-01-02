@@ -81,7 +81,7 @@ export const GO_COMMAND = { NAME: 'go', ALIASES: ['tp'] } as const;
 
 /** Why `go` didn't take you to a spot it works out as it runs, by name (`outcome.code`). */
 export const GO_REFUSAL = {
-  /** `go traffic` is for you on foot: you take the car */
+  /** a spot for you on foot, refused in a car: `go traffic` (you take the car), `go person`, `go frisor` (a car couldn't leave the salon), and the RC stand's */
   IN_CAR: 'in-car',
   /** no traffic car that isn't wrecked */
   NO_TRAFFIC: 'no-traffic',
@@ -120,6 +120,9 @@ export function onMaps(list: readonly Place[], names: readonly Pick<Label, 't' |
 
 /** The id of a place's mark (its ring on the ground), which the offers made there name. */
 export const placeMark = (pl: Pick<Place, 'name'>) => 'place:' + pl.name;
+/** the kiosk's name as a place, and the id of its mark */
+const KIOSK_NAME = 'Kiosken';
+export const KIOSK_MARK = placeMark({ name: KIOSK_NAME });
 
 export interface Place {
   kind: PlaceKind;
@@ -207,7 +210,7 @@ export class Places {
     }
     this.list.push({
       kind: PlaceKind.KIOSK,
-      name: 'Kiosken',
+      name: KIOSK_NAME,
       ...kioskPoint(KIOSK.counterOutM),
       h: -KIOSK.turnRad,
       // a car faced to the counter would have its nose in the house: it stands side-on, along the wall

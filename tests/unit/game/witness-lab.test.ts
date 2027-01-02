@@ -3,11 +3,23 @@ import { Commands } from '#game/commands';
 import type { Npc } from '#game/pedestrians';
 import type { PoliceCar } from '#game/police';
 import { type ClearLine, SightPose, type SightTarget } from '#game/sim/senses';
-import { ATTENTIVENESS_MIN_SHARE, DeedKind, newWitness, WitnessMode, witnessing } from '#game/sim/witness-modes';
-import { DEED_SPECS, SAW_S } from '#game/sim/witnesses';
+import { WEAPONS, WeaponId } from '#game/sim/shots';
+import {
+  ATTENTIVENESS_MIN_SHARE,
+  DeedKind,
+  dropWitness,
+  newWitness,
+  WitnessMode,
+  witnessing,
+} from '#game/sim/witness-modes';
+import { DEED_SAME_S, DEED_SPECS, REJUDGE_M, SAW_S, VICTIM_CALL_S } from '#game/sim/witnesses';
 import { WitnessLab, type WitnessLabDeps } from '#game/witness-lab';
 
 const DT = 1 / 60;
+/** a grenade's fuse (s): it goes off this long after it is thrown */
+const FUSE_S = WEAPONS.find(w => w.id === WeaponId.GRANAT)!.fuseS;
+/** one of the lines someone shouts at a blast */
+const BLAST_SHOUT = /smäll|granater|åskan|small/;
 /**
  * someone standing at (x, z), looking along `h` (rad, 0 north, −z), as observant as anyone (`attentive` 1 sees 35 m
  * by day, so 20 m off is seen at once)
@@ -71,7 +83,7 @@ describe('the witnesses lab', () => {
     const w = world([person(0, -20, Math.PI)]);
     w.lab.deed(DeedKind.CAR_TAKEN);
     w.run(SAW_S + 0.5);
-    w.you.z = 200; // far off, out of their sight; each shot a new deed, 10 m from the last
+    w.you.z = 200; // far off, out of their sight; one burst, 10 m on each shot
     for (let i = 0; i < 8; i++) {
       w.you.x = i * 10;
       expect(w.lab.deed(DeedKind.SHOT, false)).toBe(false);
@@ -314,6 +326,21 @@ describe('the witnesses lab', () => {
     expect(w.rays()).toBeLessThanOrEqual(16);
   });
 
+  it('a caller you reached sees the same burst go on in front of them, and calls again', () => {
+    const n = person(0, -8, Math.PI),
+      w = world([n]);
+    w.lab.deed(DeedKind.SHOT);
+    w.run(SAW_S + 0.1);
+    expect(n.witness?.mode).toBe(WitnessMode.CALLING);
+    w.you.z = -5.5; // you walk up to them: the call is dropped
+    w.run(DT * 2);
+    expect(n.witness?.mode).toBe(WitnessMode.NONE);
+    w.run(0.5); // and fire again in front of them, while the burst is still the same deed
+    w.lab.deed(DeedKind.SHOT);
+    expect(w.lab.state.deeds).toBe(1);
+    expect(n.witness?.mode).toBe(WitnessMode.SAW);
+  });
+
   it('a burst of shots is one deed, asked again only every half second', () => {
     const w = world([person(0, -20, Math.PI)]);
     w.lab.deed(DeedKind.SHOT);
@@ -329,6 +356,324 @@ describe('the witnesses lab', () => {
     const commands = new Commands();
     w.lab.registerCommands(commands);
     expect(commands.execute('deed shot').text).toBe('Saw it: 1. Heard it: 1.');
+  });
+});
+
+describe('the one your shot hits', () => {
+  it('reports it though they faced away, quicker than a witness, and five hits of a burst are one star', () => {
+    const n = person(0, -20, 0), // looking north, away from you
+      w = world([n], [], () => false); // and nobody sees anything
+    for (let i = 0; i < 5; i++) {
+      w.lab.victim(n);
+      w.run(0.1);
+    }
+    expect(w.shouts).toHaveLength(1);
+    expect(w.lab.state.deeds).toBe(1);
+    w.run(SAW_S + VICTIM_CALL_S * 1.3 - 0.5);
+    expect(w.stars).toEqual([{ msg: expect.stringContaining('shoot'), x: 0, z: 0 }]);
+  });
+
+  it('one who saw the burst before it hit them is a victim too: no nerve roll, one shout, a quick call', () => {
+    const people = Array.from({ length: 8 }, (_, i) => person(i * 1.5 - 5, -6, Math.PI)), // near you, facing you
+      w = world(people);
+    w.lab.deed(DeedKind.SHOT); // the shot is fired: they see it
+    expect(people.every(n => n.witness?.mode === WitnessMode.SAW)).toBe(true);
+    for (const n of people) w.lab.victim(n); // and it hits them
+    w.run(SAW_S + 0.1);
+    expect(people.every(n => n.witness?.mode === WitnessMode.CALLING)).toBe(true);
+    expect(w.shouts).toHaveLength(1);
+  });
+
+  it('never loses their nerve, where half of those who see a shot run', () => {
+    const people = Array.from({ length: 8 }, (_, i) => person(i * 3, -20, 0)),
+      w = world(people, [], () => false);
+    for (const n of people) w.lab.victim(n);
+    w.run(SAW_S + 0.1);
+    expect(people.every(n => n.witness?.mode === WitnessMode.CALLING)).toBe(true);
+  });
+
+  it('knocked over by it, they call once they are up', () => {
+    const n = person(0, -20, 0),
+      w = world([n], [], () => false);
+    w.lab.victim(n);
+    n.down = true; // the shot's push threw them: the crowd drops what they were doing while they lie there
+    dropWitness(n.witness!);
+    w.run(3);
+    expect(w.stars).toHaveLength(0);
+    n.down = false;
+    w.run(SAW_S + VICTIM_CALL_S * 1.3 + 0.1);
+    expect(w.stars).toHaveLength(1);
+  });
+
+  it('stops calling when you reach them, and the shot goes unreported', () => {
+    const n = person(0, -20, 0),
+      w = world([n], [], () => false);
+    w.lab.victim(n);
+    w.run(SAW_S + 0.1);
+    w.you.z = -18;
+    w.run(DT * 2);
+    expect(n.witness?.mode).toBe(WitnessMode.NONE);
+    w.run(5);
+    expect(w.stars).toHaveLength(0);
+  });
+
+  it('on the phone about the burst when it hits them, their call is cut once, and the ring fills on', () => {
+    const n = person(0, -20, Math.PI),
+      w = world([n], [], () => false),
+      { deed } = w.lab.deeds.raise(DeedKind.SHOT, { x: 0, z: 0, baseY: 0, pose: SightPose.STANDING });
+    n.witness = { ...newWitness(), mode: WitnessMode.CALLING, s: 2.5, callS: 3, deedId: deed.id };
+    w.lab.victim(n); // the next shot of the same burst hits them
+    expect(n.witness.s).toBe(VICTIM_CALL_S); // the rest of the call is a victim's
+    expect(n.witness.callS).toBeCloseTo(2.5); // the half second they had been on the phone still shows
+    w.run(DT * 3);
+    expect(n.witness.s).toBeCloseTo(VICTIM_CALL_S - DT * 3); // and it isn't cut again on each step
+  });
+
+  it("a victim's own call keeps the length it rolled, past VICTIM_CALL_S too", () => {
+    const n = person(0, -20, 0),
+      w = world([n], [], () => false);
+    w.lab.victim(n);
+    w.run(SAW_S + DT * 2);
+    expect(n.witness?.mode).toBe(WitnessMode.CALLING);
+    const { callS, s } = n.witness!;
+    // the roll is pinned by the witnesses' own seed (WITNESS_SEED): it gave a long one, which this test needs
+    expect(callS).toBeGreaterThan(VICTIM_CALL_S + 0.1);
+    expect(s).toBeGreaterThan(VICTIM_CALL_S); // a step or two in, it has more than VICTIM_CALL_S left
+    w.run(DT * 3);
+    expect(n.witness!.callS).toBe(callS);
+    expect(n.witness!.s).toBeCloseTo(s - DT * 3, 5); // counted down a step at a time, never cut to VICTIM_CALL_S
+  });
+
+  it('on the phone about another deed, then knocked over by the shot, they still report it once up', () => {
+    const n = person(0, -20, 0),
+      w = world([n], [], () => false),
+      first = w.lab.deeds.raise(DeedKind.CAR_TAKEN, { x: 50, z: 50, baseY: 0, pose: SightPose.STANDING }).deed;
+    n.witness = { ...newWitness(), mode: WitnessMode.CALLING, s: 1, callS: 6, deedId: first.id };
+    w.lab.victim(n);
+    n.down = true; // the shot's push threw them: the crowd drops their call, and the next one
+    dropWitness(n.witness);
+    w.run(3);
+    expect(w.stars).toHaveLength(0); // the first call was dropped
+    n.down = false;
+    w.run(SAW_S + VICTIM_CALL_S * 1.3 + 0.1);
+    expect(w.stars).toEqual([{ msg: expect.stringContaining('shoot'), x: 0, z: 0 }]);
+  });
+
+  it('on the phone about another deed with a second one to call, they report the shot after both', () => {
+    const n = person(0, -20, 0),
+      w = world([n], [], () => false),
+      at = { x: 50, z: 50, baseY: 0, pose: SightPose.STANDING },
+      first = w.lab.deeds.raise(DeedKind.CAR_TAKEN, at).deed,
+      second = w.lab.deeds.raise(DeedKind.KNOCK_DOWN, { ...at, x: -50 }).deed;
+    n.witness = {
+      ...newWitness(),
+      mode: WitnessMode.CALLING,
+      s: 0.5,
+      callS: 6,
+      deedId: first.id,
+      nextDeedId: second.id,
+    };
+    w.lab.victim(n);
+    w.run(0.6 + DEED_SPECS[DeedKind.KNOCK_DOWN].callS * 1.4 + 0.1);
+    expect(w.stars).toHaveLength(2);
+    expect(n.witness.mode).toBe(WitnessMode.CALLING); // now about the shot, as a victim
+    expect(n.witness.isVictim).toBe(true);
+    // whatever the shot's call rolled, the victim's has at most VICTIM_CALL_S left: no seed in this wait
+    expect(n.witness.s).toBeLessThanOrEqual(VICTIM_CALL_S);
+    w.run(VICTIM_CALL_S + 0.1);
+    expect(w.stars.map(s => s.msg)).toEqual([
+      expect.stringContaining('take the car'),
+      expect.stringContaining('knock'),
+      expect.stringContaining('shoot'),
+    ]);
+  });
+
+  it('the knock-down a shot gives is no deed of its own: one star, from five who saw it', () => {
+    const people = [person(0, -1, Math.PI), ...Array.from({ length: 5 }, (_, i) => person(i * 3 - 6, -10, Math.PI))],
+      [victim] = people,
+      w = world(people);
+    w.lab.deed(DeedKind.SHOT);
+    w.lab.victim(victim!);
+    victim!.down = true; // the shot floored them (ragdolls.ts): main.ts asks knockedByShot before raising a knock-down
+    dropWitness(victim!.witness!);
+    expect(w.lab.knockedByShot(victim!)).toBe(true);
+    expect(w.lab.state.deeds).toBe(1);
+    victim!.down = false;
+    w.run(10);
+    expect(w.stars.map(s => s.msg)).toEqual([expect.stringContaining('shoot')]);
+  });
+
+  it('is keyed on the one it hit: someone else knocked down just after is a knock-down, and so is the one hit, later', () => {
+    const victim = person(0, -20, 0),
+      other = person(5, -20, 0),
+      w = world([victim, other]);
+    w.lab.victim(victim);
+    expect(w.lab.knockedByShot(other)).toBe(false); // your car, a moment later, in the same step
+    expect(w.lab.knockedByShot(victim)).toBe(true);
+    expect(w.lab.knockedByShot(victim)).toBe(false); // once up, knocked down again by something else
+    w.lab.victim(victim); // a shot that doesn't floor them
+    w.run(DT);
+    expect(w.lab.knockedByShot(victim)).toBe(false); // a later knock-down of them is a deed again
+    other.mad = 2; // one already mad at you, shot flat as they come at you: that is a knock-down still
+    w.lab.victim(other);
+    expect(w.lab.knockedByShot(other)).toBe(false);
+  });
+
+  it('a grenade into a crowd gives one star, and the knock-downs of all it floors are no crimes of their own', () => {
+    const crowd = Array.from({ length: 4 }, (_, i) => person(i - 1.5, -15, 0)), // its blast, facing away
+      bystanders = Array.from({ length: 3 }, (_, i) => person(i * 4 - 4, -6, Math.PI)), // who see it go off
+      w = world([...crowd, ...bystanders]);
+    w.lab.blast(0, -15, FUSE_S); // it goes off (main.ts's blastWentOff)
+    for (const n of crowd) {
+      w.lab.victim(n, true); // as pickadoll.ts does: each one the blast reaches, then knocks over
+      n.down = true;
+      dropWitness(n.witness!);
+      expect(w.lab.knockedByShot(n)).toBe(true);
+    }
+    expect(w.lab.state.deeds).toBe(1);
+    w.run(1);
+    for (const n of crowd) n.down = false;
+    w.run(10);
+    expect(w.stars).toEqual([{ msg: expect.stringContaining('grenade go off'), x: 0, z: -15 }]); // its own words, where it went off
+    expect(w.shouts).toEqual([expect.stringMatching(BLAST_SHOUT)]);
+  });
+
+  it("a gun's shot that hits someone as your grenade goes off elsewhere is the shot's, where you fired it", () => {
+    const n = person(0, -3, 0),
+      w = world([n]);
+    w.lab.blast(12, -15, FUSE_S); // a grenade of yours goes off over there
+    w.lab.deed(DeedKind.SHOT); // as your gun fires, in the same step (main.ts's shotFired)
+    w.lab.victim(n); // and its shot hits them
+    const reported = w.lab.deeds.byId(n.witness!.victimDeedId);
+    expect(reported).toMatchObject({ x: 0, z: 0, isBlast: false }); // not the grenade's, where it went off
+    expect(w.lab.state.deeds).toBe(2);
+  });
+
+  it('a second grenade a moment later, while you keep throwing, is the same crime', () => {
+    const n = person(0, -10, Math.PI),
+      w = world([n]);
+    w.lab.blast(0, -15, FUSE_S);
+    w.run(0.9); // thrown as fast as you can (the grenade's coolS): each goes off that long after the last
+    w.lab.blast(0, -15, FUSE_S);
+    expect(w.lab.state.deeds).toBe(1);
+    w.run(DEED_SAME_S + FUSE_S + 0.1); // thrown over DEED_SAME_S after the last went off: a crime of its own
+    w.lab.blast(0, -15, FUSE_S);
+    expect(w.lab.state.deeds).toBe(2);
+  });
+
+  it('a shot, then a grenade thrown at once, is one attack: one crime, though its fuse outlasts DEED_SAME_S', () => {
+    expect(FUSE_S).toBeGreaterThan(DEED_SAME_S); // what makes this case
+    const n = person(0, -10, Math.PI),
+      w = world([n]);
+    w.lab.deed(DeedKind.SHOT);
+    w.run(FUSE_S + 0.1); // thrown right after the shot, it goes off a fuse later
+    w.lab.blast(0, -15, FUSE_S); // thrown 0.1 s after the shot
+    expect(w.lab.state.deeds).toBe(1);
+  });
+
+  it('a grenade thrown well after a shot is a crime of its own', () => {
+    const n = person(0, -10, Math.PI),
+      w = world([n]);
+    w.lab.deed(DeedKind.SHOT);
+    w.run(DEED_SAME_S + 0.5 + FUSE_S); // thrown DEED_SAME_S + 0.5 s after the shot
+    w.lab.blast(0, -15, FUSE_S);
+    expect(w.lab.state.deeds).toBe(2);
+  });
+
+  it('is heard where it went off: someone near the bang far from you hears it, someone near you far from it does not', () => {
+    const nearBang = person(100, 0, 0), // facing north, away from both
+      nearYou = person(0, -10, 0),
+      w = world([nearBang, nearYou], [], () => false); // nobody sees anything: only hearing counts
+    expect(w.lab.blast(95, 0, FUSE_S)).toBe(true);
+    expect(nearBang.witness?.mode).toBe(WitnessMode.ALARMED);
+    expect(witnessing(nearYou.witness)).toBe(false);
+  });
+
+  it('a grenade amid gunfire is the same crime as the shots, one star, told as the grenade', () => {
+    const n = person(0, -10, Math.PI),
+      w = world([n]);
+    w.lab.deed(DeedKind.SHOT);
+    w.run(0.5);
+    w.lab.blast(0, -15, FUSE_S);
+    expect(w.lab.state.deeds).toBe(1);
+    w.run(10);
+    expect(w.stars.map(s => s.msg)).toEqual([expect.stringContaining('grenade go off')]);
+  });
+
+  it('gunfire well after a grenade is a crime of its own, told as a shot again', () => {
+    // enough who see it that one keeps their nerve each time (half of a shot's witnesses run)
+    const people = Array.from({ length: 12 }, (_, i) => person(i - 5.5, -10, Math.PI)),
+      w = world(people);
+    w.lab.blast(0, -15, FUSE_S);
+    w.run(10);
+    w.lab.deed(DeedKind.SHOT);
+    w.run(10);
+    expect(w.stars.map(s => s.msg)).toEqual([
+      expect.stringContaining('grenade go off'),
+      expect.stringContaining('saw you shoot'),
+    ]);
+  });
+
+  it('a grenade on the range (main.ts gives it no deed): its knock-downs are free too', () => {
+    const crowd = [person(0, -15, 0), person(1, -15, 0)],
+      w = world(crowd);
+    for (const n of crowd) {
+      w.lab.shotHit(n); // main.ts on the firing line or in the arena, instead of victim(n)
+      expect(w.lab.knockedByShot(n)).toBe(true);
+    }
+    w.run(10);
+    expect(w.lab.state.deeds).toBe(0);
+    expect(w.stars).toHaveLength(0);
+  });
+
+  it('a shot that floors someone where shooting is free (the range, the arena) is no knock-down either', () => {
+    const n = person(0, -20, 0),
+      w = world([n]);
+    w.lab.shotHit(n); // main.ts: off the firing line it would be victim(n)
+    expect(w.lab.knockedByShot(n)).toBe(true);
+    expect(w.lab.state.deeds).toBe(0);
+    expect(witnessing(n.witness)).toBe(false);
+  });
+
+  it('on the phone about another deed when shot, and reached by you, they report neither', () => {
+    const n = person(0, -20, 0),
+      w = world([n], [], () => false),
+      first = w.lab.deeds.raise(DeedKind.CAR_TAKEN, { x: 50, z: 50, baseY: 0, pose: SightPose.STANDING }).deed;
+    n.witness = { ...newWitness(), mode: WitnessMode.CALLING, s: 3, callS: 6, deedId: first.id, doerWasFar: true };
+    w.lab.victim(n);
+    w.you.z = -18; // you walk up to them
+    w.run(DT * 2);
+    expect(n.witness.mode).toBe(WitnessMode.NONE);
+    expect(n.witness.victimDeedId).toBe(0);
+    w.you.z = 0; // and walk off
+    w.run(10);
+    expect(w.stars).toHaveLength(0);
+  });
+
+  it('busy with another deed when shot, they may run scared from it, and then turn back to call the shot', () => {
+    const n = person(0, -20, 0),
+      w = world([n], [], () => false),
+      first = w.lab.deeds.raise(DeedKind.SHOT, { x: 50, z: 50, baseY: 0, pose: SightPose.STANDING }).deed;
+    n.witness = { ...newWitness(), mode: WitnessMode.SAW, s: 1, deedId: first.id };
+    w.lab.victim(n);
+    n.witness.mode = WitnessMode.SCARED; // they ran from the first shot (a roll, set here)
+    n.witness.s = 2;
+    n.witness.nextDeedId = 0;
+    w.run(DT);
+    expect(n.witness.mode).toBe(WitnessMode.SAW); // being shot, they call: a victim's nerve holds
+    expect(n.witness.isVictim).toBe(true);
+    w.run(SAW_S + VICTIM_CALL_S * 1.3 + 0.1);
+    expect(w.stars).toEqual([{ msg: expect.stringContaining('shoot'), x: 0, z: 0 }]);
+  });
+
+  it('a burst fired from a car past someone is asked again as it passes them, not only every half second', () => {
+    const n = person(30, -10, Math.PI), // beside the road ahead, facing it
+      w = world([n], [], (_ax, _ay, _az, bx) => bx > 20); // a wall hides the road before x = 20
+    expect(w.lab.deed(DeedKind.SHOT, false)).toBe(false); // silent shots, so only sight counts
+    w.run(0.1);
+    w.you.x = REJUDGE_M * 5; // 30 m on in a tenth of a second, still one burst
+    expect(w.lab.deed(DeedKind.SHOT, false)).toBe(true);
+    expect(w.lab.state.deeds).toBe(1);
   });
 });
 

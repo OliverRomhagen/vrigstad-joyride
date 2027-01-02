@@ -171,6 +171,15 @@ export const SETTINGS = {
     default: false,
     needsReload: false,
   },
+  RC_ALTIMETER: {
+    id: 'rc-altimeter',
+    kind: SettingKind.TOGGLE,
+    label: 'RC altimeter',
+    help: 'Flying the RC plane or helicopter, a height scale above the speed: a line with the height rises and falls with the toy, and its ceiling is marked. The speed plate shows the height either way.',
+    group: SETTING_GROUPS.CONTROLS,
+    default: false,
+    needsReload: false,
+  },
   CEL_SHADED,
   OUTLINES: {
     id: 'outlines',
@@ -181,6 +190,15 @@ export const SETTINGS = {
     default: true,
     needsReload: false,
     requires: CEL_SHADED, // the ink is the cel-shaded style's
+  },
+  EFFECT_GLOW: {
+    id: 'effect-glow',
+    kind: SettingKind.TOGGLE,
+    label: 'Spark and fire glow',
+    help: 'A soft light round the drift sparks and the boost fire, and its pool on the road, strongest in the dark. Off: the sparks and fire without it, a little lighter to draw.',
+    group: SETTING_GROUPS.GRAPHICS,
+    default: true,
+    needsReload: false, // read every frame
   },
   GRAIN,
   GRAIN_AMOUNT: {
@@ -278,6 +296,19 @@ export const SETTINGS = {
     default: true,
     needsReload: false,
     unless: SWEDISH_TIME,
+  },
+  MINIMAP_ZOOM: {
+    id: 'minimap-zoom',
+    kind: SettingKind.RANGE,
+    label: 'Minimap zoom',
+    help: 'How close the minimap shows the village round you. The + and − on its ring change it too, and so do the + and − keys.',
+    group: SETTING_GROUPS.MINIMAP,
+    default: 1, // × the minimap's own scale, about 210 m round you; 2 shows half as far, 0.5 twice as far
+    min: 0.5,
+    max: 2,
+    step: 0.25,
+    format: zoom => `${zoom}×`,
+    needsReload: false, // the HUD reads it every frame
   },
   ...MINIMAP_SETTINGS,
   TEXT_SIZE: {

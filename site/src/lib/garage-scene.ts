@@ -7,7 +7,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Stage } from '#game/render/preview-stage';
 import { SkrotenMeshes } from '#game/render/skroten';
-import { BODY_NODE, VEHICLES } from '#game/render/vehicle-registry';
+import { BODY_NODE, GARAGE_VEHICLES } from '#game/render/vehicle-registry';
 import { RING_UV, yardLayout, yardToWorld } from '#game/skroten-yard';
 import { col } from '#world/three-legacy';
 import { addGameLights, GRASS } from './game-look';
@@ -203,7 +203,7 @@ export class GarageScene {
   }
 
   private ringCar(i: number) {
-    const def = VEHICLES[i];
+    const def = GARAGE_VEHICLES[i];
     let car = this.ringCars.get(def.id);
     if (!car) {
       car = this.carModel(def).then(
@@ -231,7 +231,7 @@ export class GarageScene {
   repaint(color: string | undefined) {
     this.paint = color;
     // the paint is for the picked car: while it loads, the car still on the ring keeps its own, and showCar paints the new one
-    if (this.currentIndex !== this.wanted || VEHICLES[this.currentIndex]?.police) return;
+    if (this.currentIndex !== this.wanted || GARAGE_VEHICLES[this.currentIndex]?.police) return;
     const body = this.current?.getObjectByName(BODY_NODE);
     if (!body || !color) return;
     const recolor = (m: THREE.MeshStandardMaterial) => {
@@ -246,12 +246,12 @@ export class GarageScene {
     });
   }
 
-  /** Puts car `i` of VEHICLES on the ring: it drives in as the one before drives out, and the page hears how it went. */
+  /** Puts car `i` of GARAGE_VEHICLES on the ring: it drives in as the one before drives out, and the page hears how it went. */
   async showCar(i: number) {
     if (i === this.wanted) return;
     const first = this.wanted < 0;
     // the shorter way round the ring, so wrapping from the last car to the first still drives in from the right side
-    const n = VEHICLES.length;
+    const n = GARAGE_VEHICLES.length;
     const forward = (i - this.wanted + n) % n <= n / 2;
     this.wanted = i;
     let car: THREE.Group;

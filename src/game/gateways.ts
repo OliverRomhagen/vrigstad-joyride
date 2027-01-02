@@ -1,9 +1,11 @@
 // Gateways (#2211): E at a gateway switches you into its mode, and E there again, or the Play tab's Leave, takes you out,
 // back beside it, unless the police are after you. A lab gateway says first that its mode is an experiment: once per experiment while the lab is on, and
 // every time while it's off, as the page then loads again with the lab on and runs the way in once its code is in. Gripen!,
-// a knock-out or going back to Torget ends the mode where you are. A gateway with a note pinned up at it (Gunnar's
+// a knock-out or going back to Torget ends the mode where you are. A try gateway, which has no mode, shows only while its
+// lab is off: its notice and reload, then its line once the lab's code is in. A gateway with a note pinned up at it (Gunnar's
 // notice at Torget, #2677) opens the note to read first, and the note's button is its way in. The gateways themselves are plain data in
-// sim/gateways.ts; this is the page side: the prompt, the notice, the reload and the mode's plate.
+// sim/gateways.ts; this is the page side: the prompt, the notice, the reload and the mode's plate. A panel gateway (the
+// salon's closet, #2925) only opens a panel: its lines run, after the same notice, and that is all.
 // A gateway is one way into a mode: its macro, from ?mode= or the console, is another (#2220), and shows the same plate.
 import { BUILT_IN_MACROS } from './built-in-macros';
 import type { CallSource, Commands } from './commands';
@@ -13,7 +15,17 @@ import { MenuKey } from './menu-key';
 import { LAB_TAB_TITLE } from './menu-tab';
 import type { ModeNow } from './menu-tabs.svelte';
 import type { NoteAction } from './note-screen.svelte';
-import { GATEWAY_REACH_M, type GatewaySite, gatewayMark, siteInReach, spotBeside } from './sim/gateways';
+import {
+  GATEWAY_REACH_M,
+  GatewayKind,
+  type GatewaySite,
+  gatewayMark,
+  hasMode,
+  type ModeGateway,
+  siteInReach,
+  siteReachM,
+  spotBeside,
+} from './sim/gateways';
 import { NOTES, type Note } from './sim/notes';
 import type { GameState } from './state';
 
@@ -23,22 +35,43 @@ const SOURCE: CallSource = 'input';
 export const SEEN_KEY = 'gateway-labs-seen';
 /** the notice's menu kind, which the menu plate reports */
 const NOTICE = 'gateway';
-/** a way in that waits (for the lab's code, or for the notice to close) is dropped once you are this far from where it was asked for (m) */
+/**
+ * a mode's way in that waits (for the lab's code, or for the notice to close) is dropped once you are this far from where
+ * it was asked for (m). A panel's is dropped once you are out of its site's reach (`atPanel`), as it only opens there
+ */
 const PENDING_LEFT_M = 2 * GATEWAY_REACH_M;
 /** how long the toast says a mode's code is still on its way, or failed (s) */
 const LOADING_TOAST_S = 2.5;
 const FAILED_TOAST_S = 4;
 /**
+ * how far a lab gateway's reload can move you from where you pressed E (m): its `?at=` rounds x and z to 0.1 m
+ * (`atParam`, sim/coords.ts), at most half a 0.1 m square's diagonal, about 0.07 m, here rounded up
+ */
+const AT_ROUNDING_M = 0.1;
+/**
  * what leaving a mode with no gateway says: no title in it, which reads oddly mid-sentence ("You've left Horn.") and is
  * on the plate anyway. Getting caught in one says nothing, as Gripen! says it all
  */
 const NO_GATEWAY_OUT = 'Back in the village.';
+/** what E runs at a gateway: the `gateway` command (action-offers.ts) */
+const PRESS_LINE = 'gateway';
+
+/**
+ * A panel opens only at its site: a ?gateway= link with no ?at= starts you at Torget, and no macro moves you to a panel.
+ * Its reach allows for the reload's rounded spot, so E at the ring's very edge still opens it once the page is back.
+ */
+const atPanel = (s: GatewaySite, x: number, z: number) =>
+  siteInReach([{ ...s, reachM: siteReachM(s) + AT_ROUNDING_M }], x, z) !== null;
+
+/** A gateway with a mode, where it stands: the one you can be in. */
+type ModeSite = GatewaySite & { readonly gateway: ModeGateway };
+const siteHasMode = (s: GatewaySite): s is ModeSite => hasMode(s.gateway);
 
 /** What the gateways read from the rest of the game. The getters are read when used. */
 export interface GatewaysDeps {
   sites: readonly GatewaySite[];
   player: { readonly x: number; readonly z: number; readonly h: number };
-  game: Pick<GameState, 'started' | 'inCar'>;
+  game: Pick<GameState, 'started' | 'ride'>;
   /** the police are after you: the Play tab's Leave would carry you out of a chase, as R would (#67) */
   wanted(): boolean;
   labOn(id: string): boolean;
@@ -46,6 +79,8 @@ export interface GatewaysDeps {
   modeLoaded(gateway: string): boolean;
   /** the download of that code failed, so it never loads before a reload: E says so instead of waiting. None does, without it */
   modeFailed?(gateway: string): boolean;
+  /** why a panel's lines would be refused now (the wand out), from its command's own rule, asked before E turns you to face its way; none is, without it */
+  panelRefusal?(gateway: string): string | null;
   /** ?lab=multiplayer: in a room, a lab gateway shows only to a player who has its lab on, until a room's labs are the host's (#2212) */
   readonly inRoom: boolean;
   commands: Pick<Commands, 'executeLines'>;
@@ -77,7 +112,7 @@ interface Mode {
   /** what the HUD's plate and the Play tab's Leave row show ('Police chase') */
   title: string;
   /** its gateway, which Leave puts you back beside; a mode with none leaves you where you are */
-  site: GatewaySite | null;
+  site: ModeSite | null;
   leaveLines?: string;
   /** a mode with no gateway: what Gripen!, a knock-out or R tidies, the stars already cleared (police-chase's god mode off) */
   endLines?: string;
@@ -85,7 +120,7 @@ interface Mode {
   saysEnded: string;
 }
 
-const siteMode = (site: GatewaySite): Mode => {
+const siteMode = (site: ModeSite): Mode => {
   const { id, modeOf, name, leaveLines, saysOut, saysEnded } = site.gateway;
   return { id: modeOf ?? id, title: name, site, leaveLines, saysOut, saysEnded };
 };
@@ -115,8 +150,16 @@ export class Gateways {
     return this.active?.site?.gateway.id ?? null;
   }
 
-  /** Whether a gateway shows to you, its mark as well as its prompt: in a room, a lab's only with that lab on (#2212). */
-  shows = (s: GatewaySite) => !(this.g.inRoom && s.gateway.lab && !this.g.labOn(s.gateway.lab));
+  /**
+   * Whether a gateway shows to you, its mark as well as its prompt: in a room, a lab's only with that lab on (#2212), and
+   * a try gateway only with its lab off, so never in a room.
+   */
+  shows = (s: GatewaySite) => {
+    const { lab } = s.gateway;
+    if (!lab) return true;
+    if (s.gateway.kind === GatewayKind.TRY) return !this.g.inRoom && !this.g.labOn(lab);
+    return !this.g.inRoom || this.g.labOn(lab);
+  };
 
   /** Whether a gateway's mark shows now, by its id: not while its host is away. A mark that isn't a gateway's always does. */
   markShown = (id: string) => {
@@ -135,14 +178,14 @@ export class Gateways {
       purpose: MarkPurpose.GATEWAY,
       x: s.x,
       z: s.z,
-      radiusM: GATEWAY_REACH_M,
+      radiusM: siteReachM(s),
     }));
   }
 
   /** The gateway E would use now: on foot, within reach, shown to you, and with its host at it. */
   near(): GatewaySite | null {
     const { game, player } = this.g;
-    if (!game.started || game.inCar) return null;
+    if (!game.started || game.ride) return null;
     return siteInReach(this.g.sites, player.x, player.z, this.reachable);
   }
 
@@ -156,8 +199,15 @@ export class Gateways {
       isIn = s === this.active?.site;
     const { player } = this.g;
     return {
-      label: isIn ? gateway.leave : gateway.note ? NOTES[gateway.note].readLabel : gateway.enter, // a note's: a reading verb
-      run: 'gateway',
+      // only a mode's gateway is ever the one you're in
+      label: !hasMode(gateway)
+        ? gateway.enter
+        : isIn
+          ? gateway.leave
+          : gateway.note
+            ? NOTES[gateway.note].readLabel // a note's: a reading verb
+            : gateway.enter,
+      run: PRESS_LINE,
       mark: gatewayMark(s),
       distM: Math.hypot(s.x - player.x, s.z - player.z),
       notes: gateway.lab && !isIn ? [{ kind: PromptNoteKind.TAG, text: LAB_TAB_TITLE }] : undefined,
@@ -169,7 +219,7 @@ export class Gateways {
     const s = this.near();
     if (!s) return false;
     if (s === this.active?.site) this.leave();
-    else if (s.gateway.note)
+    else if (hasMode(s.gateway) && s.gateway.note)
       this.g.readNote(NOTES[s.gateway.note], { label: s.gateway.enter, run: () => this.open(s) });
     else this.open(s);
     return true;
@@ -195,15 +245,16 @@ export class Gateways {
   seeOut() {
     const mode = this.active;
     if (!mode) return;
-    this.standBeside(mode.site); // after Leave's lines too, as they may move you (go rc stands you behind the plane)
+    this.standBeside(mode.site); // after Leave's lines too, as they may move you (the arena's take you out of its room)
     this.setActive(null);
     this.g.toast(this.line(mode, this.away(mode)?.out ?? mode.saysOut));
   }
 
   /**
    * Gripen!, a knock-out or R: the mode ends where you are put, with its host's laugh when you were caught, unless
-   * they're away. A mode with no gateway is tidied here by its end lines (police-chase's god mode off), as nothing else
-   * of it would; not its leave lines, as this runs inside the bust or the respawn, which clear the stars themselves.
+   * they're away. Walking off from a mode that is kept near a place ends it the same way. A mode with no gateway is
+   * tidied here by its end lines (police-chase's god mode off), as nothing else of it would; not its leave lines, as
+   * this runs inside the bust or the respawn, which clear the stars themselves.
    */
   end(caught = false) {
     const mode = this.active;
@@ -245,7 +296,9 @@ export class Gateways {
   private modeOf(name: string): Mode | null {
     const macro = BUILT_IN_MACROS.find(m => m.name === name && m.showcase);
     if (!macro) return null;
-    const site = this.g.sites.find(s => s.gateway.id === name || s.gateway.modes?.includes(name));
+    const site = this.g.sites.find(
+      (s): s is ModeSite => siteHasMode(s) && (s.gateway.id === name || !!s.gateway.modes?.includes(name)),
+    );
     if (site) return siteMode(site);
     const title = macro.title ?? name;
     return {
@@ -267,11 +320,11 @@ export class Gateways {
     this.setActive(null); // first, so lines that end the mode from inside it (arena off) don't see you out to it
     // where you are on foot, as the next mode's lines may be refused and leave you there; from a car beside its gateway,
     // where they can run (`macro horn` in a car while the RC toys are out)
-    this.tidy(was, this.g.game.inCar);
+    this.tidy(was, this.g.game.ride !== null);
   }
 
   // a mode's own things tidied by its leave lines; `beside`: stood in front of its gateway first, which gets you out of
-  // any car, where they can run (go rc refuses in a car)
+  // any car, where they can run (a line may refuse in one)
   private tidy(mode: Mode, beside = true) {
     if (beside) this.standBeside(mode.site);
     if (mode.leaveLines) this.run(mode.leaveLines);
@@ -286,16 +339,23 @@ export class Gateways {
 
   /**
    * A few times a second: a gateway's way in, once its mode's code is in (a lab's after the page is back from its
-   * reload), or once its notice has closed. Dropped if you walked off from where it was asked for meanwhile.
+   * reload), or once its notice has closed. Dropped if you walked off from where it was asked for meanwhile (a panel:
+   * from its site). Also ends a mode you have gone too far from (`keptWithin`).
    */
   update() {
+    const kept = this.active?.site?.gateway.keptWithin,
+      you = this.g.game.ride ?? this.g.player;
+    if (kept && Math.hypot(you.x - kept.x, you.z - kept.z) > kept.radiusM) this.end(true);
     const s = this.pending,
       lab = s?.gateway.lab;
     if (!s || !this.g.game.started) return;
     const { player } = this.g;
     // where it was asked for, or after a reload, where you start: the way in runs wherever that is
     this.pendingAt ??= { x: player.x, z: player.z };
-    const left = Math.hypot(this.pendingAt.x - player.x, this.pendingAt.z - player.z) > PENDING_LEFT_M;
+    const left =
+      s.gateway.kind === GatewayKind.PANEL
+        ? !atPanel(s, player.x, player.z)
+        : Math.hypot(this.pendingAt.x - player.x, this.pendingAt.z - player.z) > PENDING_LEFT_M;
     const loaded = !left && this.g.modeLoaded(s.gateway.id),
       failed = !left && !loaded && this.failed(s);
     if (!left && !loaded && !failed) return;
@@ -381,15 +441,36 @@ export class Gateways {
   }
 
   private enter(s: GatewaySite) {
+    if (!siteHasMode(s)) {
+      const { gateway } = s;
+      if (gateway.kind === GatewayKind.TRY) {
+        this.g.toast(gateway.says, 3.5); // its lab is on now: nothing to go into, only what there is to try
+        return;
+      }
+      // a panel: its lines open it, and a mode you're in goes on behind it. You turn the way the site faces first, your
+      // back to what it opens (the salon’s closet), as the panel's camera stands in front of you: facing it, the camera would be in its doors
+      const { x, z } = this.g.player;
+      if (!atPanel(s, x, z)) return;
+      // refused, you stay as you were: not turned from it, nor taken off a bike, for nothing
+      const why = this.g.panelRefusal?.(gateway.id);
+      if (why) {
+        this.g.toast(why, 2.5);
+        return;
+      }
+      this.g.standAt(x, z, s.h);
+      const stopped = this.run(gateway.lines);
+      if (stopped) this.g.toast(stopped.split('\n').at(-1)!, 2.5);
+      return;
+    }
     const mode = siteMode(s);
-    const { inCar } = this.g.game;
+    const riding = this.g.game.ride !== null;
     const { x, z, h } = this.g.player;
     this.tidyFor(mode); // the RC toys handed back, say, before the new one's lines set you up
     // on foot, back at this gateway if the last mode's lines moved you (go rc puts you behind the plane), as this one's
     // may be refused and leave you there. Only here: from the console, where they put you is right (arena off takes
     // you out of the training room, which is far off the map)
     const { player } = this.g;
-    if (!inCar && (player.x !== x || player.z !== z)) this.g.standAt(x, z, h);
+    if (!riding && (player.x !== x || player.z !== z)) this.g.standAt(x, z, h);
     const before = this.active;
     const stopped = this.run(s.gateway.lines);
     if (stopped) {

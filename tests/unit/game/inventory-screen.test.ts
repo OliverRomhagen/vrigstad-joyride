@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { command } from '#game/command-args';
 import { Commands } from '#game/commands';
+import { EAT_COMMAND } from '#game/drops';
 import { INVENTORY_KEY, InventoryScreen } from '#game/inventory-screen.svelte';
 import { PanelId, PanelKind, Panels } from '#game/panels.svelte';
-import { give, ItemKind, Items, newInventory, registerInventoryCommands } from '#game/sim/inventory';
+import { OSTKAKA } from '#game/sim/drops';
+import { give, ItemKind, Items, newInventory, registerInventoryCommands, take } from '#game/sim/inventory';
+import type { Rideable } from '#game/sim/riding';
+import { ridden } from './ridden';
 
 const key = (code: string, repeat = false) => ({ code, repeat, preventDefault() {} }) as KeyboardEvent;
 
@@ -11,7 +16,15 @@ function setup({ started = true } = {}) {
   const items = new Items();
   items.register({ id: 'shovel', name: 'Shovel', kind: ItemKind.TOOL, holdable: true });
   items.register({ id: 'cat-treat', name: 'Cat treats', kind: ItemKind.COUNTED, max: 9 });
-  const game = { started, paused: false, inCar: false, inventory: newInventory() };
+  const game = {
+    started,
+    paused: false,
+    ride: null as Rideable | null,
+    get inCar() {
+      return !!this.ride; // what you ride here is a car
+    },
+    inventory: newInventory(),
+  };
   const panels = new Panels({ cursor: { holdCursor() {}, releaseCursor() {}, relockLater() {} } });
   const commands = new Commands();
   registerInventoryCommands(commands, items, game, () => {});
@@ -28,7 +41,7 @@ function setup({ started = true } = {}) {
     run: line => commands.execute(line, 'panel'),
     inGarage: () => false,
   });
-  return { screen, game, items, panels, root, hud };
+  return { screen, game, items, commands, panels, root, hud };
 }
 
 describe('InventoryScreen', () => {
@@ -39,9 +52,23 @@ describe('InventoryScreen', () => {
     give(items, game.inventory, 'shovel');
     screen.refresh();
     expect(screen.rows).toEqual([
-      { id: 'shovel', name: 'Shovel', count: null, isHeld: false, canHold: true },
-      { id: 'cat-treat', name: 'Cat treats', count: 3, isHeld: false, canHold: false },
+      { id: 'shovel', name: 'Shovel', count: null, isHeld: false, canHold: true, canEat: false },
+      { id: 'cat-treat', name: 'Cat treats', count: 3, isHeld: false, canHold: false, canEat: false },
     ]);
+  });
+
+  it('eats an ostkaka, and shows what the command said', () => {
+    const { screen, game, items, commands } = setup();
+    items.register(OSTKAKA);
+    give(items, game.inventory, OSTKAKA.id);
+    commands.register(
+      EAT_COMMAND,
+      command({ help: 'a stand-in', args: [], run: () => `${take(game.inventory, OSTKAKA.id) && 'Eaten.'}` }),
+    );
+    screen.refresh();
+    expect(screen.rows.map(r => r.canEat)).toEqual([true]);
+    screen.eat();
+    expect([screen.note, screen.rows]).toEqual(['Eaten.', []]);
   });
 
   it('in a car, offers to hold only what stays in your hands there, as a gun does', () => {
@@ -49,7 +76,7 @@ describe('InventoryScreen', () => {
     items.register({ id: 'pickadoll', name: 'Pickadoll', kind: ItemKind.TOOL, holdable: true, keptInCar: true });
     give(items, game.inventory, 'shovel');
     give(items, game.inventory, 'pickadoll');
-    game.inCar = true;
+    game.ride = ridden();
     screen.open();
     expect(screen.rows.map(r => [r.id, r.canHold])).toEqual([
       ['shovel', false],
@@ -103,11 +130,11 @@ describe('InventoryScreen', () => {
     expect(screen.note).toBe('');
     screen.stow();
     expect(game.inventory.held).toBe(null);
-    game.inCar = true;
+    game.ride = ridden();
     screen.hold('shovel');
     expect(game.inventory.held).toBe(null);
     expect(screen.note).toBe('Not while you drive.');
-    game.inCar = false;
+    game.ride = null;
     give(items, game.inventory, 'cat-treat', 2);
     screen.hold('cat-treat');
     expect(screen.note).toBe('Cat treats stays in your pocket.');

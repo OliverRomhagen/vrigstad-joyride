@@ -11,13 +11,15 @@ import { HP_MAX } from '#game/health';
 import type { Place } from '#game/places';
 import { ASHORE_REACH_M, HOME } from '#game/player';
 import { BassBoxMode } from '#game/sim/parts/bass-box';
+import { Keeper, type RideControl } from '#game/sim/riding';
 import { toastSecs } from '#game/sim/toast-secs';
 import { ToyKind } from '#game/sim/toy-kinds';
-import { Locomotion } from '#game/sim/vehicle-spec';
+import { Locomotion, specFor } from '#game/sim/vehicle-spec';
 import { newStamina, STAMINA_S } from '#game/stamina';
 import { newGameState, newViewState } from '#game/state';
 import { throwDriver } from '#game/thrown-driver';
 import { HEALTH_CENTRE, landmarkPoint } from '#world/landmarks';
+import { ridden } from './ridden';
 import { throwWorld } from './throw-world';
 
 // A parked car 2 m east of (0, 0), facing north; only the fields E reads and writes.
@@ -29,7 +31,7 @@ const parked = (o: Partial<Car> = {}) =>
     vh: 0,
     v: 0,
     mode: CarMode.PARKED,
-    owned: false,
+    keeper: Keeper.VILLAGE,
     type: 'volvo',
     T: { name: 'Volvo' },
     parts: {},
@@ -151,7 +153,7 @@ function actions(
         }
       : null,
     petDog: () => void calls.push('dog'),
-    nearRange: () => !!o.range,
+    nearRange: () => (o.range ? 'Shoot Pistolserien' : null),
     offerCar: c => void calls.push('offer ' + c.saleKr),
     collide: () => {},
     inWater: o.wet ?? (() => false),
@@ -165,6 +167,8 @@ function actions(
     replaceTaken: () => void calls.push('traffic'),
     drawStolen: () => void calls.push('stolen ' + game.stolen),
     stowForCar: () => void stowed.n++,
+    stowAll: () => void stowed.n++,
+    knockOff: (dx: number, dz: number, hp: number) => void calls.push(`thrown ${dx.toFixed(1)} ${dz.toFixed(1)} ${hp}`),
     drawHealth: () => {},
     titleCard: (t, msg, secs) => {
       calls.push('title card ' + t);
@@ -177,9 +181,9 @@ function actions(
     caught: () => void calls.push('caught'),
     pickup: o.pickup
       ? {
-          // as the real one, which offers nothing in a car (main.ts nearPickup)
+          // as the real one, which offers nothing while you ride (main.ts nearPickup)
           get offer() {
-            return game.inCar ? null : { label: 'Take the shovel', run: 'pick-up' };
+            return game.ride ? null : { label: 'Take the shovel', run: 'pick-up' };
           },
           press: () => {
             calls.push('pickup');
@@ -313,6 +317,16 @@ describe('Actions.action', () => {
     expect(t5.calls).toEqual(['enter Gästgivaregatan']);
   });
 
+  it('keeps what you ride in step with the car you drive, in and out (#55)', () => {
+    const c = parked(),
+      t = actions({ cars: [c] });
+    t.a.action();
+    expect(t.game.ride).toBe(c);
+    expect(t.commands.execute('exit')).toMatchObject({ ok: true });
+    expect(t.game.ride).toBeNull();
+    expect(t.game.pcar).toBeNull();
+  });
+
   it('gets you into a parked car, and counts it as stolen once', () => {
     const c = parked({ h: 1.2 }),
       t = actions({ cars: [c] });
@@ -329,6 +343,23 @@ describe('Actions.action', () => {
     t.a.action(); // out again
     t.a.action(); // and back in: already yours
     expect(t.game.stolen).toBe(1);
+  });
+
+  it('takes a ride nobody keeps with no star, no word of a theft and nothing counted as stolen', () => {
+    const c = parked({ keeper: Keeper.NOBODY }),
+      t = actions({ cars: [c] });
+    t.a.action();
+    expect(t.game.inCar).toBe(true);
+    expect(c.keeper).toBe('player');
+    expect(t.calls).toEqual([]);
+    expect(t.game.stolen).toBe(0);
+  });
+
+  it("offers to steal only what the village keeps: yours, or nobody's, you just get in", () => {
+    const label = (keeper: Keeper) => actions({ cars: [parked({ keeper })] }).a.interactions.top?.label;
+    expect(label(Keeper.VILLAGE)).toBe('Steal the Volvo');
+    expect(label(Keeper.PLAYER)).toBe('Get in the Volvo');
+    expect(label(Keeper.NOBODY)).toBe('Get in the Volvo');
   });
 
   it("on Skroten's ring, E in the car asks Skroten instead of getting you out", () => {
@@ -408,21 +439,31 @@ describe('Actions.action', () => {
     t.a.action();
     expect(t.calls).toEqual(['offer 2000']);
     expect(t.game.inCar).toBe(false);
-    expect(c.owned).toBe(false);
+    expect(c.keeper).toBe('village');
   });
 
   it("gets you back into the car you got out of before a nearer car on Skroten's lot", () => {
     const forSale = parked({ x: 0.9, saleKr: 2000 }),
-      yours = parked({ x: -2, mode: CarMode.IDLE, owned: true }),
+      yours = parked({ x: -2, mode: CarMode.IDLE, keeper: Keeper.PLAYER }),
       t = actions({ cars: [forSale, yours] });
     t.a.action();
     expect(t.calls).not.toContain('offer 2000');
     expect(t.game.pcar).toBe(yours);
   });
 
+  it('leaves the bus at its stop: neither E nor enter gets you in, and a car behind it is taken (#194)', () => {
+    const bus = parked({ x: 0.9, type: 'buss', T: specFor('buss') }),
+      t = actions({ cars: [bus] });
+    t.a.action();
+    expect(t.commands.execute('enter', 'test').ok).toBe(false);
+    expect(t.game.inCar).toBe(false);
+    const car = parked({ x: -2 });
+    expect(actions({ cars: [bus, car] }).a.nearestCar()).toBe(car);
+  });
+
   it('takes the nearer car over the one you got out of, away from the lot', () => {
     const other = parked({ x: 0.9 }),
-      yours = parked({ x: -2, mode: CarMode.IDLE, owned: true }),
+      yours = parked({ x: -2, mode: CarMode.IDLE, keeper: Keeper.PLAYER }),
       t = actions({ cars: [other, yours] });
     expect(t.a.nearestCar()).toBe(other);
     t.a.action();
@@ -431,8 +472,8 @@ describe('Actions.action', () => {
 
   it("offers the nearer car on Skroten's lot over a wreck, or a car you bought and haven't driven", () => {
     for (const other of [
-      parked({ x: -2, mode: CarMode.IDLE, owned: true, dmg: 999 }),
-      parked({ x: -2, owned: true }),
+      parked({ x: -2, mode: CarMode.IDLE, keeper: Keeper.PLAYER, dmg: 999 }),
+      parked({ x: -2, keeper: Keeper.PLAYER }),
     ]) {
       const t = actions({ cars: [parked({ x: 0.9, saleKr: 2000 }), other] });
       t.a.action();
@@ -577,11 +618,11 @@ describe('which car lastCar keeps', () => {
       other = parked(),
       t = actions({ cars: [left, other] });
     t.game.lastCar = left;
-    t.game.pcar = other;
+    t.game.pcar = t.game.ride = other;
     t.game.inCar = true;
     t.a.respawn();
     expect(t.game.lastCar).toBe(left);
-    t.game.pcar = left;
+    t.game.pcar = t.game.ride = left;
     t.game.inCar = true;
     t.a.respawn();
     expect(t.game.lastCar).toBeNull();
@@ -722,7 +763,7 @@ describe('enter and exit as commands', () => {
   });
 
   it('E shows the reason when exit refuses, and nothing when a command is done', () => {
-    const c = parked({ owned: true }),
+    const c = parked({ keeper: Keeper.PLAYER }),
       t = actions({ cars: [c] });
     t.a.action(); // in: done, so no toast for the line
     expect(t.calls).toEqual([]);
@@ -733,7 +774,7 @@ describe('enter and exit as commands', () => {
   });
 
   it('a run is done or refused: execute says which, and a typed line shows no toast', () => {
-    const c = parked({ owned: true }),
+    const c = parked({ keeper: Keeper.PLAYER }),
       t = actions({ cars: [c] });
     expect(t.commands.execute('exit')).toEqual({
       ok: false,
@@ -758,7 +799,7 @@ describe('enter and exit as commands', () => {
       t = actions({ cars: [c] });
     expect(t.commands.run('enter', 'test')).toBe('You are in the Volvo.');
     expect(t.game.pcar).toBe(c);
-    expect(c.owned).toBe(true);
+    expect(c.keeper).toBe('player');
     expect(t.calls).toEqual(['toast You took the Volvo. Nobody noticed.', 'stolen 1']);
     expect(t.commands.run('enter', 'test')).toBe('You are already in the Volvo.');
     expect(t.ran).toEqual(['enter from test', 'enter from test']);
@@ -860,7 +901,7 @@ describe('enter and exit as commands', () => {
     const t = actions();
     expect(t.commands.run('enter now')).toBe('Too many words. Usage: enter');
     expect(t.commands.run('help exit')).toBe(
-      'exit: get out of the car you drive\nWhat E does in a car, once it is slow enough.\nExamples:\n  exit',
+      'exit: get out of the car you drive, or off what you ride\nWhat E does in a car, once it is slow enough, or on a horse (lab horses): at a trot or faster you jump off and land hard.\nExamples:\n  exit',
     );
     const players = new Commands({ allowed: access => access === 'player' });
     new Actions(t.deps).registerCommands(players);
@@ -963,6 +1004,7 @@ describe('what E does, as commands typed or run by a script', () => {
     expect(t.calls).toEqual(['put down']);
     t.game.onRoof = false;
     t.game.inCar = true;
+    t.game.ride = ridden();
     expect(t.commands.execute('remote', 'test')).toMatchObject({ ok: false, code: ACTION_REFUSAL.ALREADY_DRIVING });
     expect(t.calls).toEqual(['put down']);
   });
@@ -1089,5 +1131,91 @@ describe('Actions after a chase or a crash', () => {
     expect(Math.sin(t.view.camYaw)).toBeCloseTo(dx / 2.6);
     expect(Math.cos(t.view.camYaw)).toBeCloseTo(-dz / 2.6);
     expect(t.player.h).toBe(t.view.camYaw);
+  });
+});
+
+describe('riding a horse (lab horses)', () => {
+  // a horse ready for you, as the horses lab makes it, recording what is done to it
+  function horse(v = 0) {
+    const done: string[] = [],
+      ride = { x: 0, z: 0, h: 0, v, keeper: Keeper.VILLAGE, dmg: 0 },
+      c: RideControl = {
+        ride,
+        noun: 'horse',
+        name: 'Sir Kaffekask',
+        get tooFastToStepOff() {
+          return ride.v > 3.2;
+        },
+        radiusM: 0.9,
+        view: { distM: 7, distPerMs: 0.1, lookM: 2 },
+        step: () => void done.push('step'),
+        bumped: () => void done.push('bumped'),
+        letGo: () => void done.push('let go'),
+        sendHome: () => void done.push('home'),
+      };
+    return { c, done };
+  }
+
+  it('puts you on it, with your hands empty, looking where it faces', () => {
+    const { a, game, view, stowed } = actions(),
+      { c } = horse();
+    c.ride.h = 1;
+    a.getOnRide(c);
+    expect(game.ride).toBe(c.ride);
+    expect(game.inCar).toBe(false);
+    expect(a.rideControl).toBe(c);
+    expect(stowed.n).toBe(1);
+    expect(view.camYaw).toBe(1);
+  });
+
+  it('refuses a car and what needs you on foot with "Get off the horse first."', () => {
+    const { a, commands } = actions({ cars: [parked()] });
+    a.getOnRide(horse().c);
+    expect(a.offFirst).toBe('Get off the horse first.');
+    expect(commands.execute('enter', 'input')).toMatchObject({ ok: false, text: 'Get off the horse first.' });
+    expect(commands.execute('talk', 'input')).toMatchObject({ ok: false, text: 'Get off the horse first.' });
+  });
+
+  it('exit steps you off at a walk, and at a trot you jump off and land hard', () => {
+    const slow = actions(),
+      walk = horse(1);
+    slow.a.getOnRide(walk.c);
+    expect(slow.commands.execute('exit', 'input')).toMatchObject({ ok: true, text: 'You got off Sir Kaffekask.' });
+    expect(slow.game.ride).toBeNull();
+    expect(slow.a.rideControl).toBeNull();
+    expect(walk.done).toEqual(['let go']);
+    expect(slow.calls.filter(l => l.startsWith('thrown'))).toEqual([]);
+    const fast = actions(),
+      gallop = horse(12);
+    fast.a.getOnRide(gallop.c);
+    expect(fast.commands.execute('exit', 'input')).toMatchObject({ ok: true, text: 'You jumped off Sir Kaffekask.' });
+    expect(fast.calls.filter(l => l.startsWith('thrown'))).toEqual(['thrown 0.0 -3.0 30']); // on, the way it went (north), hurt by how fast
+  });
+
+  it('steps you off on your feet at any speed when a script moves you, and a car hit throws you off', () => {
+    const moved = actions(),
+      gallop = horse(16);
+    moved.a.getOnRide(gallop.c);
+    moved.a.stepOffRide();
+    expect(moved.game.ride).toBeNull();
+    expect(gallop.done).toEqual(['let go']);
+    expect(moved.calls.filter(l => l.startsWith('thrown'))).toEqual([]);
+    const hit = actions(),
+      walk = horse(2);
+    hit.a.getOnRide(walk.c);
+    hit.a.throwOffRide(2, 0, 12);
+    expect(hit.game.ride).toBeNull();
+    expect(walk.done).toEqual(['let go']);
+    expect(hit.calls.filter(l => l.startsWith('thrown'))).toEqual(['thrown 2.0 0.0 12']);
+  });
+
+  it('sends it home when you are caught on it', () => {
+    const { a, game, wanted } = actions({ stars: 2 }),
+      { c, done } = horse(5);
+    a.getOnRide(c);
+    wanted.stars = 2;
+    a.backToTorget();
+    expect(game.ride).toBeNull();
+    expect(done).toEqual(['home']);
   });
 });
