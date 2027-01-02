@@ -315,7 +315,7 @@ export function registerRapierDriveTunables(t: Tunables): void {
     unit: 'rad',
     min: 0,
     max: 1,
-    help: 'how far open a held slide must be to charge a turbo',
+    help: 'how far open a held slide must be to charge a turbo, at the most: from the least of this and drift-charge-share of its wall, never under 0.08 rad',
   });
   add('drift-rear-grip', 'DRIFT_REAR_GRIP', {
     unit: 'share',
@@ -341,7 +341,7 @@ export function registerRapierDriveTunables(t: Tunables): void {
     unit: 'rad',
     min: 0.1,
     max: 1,
-    help: 'the wall of a held slide at donut speeds (under drift-donut-full), in place of drift-slip; never wider than driving.drift-max-slip',
+    help: 'the wall of a held slide at donut speeds (under drift-donut-full), where it is wider than drift-slip: it only ever widens a donut, never narrows it; never wider than driving.drift-max-slip',
   });
   // no higher than 13.5: the fade to drift-donut-to runs over at least 0.5 m/s (FADE_LEAST_MS, rapier-drive.ts), so
   // at 14 the donut's wall reached 14.5 m/s, past drift-donut-to's ceiling below
