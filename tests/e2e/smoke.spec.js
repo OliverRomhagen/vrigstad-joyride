@@ -344,6 +344,8 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#kmenu')).toBeVisible();
     await page.keyboard.press('Digit3'); // "Hej! Trevligt att träffas."
     await expect.poll(async () => (await state(page)).pastorn.node).toBe('coffee');
+    // and that you've met is saved for the next visit (src/game/dialogue/memories.ts, #3029)
+    expect(await page.evaluate(() => localStorage.getItem('vrigstad-joyride.talks'))).toContain('"met":true');
     await page.keyboard.press('Escape');
     await expect.poll(async () => (await state(page)).pastorn.node).toBeNull();
     await expect(page.locator('#kmenu')).toBeHidden();

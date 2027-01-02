@@ -169,6 +169,7 @@ import { esc, MenuPlate, menuOwnsKey, menuSharesKey } from './menu';
 import { MenuKey } from './menu-key';
 import { PASTORN_BODY_R_M, Pastorn } from './pastorn';
 import { Fact, type TalkStep } from './dialogue/conversation';
+import { TalkMemories } from './dialogue/memories';
 import { TALK_MENU_KIND, TalkCommand, type Talker, Talks } from './dialogue/talks';
 import { PanelId, PanelKind, Panels } from './panels.svelte';
 import { PauseMenu, pauseWhenHidden } from './pause-menu';
@@ -1476,7 +1477,7 @@ const pastornSolids = new BuildingIndex({ b: [] }), pastornAt = { x: 0, z: 0 }; 
 for (const { p } of standingSolids) pastornSolids.addSolid(p);
 const pastornStands = (x: number, z: number) => { const near = roads.nearestRoad(x, z); if (inWater(x, z) || (near.ri >= 0 && R[near.ri].c <= RoadClass.SERVICE && near.d < PASTORN_KERB_CLEAR_M)) return false; pastornAt.x = x; pastornAt.z = z; return !pastornSolids.collide(pastornAt, PASTORN_BODY_R_M + PASTORN_GRAVE_ROOM_M); };   // off the carriageway, out of the water and clear of the graves, from the map as drawn, as Dragen's roam is (knallen-lab.ts); collide moves the point it is given, hence the scratch
 const showTalk = (talk: TalkStep | null, who: Talker) => { if (!talk) { if (menuPlate.menuKind === TALK_MENU_KIND) closeMenu(); return; } menuPlate.openMenu(TALK_MENU_KIND, esc(who.name), [...talk.answers.map((a, i): [string, string] => [String(i + 1), '<span lang="sv">' + esc(a.line.sv) + '</span>']), [MenuKey.NO, '<span lang="sv">Hej då</span>']], k => { if (k === MenuKey.NO) talks.end(); else { const o = commands.execute(TalkCommand.ANSWER + ' ' + k, 'panel'); if (!o.ok) toast(o.text, 3); } }, () => who.stillHere()); };   // their name as the plate's title (their line is in their bubble, and a screen reader hears it once from there), your answers on 1–3, marked Swedish for a screen reader's voice, Esc to leave; walking away closes it
-const talks = new Talks({ facts: { [Fact.NIGHT]: () => streetLamps.dark >= TALK_NIGHT_DARK, [Fact.STARS]: () => wanted.stars }, roll: makeRnd(719), speech, show: showTalk, showing: () => menuPlate.menuKind === TALK_MENU_KIND, run: line => commands.execute(line, 'panel') });   // the conversation going on now, whoever it is with (dialogue/talks.ts), and its `answer`
+const talks = new Talks({ memories: new TalkMemories(() => localStorage), facts: { [Fact.NIGHT]: () => streetLamps.dark >= TALK_NIGHT_DARK, [Fact.STARS]: () => wanted.stars }, roll: makeRnd(719), speech, show: showTalk, showing: () => menuPlate.menuKind === TALK_MENU_KIND, run: line => commands.execute(line, 'panel') });   // the conversation going on now, whoever it is with (dialogue/talks.ts), and its `answer`
 talks.registerCommands(commands);
 const pastornTalk: Pastorn = new Pastorn({ you: () => (game.ride ?? player), onFoot: () => !game.ride && !places.inside && !isDown(knockdown), riding: () => !!game.ride, inside: () => !!places.inside, knockedDown: () => isDown(knockdown), offFirst: () => actions.offFirst, talks, canStand: pastornStands });
 pastornTalk.registerCommands(commands);
