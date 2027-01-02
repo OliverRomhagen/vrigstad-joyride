@@ -99,16 +99,18 @@ const NEW = [
     const ex = p.x + fx * 2.5, ez = p.z + fz * 2.5;   // where you go over the edge, about
     const cx = ex + fx * 3 + rx * 9, cz = ez + fz * 3 + rz * 9;
     X.setCam(cam => { X.lens(cam, 42); cam.position.set(cx, y0 + 0.8 + X.k * 0.6, cz); cam.lookAt(X.lerp(ex, p.x, 0.5), X.lerp(top + 0.6, p.y + 0.6, 0.6), X.lerp(ez, p.z, 0.5)); });
-    let slow = -1, score = -1;
+    let slow = -1, score = -1, jumped = -1;
+    const x0 = p.x, z0 = p.z;
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast();
       if (i === 15) G.keys.up = true;
-      // Space with W held, as the smoke test dives; again each beat until it takes, in case a step carried you short
-      // queued as Space queues it (main.ts's jump), since a key sent to the page can be claimed by another control first
-      if (i >= 15 && i <= 45 && i % 15 === 0 && !window.__joyride.state().dive.active && slow < 0) { G.game.jumpQ = true; X.mark('jump' + i / 15, i); }
-      if (slow < 0 && i > 18 && p.y < top - 0.25 && !p.swimming) { slow = i; X.slow(0.25); X.mark('leap', i); }
+      // the climb leaves you at the back of the 2.5 m top board: a jump there lands back on the planks, which ends the dive
+      // with nothing said (loop.ts's diveStep), so walk on and jump about a metre short of the open end, Space with W
+      // held as the smoke test dives, queued as Space queues it (main.ts's jump)
+      if (jumped < 0 && Math.hypot(p.x - x0, p.z - z0) >= 1.5) { jumped = i; G.game.jumpQ = true; X.mark('jump', i); }
+      if (slow < 0 && jumped >= 0 && p.y < top - 0.25 && !p.swimming) { slow = i; X.slow(0.25); X.mark('leap', i); }
       if (slow >= 0 && (p.swimming || i - slow > 54) && window.__speed < 1) { X.slow(1); X.mark('splash', i); G.keys.up = false; }
       const d = window.__joyride.state().dive;
-      if (i === 46 && !d.active && !d.last) { const t = window.__joyride.state(); throw new Error('v04_dive: the jump took no dive: ' + JSON.stringify({ y: t.y, floor: t.floor, climb: t.climb, dive: d, queued: G.game.jumpQ, top, at: [p.x.toFixed(2), p.z.toFixed(2)] })); }
+      if ((jumped >= 0 && i === jumped + 2 && !d.active) || (i === 75 && jumped < 0)) { const t = window.__joyride.state(); throw new Error('v04_dive: the jump took no dive: ' + JSON.stringify({ jumped, walked: Math.hypot(p.x - x0, p.z - z0).toFixed(2), y: t.y, floor: t.floor, climb: t.climb, dive: d, queued: G.game.jumpQ, top, at: [p.x.toFixed(2), p.z.toFixed(2)] })); }
       if (d.last && score < 0) { score = i; X.mark('score', i); X.hideToast(); }
       X.hideToast();
       if (score < 0) ${tag('New', 'The diving tower', 8, 'n - 2')}
