@@ -66,7 +66,8 @@ visibleShare(eye, spec, target, light, clearLine): number
 - **Before the physics world loads**, a clear line counts as clear today, so everyone would witness a deed in the first
   seconds after Start. For witnesses, nobody is asked until it has loaded (or if it fails to): a stolen car and a
   knock-down cost what they did without witnesses, and a shot costs nothing.
-- There is no crouch. If sneaking (npc-behaviour.md, ticket 8) adds one, it is a third row in the table.
+- Crouching (Z or Option) lowers the point the police and the arena's bots look at by `CROUCH_DROP_M` (`src/game/player.ts`),
+  without a row of its own in the table. Witnesses still look at you standing.
 - Draugr's hiding (#2450) adds `seenByAny` with a camera view on the same `ClearLine`; whichever merges second moves
   onto the other's shape.
 
@@ -310,8 +311,8 @@ Three, each with its commits by concern (fewer, larger PRs):
 
 1. **Hedges hide you through sight-only colliders** in the physics world: one ray sees houses, cars, hedges and roofs
    alike. The 2D test against the boundaries stays the fallback if they cost too much.
-2. **A witness needs your chest.** A head over a hedge makes someone look, nothing more. No crouch for now; sneaking
-   (npc-behaviour.md, ticket 8) can add one as a third pose.
+2. **A witness needs your chest.** A head over a hedge makes someone look, nothing more. The police and the arena's bots
+   look lower while you crouch (#2736); witnesses don't yet.
 3. **Sense ids are a counter of their own**, handed out at spawn, the player 0. The ECS (#55) or multiplayer's shared
    car ids can take them over later.
 4. **Deeds are a buffer of their own**, which the event bus (#367) feeds once it lands, as `Noises` is.
