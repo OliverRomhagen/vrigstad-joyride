@@ -884,13 +884,18 @@ const VAKT_SUIT = '#363c4e',
   VAKT_PAD = '#2a2e38',
   VAKT_MASK = '#eeece6',
   VAKT_REFLECT = '#c8ccd2',
-  VAKT_LENS = '#fff2b8';
-/** Väktaren's V, as two stepped arms of small boxes from the point at `bottomY` up and out, about two thirds of his
- * chest's width, on its front at `z`. */
-const vee = (bottomY: number, z: number): BoxPart[] =>
-  [0, 1, 2, 3, 4].flatMap(i =>
-    mirrored([0.04, 0.05, 0.012, 0.02 + i * 0.024, bottomY + i * 0.045, z, VAKT_MASK] as BoxPart),
-  );
+  VAKT_LENS = '#fff2b8',
+  VAKT_CUFF = '#d8dadc';
+/** Väktaren's V, as on the real suit: two wide reflective bands in steps from a point mid-chest at `bottomY` up and
+ * out, each turning level across a shoulder, and a thin line from the point down his zip to the belt, all on his
+ * chest's front at `z`. */
+const vee = (bottomY: number, z: number): BoxPart[] => [
+  ...[0, 1, 2, 3, 4].flatMap(i =>
+    mirrored([0.045, 0.05, 0.012, 0.02 + i * 0.03, bottomY + i * 0.037, z, VAKT_MASK] as BoxPart),
+  ),
+  ...mirrored([0.075, 0.035, 0.012, 0.1675, bottomY + 0.16, z, VAKT_MASK] as BoxPart), // level across the shoulders
+  [0.016, 0.24, 0.012, 0, bottomY - 0.12, z, VAKT_MASK], // the zip's line down to the belt
+];
 
 const IN_GAME = {
   [BodyKind.EPA]: () => EPA_GANG[EpaGangId.EPA],
@@ -1694,10 +1699,11 @@ const BODIES: Record<DraftKind, CastBody> = {
       ...KAPAREN_RIFLE,
     ],
   },
-  // Väktaren, 1.78 m and lean: a dark suit head to toe, padded at the knees and elbows, a white mask over the whole
-  // head and a white V across his chest, the two bright things on him, so at night he reads as a white face and a V
-  // coming down the street. His torch held up at the shoulder, pointing where he looks; reflective bands on his arms.
-  // Nothing that says police: no blue, no badge, no cap, no hi-vis. From vaktaren.md.
+  // Väktaren, 1.78 m and lean, from a photo of the real suit: a dark suit head to toe, padded at the knees and
+  // elbows, a white mask with big black slanting eyes, and a reflective V from his shoulders to mid-chest with a line
+  // down his zip, so at night he reads as a white face and a V coming down the street. White cuffs, black gloves, a
+  // belt of pouches with a first-aid cross. The torch is ours, for the game (vaktaren.md); the reflective bands on
+  // his arms too. Nothing that says police: no blue, no badge, no cap.
   [BodyKind.VAKTAREN]: {
     hipY: 0.9,
     legX: 0.1,
@@ -1709,21 +1715,30 @@ const BODIES: Record<DraftKind, CastBody> = {
     ],
     body: [
       [0.36, 0.14, 0.22, 0, 0.94, 0, VAKT_SUIT],
-      [0.38, 0.05, 0.25, 0, 1.0, 0, VAKT_PAD], // a plain belt, no holster: he carries nothing to hurt anyone with
-      [0.42, 0.5, 0.24, 0, 1.27, 0, VAKT_SUIT],
-      ...vee(1.24, 0.127), // the V, across the middle of his chest
+      [0.38, 0.05, 0.25, 0, 1.0, 0, VAKT_PAD], // the belt of pouches, no holster: nothing to hurt anyone with
+      [0.08, 0.1, 0.04, -0.08, 0.97, 0.145, VAKT_PAD], // the first-aid pouch,
+      [0.04, 0.012, 0.005, -0.08, 0.975, 0.1675, VAKT_MASK], // its white cross
+      [0.012, 0.04, 0.005, -0.08, 0.975, 0.1675, VAKT_MASK],
+      [0.025, 0.025, 0.01, 0.05, 1.0, 0.13, '#d23a3a'], // a small red light
+      ...mirrored([0.05, 0.1, 0.08, 0.21, 0.97, 0.02, VAKT_PAD]), // pouches at his hips
+      [0.42, 0.5, 0.24, 0, 1.27, 0, VAKT_SUIT], // the jacket
+      ...vee(1.27, 0.127),
       [0.5, 0.1, 0.25, 0, 1.5, 0, VAKT_SUIT], // 5 mm behind the mask's faces, or the two flicker (#2388)
-      [0.26, 0.28, 0.26, 0, 1.64, 0, VAKT_MASK], // the mask, over the whole head
+      [0.26, 0.28, 0.26, 0, 1.64, 0, VAKT_MASK], // the mask, over the whole head,
+      ...mirrored([0.07, 0.035, 0.01, 0.055, 1.66, 0.135, GLOVE]), // its black eyes, slanting up and out
+      ...mirrored([0.05, 0.03, 0.01, 0.085, 1.685, 0.135, GLOVE]),
       // the left arm hangs, the hand free for the phone
       [0.11, 0.5, 0.13, 0.27, 1.24, 0, VAKT_SUIT],
       [0.115, 0.04, 0.135, 0.27, 1.38, 0, VAKT_REFLECT], // the reflective band
       [0.12, 0.1, 0.03, 0.27, 1.24, -0.075, VAKT_PAD], // the elbow pad
+      [0.12, 0.05, 0.14, 0.27, 1.0, 0, VAKT_CUFF], // the white cuff
       [0.11, 0.1, 0.11, 0.27, 0.94, 0.01, GLOVE],
       // the right arm up, the forearm forward, holding the torch at the shoulder
       [0.11, 0.28, 0.13, -0.27, 1.36, 0, VAKT_SUIT],
       [0.115, 0.04, 0.135, -0.27, 1.42, 0, VAKT_REFLECT],
       [0.12, 0.08, 0.03, -0.27, 1.25, -0.075, VAKT_PAD],
       [0.11, 0.11, 0.3, -0.27, 1.24, 0.13, VAKT_SUIT],
+      [0.125, 0.125, 0.04, -0.27, 1.24, 0.25, VAKT_CUFF],
       [0.12, 0.12, 0.11, -0.27, 1.24, 0.3, GLOVE], // 5 mm proud of the sleeve all round
       [0.05, 0.05, 0.34, -0.27, 1.31, 0.32, GLOVE], // the long torch, overhand
       [0.08, 0.08, 0.08, -0.27, 1.31, 0.52, GLOVE],
@@ -2213,8 +2228,8 @@ const FACES: Record<DraftKind, FaceKit | null> = {
   },
   // only the eyes show between the hood's peak and the bandana: brows low, a squint down the scope
   [BodyKind.KAPAREN]: { brow: '#3b2e24', browH: 0.035, browDy: -0.02, eyeH: 0.55, nose: false, smile: false },
-  // a smooth mask: the eye holes, nothing else
-  [BodyKind.VAKTAREN]: { eyeH: 0.6, nose: false, smile: false },
+  // a smooth mask
+  [BodyKind.VAKTAREN]: { eyes: false, nose: false, smile: false }, // the mask's black eyes are in his body
 };
 
 // ---------- grime, painted into the vertex colours ----------

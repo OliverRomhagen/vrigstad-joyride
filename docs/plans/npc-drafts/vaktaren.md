@@ -94,16 +94,19 @@ the light at the target's spot.
 
 ## His look
 
-A brief for `art-director` and the box-model workbench (`people-model.ts`, `preview.html`):
+From a photo of the real suit, as a brief for `art-director`. The box model is a draft in `people-model.ts`
+(`BodyKind.VAKTAREN`), in the workbench at `preview.html?model=p:vaktaren`.
 
 - **The suit**: one dark colour head to toe, a navy so dark it reads as black, lifted off the ink's colour as the cast's
-  black is. Padded knees and elbows in a second dark shade. No cape. He's a walker, not a flyer.
-- **The mask**: white, covering the whole head, with the face plain and smooth. The brightest thing on him, so he reads
-  as a white face floating down the street at night before the rest of him shows.
-- **The V**: big and white on his chest, the width of his shoulders, his one emblem.
-- **The torch**: a long black police-style torch in his right hand, held up at the shoulder.
-- **The phone**: in his left hand while he calls, held to where his ear would be under the mask.
-- **A reflective band** on each arm, the only thing that catches a car's headlights: he follows the traffic rules too.
+  black is. A zipped jacket; padded knees and elbows in a second dark shade. No cape. He's a walker, not a flyer.
+- **The mask**: white, over the whole head, smooth, with big black eyes that slant up and out. The brightest thing on
+  him, so he reads as a white face floating down the street at night before the rest of him shows.
+- **The V**: two wide reflective bands from his shoulders down to a point mid-chest, each turning level across its
+  shoulder, and a thin white line from the point down his zip to the belt.
+- **Cuffs and gloves**: white cuffs between the sleeves and black gloves.
+- **The belt**: pouches all round, one with a white first-aid cross, and a small red light.
+- **Ours, for the game**: the long black torch held up at the shoulder, whose beam is his tell (What a player meets,
+  above), the phone in his left hand while he calls, and a reflective band on each arm.
 - Nothing that says police: no blue, no badge, no cap, no yellow hi-vis. That's the line the real Väktaren kept.
 
 ## His lines
