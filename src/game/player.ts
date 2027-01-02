@@ -127,7 +127,7 @@ export interface StepDecks {
  */
 export function stepOut(
   p: PlayerState,
-  c: CarNearby & Partial<CarBody>,
+  c: Pick<CarNearby, 'x' | 'z' | 'h'> & Partial<CarBody>,
   collide: (o: Point, r: number) => unknown,
   inWater: (x: number, z: number) => boolean,
   decks?: StepDecks,
@@ -148,7 +148,7 @@ export function stepOut(
 
 function stepAside(
   p: PlayerState,
-  c: CarNearby,
+  c: Pick<CarNearby, 'x' | 'z' | 'h'>,
   collide: (o: Point, r: number) => unknown,
   inWater: (x: number, z: number) => boolean,
   decks?: StepDecks,
@@ -199,7 +199,7 @@ export function ashoreSpot(
 // from the car's middle `far` m the way (dx, dz); returns how far from it you came
 function walkOut(
   p: PlayerState,
-  c: CarNearby,
+  c: Pick<CarNearby, 'x' | 'z' | 'h'>,
   dx: number,
   dz: number,
   far: number,
@@ -220,8 +220,8 @@ function walkOut(
   return Math.hypot(p.x - c.x, p.z - c.z);
 }
 
-/** While you drive, you are where the car is. */
-export function ride(p: PlayerState, c: CarNearby) {
+/** While you drive or ride, you are where the car or the horse is. */
+export function ride(p: PlayerState, c: Pick<CarNearby, 'x' | 'z' | 'h' | 'v'>) {
   p.x = c.x;
   p.z = c.z;
   p.h = c.h;
