@@ -6,8 +6,9 @@
 export const HOOK_REACH_M = 28;
 const REEL_MS = 20, // the winch pulls him this fast
   ARRIVE_M = 0.9, // the reel ends this far short of the hook: he's there
-  REEL_MAX_S = 2.5, // and gives up after this long, caught on something on the way
-  LET_GO_UP_MS = 3; // he lets go with a little hop, and falls from there
+  REEL_MAX_S = 2.5; // and gives up after this long, caught on something on the way
+/** he lets go with a little hop (m/s up), and falls from there: at the end of a reel, or letting go of a hang */
+export const LET_GO_UP_MS = 3;
 
 /** A point in the world (m), y up. */
 interface Point3 {
@@ -16,10 +17,15 @@ interface Point3 {
   z: number;
 }
 
-/** A reel under way: where the hook holds, and how long it has pulled. */
+/**
+ * A reel under way: where the hook holds, and how long it has pulled. One that `hangs` leaves him hanging from the line
+ * once it has pulled him there, at `hangAt` (where his feet are), until he lets go.
+ */
 export interface Reel {
   at: Point3;
   pulledS: number;
+  hangs: boolean;
+  hangAt: Point3 | null;
 }
 
 /** Where the hook caught, and the way the surface faces there: (nx, ny, nz), a unit vector. */
@@ -39,7 +45,7 @@ const STAND_ON_NY = 0.5, // a surface facing up at least this much (a roof's pit
  * above where it caught and lands on it, rather than hanging short of the eave and dropping down the wall.
  */
 export function reelTarget(hold: HookHold, fromX: number, fromZ: number, groundY: number, tieM: number): Point3 {
-  if (hold.ny < STAND_ON_NY || hold.y - groundY < STAND_ON_HIGH_M) return { x: hold.x, y: hold.y, z: hold.z };
+  if (!standsOn(hold, groundY)) return { x: hold.x, y: hold.y, z: hold.z };
   const dx = hold.x - fromX,
     dz = hold.z - fromZ,
     d = Math.hypot(dx, dz) || 1;
@@ -50,10 +56,29 @@ export function reelTarget(hold: HookHold, fromX: number, fromZ: number, groundY
   };
 }
 
-/** A reel towards where the hook caught. */
-export function startReel(at: Point3): Reel {
-  return { at: { ...at }, pulledS: 0 };
+// a roof, high enough over the ground not to be the ground you walk on: he lands on it
+const standsOn = (hold: HookHold, groundY: number) => hold.ny >= STAND_ON_NY && hold.y - groundY >= STAND_ON_HIGH_M;
+
+/** a hold this far or more over the ground under it (m) leaves him hanging from the line, well off the ground */
+const HANG_FROM_M = 2.5;
+
+/**
+ * Whether a hook that held at `hold` leaves him hanging from the line at the end of the reel (a ceiling, a tree's
+ * crown, high on a wall), rather than letting go: a hold high over the ground `groundY` under it, but not a roof,
+ * which he lands on instead (reelTarget).
+ */
+export function hangsFrom(hold: HookHold, groundY: number): boolean {
+  return hold.y - groundY >= HANG_FROM_M && !standsOn(hold, groundY);
 }
+
+/** A reel towards where the hook caught; `hangs`: he hangs there from the line once it has pulled him in (hangsFrom). */
+export function startReel(at: Point3, hangs = false): Reel {
+  return { at: { ...at }, pulledS: 0, hangs, hangAt: null };
+}
+
+/** Whether `from`, the point on him the line is tied to, is as near the hook as the reel brings it: he's there. */
+export const reachedHold = (reel: Reel, from: Point3) =>
+  Math.hypot(reel.at.x - from.x, reel.at.y - from.y, reel.at.z - from.z) <= ARRIVE_M + 1e-3;
 
 /**
  * Moves `from`, the point on him the line is tied to, `dt` seconds along the line towards the hook. Returns the upward
