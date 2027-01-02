@@ -15,8 +15,8 @@ const deps = (scene: THREE.Scene, coarse: boolean, calm = false) => ({
   glow: () => true,
   dark: () => 1,
 });
-const SHOCK_FROM_M = 0.6,
-  SHOCK_TO_M = 3.4,
+const SHOCK_FROM_M = 0.5,
+  SHOCK_TO_M = 2.2, // a little past the burst's 2 m reach
   STEP = 1 / 12;
 // the shockwave: the ring whose root lies at the burst, the one drawn in bands (a Group, not a hoop's Mesh)
 const shock = (scene: THREE.Scene) => scene.children.find(c => c.type === 'Group' && c.visible && c.position.y > -1);
@@ -40,7 +40,19 @@ describe("the bass cannon's waves (render/bass-waves.ts)", () => {
     expect(scene.children).toHaveLength(0);
   });
 
-  it('jumps the shockwave out a step at a time, from 0.6 to 3.4 m over five steps, then hides it', () => {
+  it("leaves the glow pools' shared geometry alone when freed, which the drift's sparks and fire draw with too", () => {
+    const scene = new THREE.Scene(),
+      waves = new BassWaves(deps(scene, true)),
+      pool = scene.children.find(
+        c => c instanceof THREE.Mesh && (c.material as THREE.Material).blending === THREE.AdditiveBlending,
+      ) as THREE.Mesh;
+    let freed = 0;
+    pool.geometry.addEventListener('dispose', () => freed++);
+    waves.dispose();
+    expect(freed).toBe(0);
+  });
+
+  it('jumps the shockwave out a step at a time, from 0.5 to 2.2 m over five steps, then hides it', () => {
     const scene = new THREE.Scene(),
       waves = new BassWaves(deps(scene, false));
     waves.update([], 0.016, 0); // the first frame warms its shaders

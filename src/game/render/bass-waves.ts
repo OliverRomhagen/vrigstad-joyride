@@ -28,17 +28,18 @@ const HOOP_OPACITY = 0.85;
 const HOOP_LAST = 0.5; // the train's last hoop is this share as solid as its first
 const MARK_OPACITY = 0.45; // the landing ring, as it lands; it starts unseen
 const MARK_INNER = 0.88; // the hole of the landing ring and the shockwave, as a share of their radius
-const BURST_FROM_M = 0.6; // the shockwave's radius as it lands…
-const BURST_TO_M = 3.4; // …and at its last step
+const BURST_FROM_M = 0.5; // the shockwave's radius as it lands…
+const BURST_PAST = 1.1; // …and at its last step this many times the burst's reach (2.2 m): a little past it, no more
 const BURST_STEPS = 5;
 const BURST_INNER = 0.7, // its hole, its bright inner edge and its body, as shares of its radius
   BURST_EDGE = 0.8;
 const BURST_EDGE_GREEN = '#b8ff6a';
 const BURST_OPACITY = 0.85;
 const CALM_BURST_S = 0.6;
-const POOL_M = 5, // at night, the light its landing throws on the ground, for one step
-  POOL_OPACITY = [0, 0.6]; // by day, in the dark
-const RING_INK = 0.06; // the outline either side of a ring, as a share of its radius
+const POOL_M = 3, // at night, the light its landing throws on the ground, for one step
+  POOL_OPACITY = [0, 0.4]; // by day, in the dark
+const RING_INK = 0.06; // the landing ring's outline either side of it, as a share of its radius
+const HOOP_INK = 0.07; // a hoop's, outside it only, as the shockwave's (cel-shapes.ts) and the bass box's beat's
 const OFF_GROUND_M = 0.15; // rings lie this far above the ground at their middle, so a slope doesn't cut their edge
 const MARK_INK_OPACITY = 0.8; // the landing ring's outline, more solid than its green: it reads by light and dark, not by hue alone
 const HOOP_IN_S = 0.05; // a hoop fades in over this long, so none pops on as a flash
@@ -95,7 +96,7 @@ function greenRing(
   const ink = basic(INK);
   // the ink either side of the landing mark; a hoop's only outside it, as the cel style inks a ring
   const under = new THREE.Mesh(
-    flat(new THREE.RingGeometry(inkInside ? inner - RING_INK : inner, 1 + RING_INK, segments)),
+    flat(new THREE.RingGeometry(inkInside ? inner - RING_INK : inner, 1 + (inkInside ? RING_INK : HOOP_INK), segments)),
     ink,
   );
   under.renderOrder = 1;
@@ -112,6 +113,7 @@ export class BassWaves {
   private readonly hoops: ReturnType<typeof greenRing>[][] = [];
   private readonly marks: ReturnType<typeof greenRing>[] = [];
   private readonly bursts: Burst[] = [];
+  private readonly glow: GlowLook; // the pools' soft disc
   private next = 0;
   private warmed = false; // whether the first frame has drawn the shockwaves once, unseen (drift-look.ts WARM_AT)
 
@@ -128,7 +130,8 @@ export class BassWaves {
       this.hoops.push(train);
       this.marks.push(greenRing(scene, segments, 0));
     }
-    const glow = new GlowLook(deps.doc);
+    this.glow = new GlowLook(deps.doc);
+    const { glow } = this;
     for (let i = 0; i < BURSTS; i++) {
       const ring = new CelRing(scene, {
         bands: [
@@ -196,19 +199,23 @@ export class BassWaves {
       }
       if (u >= 1) continue;
       // on twos: the radius jumps each step; with less motion asked for, it shows at its full size and fades
-      b.ring.root.scale.setScalar(
-        calm ? BURST_TO_M : BURST_FROM_M + (BURST_TO_M - BURST_FROM_M) * steppedShare(b.ageS, BURST_STEPS),
-      );
+      const toM = BASS_WAVE.RADIUS_M * BURST_PAST;
+      b.ring.root.scale.setScalar(calm ? toM : BURST_FROM_M + (toM - BURST_FROM_M) * steppedShare(b.ageS, BURST_STEPS));
       b.ring.opacity = BURST_OPACITY * (calm ? holdThenFade(u) : 1);
     }
   }
 
-  /** Takes its rings out of the scene and frees their geometries and materials. */
+  /**
+   * Takes its rings and pools out of the scene and frees their geometries, materials and the pools' texture. Not the
+   * pools' geometry, which every glow pool shares (drift-look.ts), the drift's sparks' and fire's too.
+   */
   dispose() {
-    disposeTrees([
-      ...[...this.hoops.flat(), ...this.marks].map(r => r.ring),
-      ...this.bursts.flatMap(b => [b.ring.root, b.pool]),
-    ]);
+    disposeTrees([...[...this.hoops.flat(), ...this.marks].map(r => r.ring), ...this.bursts.map(b => b.ring.root)]);
+    for (const { pool } of this.bursts) {
+      pool.removeFromParent();
+      (pool.material as THREE.Material).dispose();
+    }
+    this.glow.dispose();
   }
 
   // the `j`th hoop of wave `b`'s train, drawn `waveS` (s) into its flight, HOOP_TRAIL_S behind the one ahead, facing along

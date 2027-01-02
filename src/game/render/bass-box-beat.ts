@@ -29,7 +29,8 @@ const ARMED_SIZE = 1.5; // a manned cannon's rings, × their size: its blast rea
 const RING_OPACITY = 0.7; // flat and solid, as a comic draws it: it holds, then fades (holdThenFade)
 const RING_INNER = 0.82; // the hole, as a share of the ring's radius
 // the comic look: every ring is drawn in the ink's colour behind, a little bigger, so it has an outline
-const RING_INK = 0.09; // the outline's width either side of a ring, as a share of its radius
+const RING_INK_IN = 0.09, // the outline's width inside a ring, as a share of its radius
+  RING_INK_OUT = 0.07; // and outside it, as the bass cannon's hoops and shockwave have theirs (bass-waves.ts)
 /** rings come at least this far apart (s): under three a second, the flash limit (WCAG 2.3.1) */
 const RING_GAP_S = 0.34;
 const CALM_RING_M = 1;
@@ -146,7 +147,7 @@ export class BassBoxBeat {
     this.secondsPerBeat = 60 / piece.bpm;
     this.kicks = kickTrack(piece, deps.kickVoice);
     const geo = new THREE.RingGeometry(RING_INNER, 1, deps.coarse ? 24 : 32);
-    const ringInkGeo = new THREE.RingGeometry(RING_INNER - RING_INK, 1 + RING_INK, deps.coarse ? 24 : 32);
+    const ringInkGeo = new THREE.RingGeometry(RING_INNER - RING_INK_IN, 1 + RING_INK_OUT, deps.coarse ? 24 : 32);
     this.trailGroup.name = 'bassbox_waves';
     deps.scene.add(this.trailGroup);
     for (let i = 0; i < RINGS; i++) {
