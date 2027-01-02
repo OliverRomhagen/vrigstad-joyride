@@ -264,15 +264,16 @@ export class SlotMachine {
   };
 
   /**
-   * Sees each key first while open: the machine's own (Esc, C, I, M), then VÄLJ SPEL's or the game's. Enter on a
-   * button stays the button's, so Tab and Enter work as anywhere; the game's keys wait.
+   * Sees each key first while open: the machine's own (Esc, C, I, M), then VÄLJ SPEL's or the game's. Enter or Space
+   * on a button stays the button's, so Tab and Enter work as anywhere; the game's keys wait.
    */
   private takeKey = (e: KeyboardEvent): boolean => {
     if (!this.isOpen) return false;
-    if (e.repeat) return true;
+    // a browser shortcut (Ctrl/Cmd+C, Ctrl/Cmd+D) stays the browser's, and never reaches the game underneath
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return true;
     const code = e.code,
       onButton = (e.target as Element | null)?.tagName === 'BUTTON';
-    if (onButton && (code === 'Enter' || code === 'NumpadEnter')) return true;
+    if (onButton && (code === 'Enter' || code === 'NumpadEnter' || code === 'Space')) return true;
     let used = true;
     if (code === MACHINE_KEYS.LEAVE.CODE) this.leave();
     else if (code === MACHINE_KEYS.COIN.CODE) this.insert(Coin.ONE);

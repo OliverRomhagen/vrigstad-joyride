@@ -232,7 +232,8 @@ export class BanditPlay implements SlotGameSession {
   }
 
   settle() {
-    this.stopNow();
+    // only reels still turning land: landing again would say the last spin's result over again
+    if (this.spinning) this.stopNow();
     if (this.bandit.winKr > 0) {
       this.bandit.double = null;
       takeWin(this.bandit, this.m.credit);
