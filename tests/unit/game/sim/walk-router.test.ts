@@ -96,6 +96,42 @@ describe('a walk between two spots', () => {
     expect(router.walkBetween({ x: 0, z: 0 }, { x: 30, z: 40 })).toBe(walk); // routed once
   });
 
+  it('keeps to the paths on a long detour to a spot no path reaches, not straight through', () => {
+    // a path looping 2.65 km round to end 150 m beside the spot 200 m away, which has a stub of its own (#2739)
+    const lines = [
+        {
+          p: [
+            [0, 0],
+            [1300, 0],
+            [1300, -200],
+            [150, -200],
+          ] as [number, number][],
+          c: RoadClass.PATH,
+          n: '',
+        },
+        {
+          p: [
+            [0, -200],
+            [0, -210],
+          ] as [number, number][],
+          c: RoadClass.PATH,
+          n: '',
+        },
+      ],
+      router = new WalkRouter({ lines, walkOffset: () => 0, costOf: () => 1 }),
+      round = [
+        [0, 0],
+        [0, 0], // the spot, then its foot on the path
+        [1300, 0],
+        [1300, -200],
+        [150, -200],
+        [0, -200],
+      ];
+    expect(router.walkBetween({ x: 0, z: 0 }, { x: 0, z: -200 }).pts).toEqual(round);
+    // back from the cut-off spot, whose own stub leads nowhere
+    expect(router.walkBetween({ x: 0, z: -200 }, { x: 0, z: 0 }).pts).toEqual([...round].reverse());
+  });
+
   it('walks back the way it came: a route between two spots is planned one way round only', () => {
     // a square of paths, with two ways of the same length between opposite corners
     const lines = [
