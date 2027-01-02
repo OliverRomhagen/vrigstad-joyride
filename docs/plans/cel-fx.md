@@ -1,0 +1,38 @@
+# Cel-shaded effects: the flash, the impact, the bass wave and the slam
+
+Spec, not built. The game's drift sparks and boost fire are drawn cel-shaded (#2792): flat hot shapes stepped on twos (`STEP_S`, 1/12 s), an ink rim, and a faked glow (`GlowLook`, `src/game/render/drift-look.ts`). This brings four more effects onto the same base, so the game's effects read as one style.
+
+**Decided (2027-01-02):** the smoke stays as it is now: shot smoke, tyre smoke, damage smoke and Conny's gas cloud. Three cel styles for smoke were drafted (ink curls, opening donuts, cel puffs) and none beat today's puffs. Only the four effects below change.
+
+## The draft
+
+A playable draft of all four, with today's smoke and the real drift sparks beside them, is the local commit `eb61f859ef` on the local branch `draft/cel-fx` (not pushed), page `docs/plans/npc-drafts/cel-fx/index.html`. Serve it from that branch's worktree with `pnpm exec vite --config docs/plans/npc-drafts/vite.config.mjs --port 5191 --strictPort` and open `http://localhost:5191/docs/plans/npc-drafts/cel-fx/index.html`; pick "Now" in the gas row for today's smoke. The numbers below are the draft's.
+
+Lessons from building it, for whoever ports it:
+
+- Pack each instanced mesh's per-instance values into one buffer: WebGPU refused pipelines with more than 8 vertex buffers.
+- A flat shape carries its own position and axes, since three applies the instance matrix before a `positionNode`.
+- Warm the new materials at start, as `DriftSparks` does (`WARM_AT`), or the first shot stalls while shaders build.
+- Reduced motion: nothing reshapes or steps, things only fade (`prefers-reduced-motion: reduce`).
+
+## Shared pieces
+
+- **Colours:** ink is `INK_COLOR`; hot things are `#fff2c0`, `#ffa51f`, `#f2401c` (white, orange, red), rimmed dark red `#5a1208` as `drift-flame.ts` does, not inked.
+- **A flat ring:** a disc or annulus in a plane (a wall's, the ground's, or facing along a flight), drawn in up to three bands (inner edge, body, ink outside). Its radius jumps each step rather than gliding, it can have lobes (a wobbly edge), and it lives a number of steps. Ink is about 7 % of its radius. All four effects use it; it belongs beside `drift-look.ts`.
+- **A blade:** a thin hot shard, pointed, along a direction, living one or two steps.
+- **The glow:** `GlowLook`'s halo and pool, behind the existing "Spark and fire glow" setting (`EFFECT_GLOW`), strongest in the dark.
+
+## The four effects
+
+1. **Muzzle flash** (new: the game draws none today; beside the shots in `src/game/render/shot-fx.ts`): five hot blades out of the muzzle for one step, 0.25 m long and 0.045 m thick, fanned round the barrel's axis (about 0.55 off it), with a 0.6 m halo for the same step. The shot's smoke stays today's.
+2. **Paint impact** (`shot-fx.ts`): a paint ball leaves a lobed splat on the wall (five lobes, about 0.2 m, in the round's paint colour with an ink edge) that stays, and one flat paint ring jumps out from 0.3 to 0.6 m over three steps. A hard round leaves a soot mark instead, and throws three small blades, white to orange, for two steps, with no glow. Each splat sits a hair off the last so they don't z-fight.
+3. **The EPA kids' bass wave** (`src/game/render/bass-waves.ts`): three inked green hoops (`#3fd14a`, ink outside) fly out of the speakers 70 ms apart along the wave's arc, their radius jumping from 0.35 to 1.2 m over eight steps. Where they land, one flat shockwave on the ground jumps from 0.6 to 3.4 m over five steps, banded `#b8ff6a` inner edge, `#3fd14a` body, ink outside. At night, a 5 m green light pool under it for one step.
+4. **Conny's slam** (`src/game/render/conny-fx.ts`): three flat waves on the ground, 90 ms apart, each from 0.45 m out to 2.2, 2.9 and 3.6 m over six steps, `#9cb43c` inside, `#7d8a2e` outside, inked, with seven gentle lobes. Seven inked yellow stars (`#ffd84a`) fly out and up from the body and spin, living 0.8 s. His gas cloud stays today's; the draft's two wavy ink "stink ticks" rising from it are optional.
+
+## Done when
+
+- The four effects are drawn this way on WebGPU and its WebGL 2 fallback, with the smoke unchanged.
+- Each steps on twos like the sparks, and only fades under reduced motion.
+- The glows follow the "Spark and fire glow" setting.
+- No shader stall on the first shot, impact, bass wave or slam.
+- Looked at at 390 px and 1280 px, by day and at night.
