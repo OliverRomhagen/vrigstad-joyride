@@ -9,7 +9,7 @@ A colour says what a place is for, not which place it is. The minimap draws its 
 | Purpose | Colour | Where | Icon |
 |---|---|---|---|
 | Hide (lie low, lose the stars) | green `#4fd27a` | every safehouse | a house |
-| Shop (money changes hands) | gold `#f2c230` | the kiosk | a coin |
+| Shop (money changes hands) | gold `#f2c230` | the kiosk, the pantmaskin at Hemköp | a coin |
 | Cars (sell, mend, buy) | rust `#d2692f` | Skroten | a number plate |
 | Gateway (into a mode or an experiment) | violet `#9a5cff`, dashed | Hagabanan's start gate, Lillebror's RC stand | none: the dashed ring and whoever stands there say enough |
 | Objective (where a job wants you) | cyan `#5ad1ff` | the night heist's exit (`?lab=heist`), while you carry the loot | a diamond |
@@ -20,7 +20,7 @@ Violet is used nowhere else in the village, so a gateway reads as "somewhere els
 
 ## States
 
-- **Far:** only the icon, which shows from any distance, turning once every 4.5 s and bobbing 0.1 m.
+- **Far:** only the icon, which shows from any distance, turning once every 4.5 s and bobbing 0.1 m. The kiosk's coin goes while its front hatch is shut, its ring staying.
 - **Near** (within 14 m, fading over the last 4): the ring, at 45% opacity (gateways 50%, since a dashed ring has less of itself to see and no icon).
 - **Lit** (E would act here): the ring rises to 80%, a faint fill (12%) tints the ground inside it, the ring pulses once (6% wider over 220 ms), and the icon stops and turns to face you, so its shape reads and not only its colour. It lights in 150 ms and goes out in 100 ms: what leaves is quicker than what comes. It lights with the prompt, which is redrawn four times a second, so the two always agree.
 - **Not answering** (the offer has no E, such as the kiosk shut): it lights only a little, with no fill and no pulse.

@@ -320,7 +320,7 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('?mode=pastorn puts you by Pastorn at the church, and E talks with him: 1–3 answer, Esc says goodbye (#719)', async ({
+  test('?mode=pastorn puts you by Pastorn at the church, and E talks with her: 1–3 answer, Esc says goodbye (#719)', async ({
     page,
   }) => {
     const errors = watchErrors(page);
@@ -328,7 +328,7 @@ test.describe('game (index.html)', () => {
     await page.goto('/play/?mode=pastorn&clouds=off&sunrays=off&veg=low');
     await expectWebGL(page);
     await pressStart(page);
-    // the mode's `go pastorn` stands you in his reach (PASTORN_REACH_M in src/game/pastorn.ts), wherever he strolls
+    // the mode's `go pastorn` stands you in her reach (PASTORN_REACH_M in src/game/pastorn.ts), wherever she strolls
     await expect
       .poll(async () => {
         const { x, z, pastorn } = await state(page);
@@ -680,7 +680,7 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#intro')).toBeHidden(); // Start with it
     await expect(page.locator('#ui')).toBeHidden();
     expect(errors.join('\n')).toContain('simulated by ?loading='); // the error still reaches the console
-    const joke = () => page.locator('.loading .joke').textContent();
+    const joke = () => page.locator('.start-fill .label').first().textContent(); // Start's label, where a long step shows the jokes
     const before = await joke();
     await page.waitForTimeout(3000); // past JOKE_S (2.5 s), when the next joke would show
     expect(await joke()).toBe(before);

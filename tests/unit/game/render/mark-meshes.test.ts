@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { type Mark, MarkPurpose, type Offer } from '#game/interactions';
+import { INK_EDGE_ATTRIBUTE } from '#game/render/ink-flag';
 import { MarkMeshes } from '#game/render/mark-meshes';
+import { mergeGeo } from '#game/render/models';
+import { legendArcs, tiokronaGeometry } from '#game/render/tiokrona';
 import { col } from '#world/three-legacy';
 
 const KIOSK: Mark = { id: 'place:Kiosken', purpose: MarkPurpose.SHOP, x: 0, z: 0, radiusM: 1.25 },
@@ -9,7 +12,7 @@ const KIOSK: Mark = { id: 'place:Kiosken', purpose: MarkPurpose.SHOP, x: 0, z: 0
 
 function setUp() {
   const scene = new THREE.Scene(),
-    state = { lit: null as Pick<Offer, 'mark' | 'noKey'> | null, you: { x: 0, z: 0 }, calm: false },
+    state = { lit: null as Pick<Offer, 'mark' | 'noKey'> | null, you: { x: 0, z: 0 }, calm: false, iconOff: '' },
     marks = new MarkMeshes({
       scene,
       marks: [KIOSK, GATE],
@@ -19,6 +22,7 @@ function setUp() {
       lit: () => state.lit,
       viewer: () => state.you,
       calm: () => state.calm,
+      iconShown: id => id !== state.iconOff,
     });
   // in the order they're added: the kiosk's ring, fill and icon, then the gateway's ring and fill (no icon)
   const [ring, fill, icon, gateRing] = scene.children as THREE.Mesh[];
@@ -62,6 +66,17 @@ describe('marks: the ring E would act on lights up', () => {
     t.state.you = { x: 0, z: 40 };
     t.marks.update(0.016);
     expect(t.ring.visible).toBe(false);
+    expect(t.icon.visible).toBe(true);
+  });
+
+  it("hides an icon that is not shown now, such as the shut kiosk's coin, and keeps its ring", () => {
+    const t = setUp();
+    t.state.iconOff = KIOSK.id;
+    t.marks.update(0.016);
+    expect(t.icon.visible).toBe(false);
+    expect(t.ring.visible).toBe(true); // the ring stays, for the word that it's closed
+    t.state.iconOff = '';
+    t.marks.update(0.016);
     expect(t.icon.visible).toBe(true);
   });
 
@@ -125,5 +140,43 @@ describe('marks: an objective comes and goes while the game runs', () => {
     t.marks.add(EXIT);
     t.marks.add(EXIT);
     expect(t.scene.children).toHaveLength(8);
+  });
+});
+
+describe('the kiosk coin, a tiokrona', () => {
+  it('is inked round its shapes but not its letters', () => {
+    // the letters are the second part it paints; they come last in the coin
+    const painted: THREE.BufferGeometry[] = [],
+      coin = tiokronaGeometry(parts => {
+        const geo = mergeGeo(parts);
+        painted.push(geo);
+        return geo;
+      }),
+      ink = coin.getAttribute(INK_EDGE_ATTRIBUTE),
+      corners = coin.getAttribute('position').count,
+      letterCorners = painted[1].getAttribute('position').count;
+    expect(coin.index).toBeNull();
+    expect(ink.count).toBe(corners);
+    expect(letterCorners).toBeGreaterThan(0);
+    const noInk = (i: number) => ink.getX(i) === 1 && ink.getY(i) === 1 && ink.getZ(i) === 1 && ink.getW(i) === 0;
+    let inkedCorners = 0;
+    for (let i = 0; i < corners - letterCorners; i++) if (!noInk(i)) inkedCorners++;
+    expect(inkedCorners).toBeGreaterThan(0);
+    for (let i = corners - letterCorners; i < corners; i++) expect(noInk(i)).toBe(true);
+  });
+
+  it('runs its two legends round the rim without overlapping, a blank between them at each end', () => {
+    const { stepDeg, top, foot } = legendArcs();
+    // the top runs clockwise (down in angle) over 90°, the foot counterclockwise under 270°
+    expect(top.fromDeg).toBeGreaterThan(top.toDeg);
+    expect(foot.toDeg).toBeGreaterThan(foot.fromDeg);
+    expect((top.fromDeg + top.toDeg) / 2).toBeCloseTo(90);
+    expect((foot.fromDeg + foot.toDeg) / 2).toBeCloseTo(270);
+    // on the left, from the top's first letter on to the foot's first; on the right, from the foot's last round to the top's last
+    const leftGapDeg = foot.fromDeg - top.fromDeg,
+      rightGapDeg = top.toDeg + 360 - foot.toDeg;
+    expect(leftGapDeg).toBeGreaterThanOrEqual(2 * stepDeg - 1e-9);
+    expect(rightGapDeg).toBeGreaterThanOrEqual(2 * stepDeg - 1e-9);
+    expect(top.fromDeg - top.toDeg + leftGapDeg + (foot.toDeg - foot.fromDeg) + rightGapDeg).toBeCloseTo(360);
   });
 });
