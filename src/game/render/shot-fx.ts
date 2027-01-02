@@ -5,7 +5,7 @@ import { AMMOS, AmmoId } from '#game/sim/ammo';
 import { HitKind, SHOTS_MAX, type Shot, type ShotHit } from '#game/sim/shots';
 import { SPIKES_MAX } from '#game/sim/spikes';
 import { ColourCache, col } from '#world/three-legacy';
-import { CelBlades, CelRing, HOT, steppedShare } from './cel-shapes';
+import { CelBlades, HOT } from './cel-shapes';
 import { GlowLook, glowOpacity, STEP_S, WARM_AT } from './drift-look';
 import { VIEW_ORDER, VIEW_SCALE } from './gun-view';
 import { INK_COLOR } from './ink-flag';
@@ -70,8 +70,8 @@ const TRAIL_GAP_M = 0.5, // a ball about this far apart along the way: one a fra
   TRAIL_BRIGHT_K = 0.85, // or larger, on the new line a pea locked onto off a bounce (at 1 the newest dot pokes through the pea),
   TRAIL_BRIGHT_PALE = 0.75; // and paled further, towards white: lighter, whatever its hue
 // the cel-shaded flash and impacts (docs/plans/cel-fx.md), on twos as the drift's sparks are: five hot blades out of the
-// muzzle for a step, fanned round the barrel's axis, with a halo; a paint ring jumping out of a paint ball's splat; and
-// three small blades off a hard round's soot mark, white then orange, with no glow
+// muzzle for a step, fanned round the barrel's axis, with a halo; and three small blades off where any round stops,
+// white then orange, with no glow (sparks only for now: a paint ring out of the splat was tried and didn't read)
 const FLASH_BLADES = 5,
   FLASH_LEN_M = 0.25,
   FLASH_THICK_M = 0.045,
@@ -79,11 +79,6 @@ const FLASH_BLADES = 5,
   FLASH_HALO_M = 0.6,
   FLASH_HALO_OPACITY = [0.35, 0.8], // by day, in the dark
   HALOS_MAX = 4;
-const RING_FROM_M = 0.3,
-  RING_TO_M = 0.6,
-  RING_STEPS = 3,
-  RING_INNER = 0.78, // the ring's hole, as a share of its radius
-  RINGS_MAX = 8;
 const CHIPS = 3,
   CHIP_LEN_M = [0.1, 0.18],
   CHIP_THICK_M = 0.025,
@@ -147,7 +142,7 @@ export interface ShotFxDeps {
   dark(): number; // how dark it is, 0 by day to 1 at night: the halo is strongest in the dark
 }
 
-/** A paint ring jumping out of a splat, or a muzzle's halo: shown from `timeS`, the effects' own clock (s). */
+/** A muzzle's halo: shown from `timeS`, the effects' own clock (s). */
 interface CelShown {
   bornS: number;
 }
@@ -289,8 +284,6 @@ export class ShotFx {
   private celS = 0; // the cel-shaded flash and impacts' own clock (s), which their steps count
   private celWarmed = false; // whether the first frame has drawn them once, unseen (drift-look.ts WARM_AT)
   private readonly blades: CelBlades;
-  private readonly rings: (CelShown & { ring: CelRing })[] = [];
-  private nextRing = 0;
   private readonly halos: (CelShown & { halo: THREE.Sprite })[] = [];
   private nextHalo = 0;
   /** splats left so far, the painted-over ones included */
@@ -301,11 +294,6 @@ export class ShotFx {
     this.fov = g.camera.fov;
     this.texture = splatTexture(g.rnd);
     this.blades = new CelBlades(g.scene, BLADES_MAX);
-    for (let i = 0; i < RINGS_MAX; i++)
-      this.rings.push({
-        bornS: -Infinity,
-        ring: new CelRing(g.scene, { bands: [{ from: RING_INNER, to: 1, colour: HOT.WHITE }], lying: false }),
-      });
     const glowLook = new GlowLook(document);
     for (let i = 0; i < HALOS_MAX; i++) {
       const halo = glowLook.halo(col(HOT.ORANGE));
@@ -703,14 +691,12 @@ export class ShotFx {
     this.trailMesh.visible = true;
   }
 
-  // the flash's blades and halos, the paint rings and the chips, on the effects' own clock; each jumps a step at a time,
-  // and with less motion asked for a ring shows at its full size and only fades
+  // the flash's blades and halos and the chips, on the effects' own clock, each a step at a time
   private drawCel(dt: number) {
     this.celS += dt;
     if (!this.celWarmed) {
       this.celWarmed = true;
       this.blades.warm();
-      for (const { ring } of this.rings) ring.warm();
       for (const { halo } of this.halos) {
         halo.position.copy(WARM_AT);
         halo.material.opacity = 0; // clear: drawn nearer the camera, a halo could reach out of the ground
@@ -719,18 +705,7 @@ export class ShotFx {
       return;
     }
     this.blades.update(this.celS);
-    const calm = this.g.calmMotion.matches,
-      step = Math.floor(this.celS / STEP_S);
-    for (const e of this.rings) {
-      const ageS = this.celS - e.bornS,
-        lifeS = RING_STEPS * STEP_S;
-      e.ring.root.visible = ageS < lifeS;
-      if (ageS >= lifeS) continue;
-      e.ring.root.scale.setScalar(
-        calm ? RING_TO_M : RING_FROM_M + (RING_TO_M - RING_FROM_M) * steppedShare(ageS, RING_STEPS),
-      );
-      e.ring.opacity = calm ? 1 - ageS / lifeS : 1;
-    }
+    const step = Math.floor(this.celS / STEP_S);
     const dark = this.g.dark();
     for (const h of this.halos) {
       h.halo.visible = Math.floor(h.bornS / STEP_S) === step && this.g.glow();
@@ -1007,50 +982,37 @@ export class ShotFx {
     h.halo.scale.setScalar(FLASH_HALO_M);
   }
 
-  /**
-   * A shot stopped on the ground or a wall: a paint ball throws a ring of its `colour` out of its splat, and a `hard`
-   * round (one that damages) throws three small hot chips off its soot mark instead.
-   */
-  celImpact(hit: Pick<ShotHit, 'x' | 'y' | 'z' | 'nx' | 'ny' | 'nz'>, colour: string, hard: boolean) {
-    if (hard) {
-      _n.set(hit.nx, hit.ny, hit.nz);
-      _side.set(-hit.nz, 0, hit.nx);
-      if (_side.lengthSq() < 1e-6) _side.set(1, 0, 0);
-      _side.normalize();
-      _up.crossVectors(_side, _n);
-      for (let i = 0; i < CHIPS; i++) {
-        const a = this.g.rnd() * Math.PI * 2,
-          off = Math.sin(CHIP_FAN_RAD * (0.5 + this.g.rnd() * 0.5)),
-          on = Math.sqrt(1 - off * off);
-        _dir
-          .copy(_n)
-          .multiplyScalar(on)
-          .addScaledVector(_side, Math.cos(a) * off)
-          .addScaledVector(_up, Math.sin(a) * off);
-        const len = CHIP_LEN_M[0] + this.g.rnd() * (CHIP_LEN_M[1] - CHIP_LEN_M[0]);
-        this.blades.add(
-          this.celS,
-          hit.x,
-          hit.y,
-          hit.z,
-          _dir.x,
-          _dir.y,
-          _dir.z,
-          len,
-          CHIP_THICK_M,
-          CHIP_STEPS,
-          CHIP_COLOURS,
-        );
-      }
-      return;
+  /** A shot stopped on the ground or a wall: three small hot chips fly off where it hit, paint or hard round alike. */
+  celImpact(hit: Pick<ShotHit, 'x' | 'y' | 'z' | 'nx' | 'ny' | 'nz'>) {
+    _n.set(hit.nx, hit.ny, hit.nz);
+    _side.set(-hit.nz, 0, hit.nx);
+    if (_side.lengthSq() < 1e-6) _side.set(1, 0, 0);
+    _side.normalize();
+    _up.crossVectors(_side, _n);
+    for (let i = 0; i < CHIPS; i++) {
+      const a = this.g.rnd() * Math.PI * 2,
+        off = Math.sin(CHIP_FAN_RAD * (0.5 + this.g.rnd() * 0.5)),
+        on = Math.sqrt(1 - off * off);
+      _dir
+        .copy(_n)
+        .multiplyScalar(on)
+        .addScaledVector(_side, Math.cos(a) * off)
+        .addScaledVector(_up, Math.sin(a) * off);
+      const len = CHIP_LEN_M[0] + this.g.rnd() * (CHIP_LEN_M[1] - CHIP_LEN_M[0]);
+      this.blades.add(
+        this.celS,
+        hit.x,
+        hit.y,
+        hit.z,
+        _dir.x,
+        _dir.y,
+        _dir.z,
+        len,
+        CHIP_THICK_M,
+        CHIP_STEPS,
+        CHIP_COLOURS,
+      );
     }
-    const e = this.rings[this.nextRing];
-    this.nextRing = (this.nextRing + 1) % RINGS_MAX;
-    const ring: CelRing = e.ring;
-    e.bornS = this.celS;
-    ring.tint(0, this.colours.get(colour));
-    ring.root.position.set(hit.x + hit.nx * LIFT_M, hit.y + hit.ny * LIFT_M, hit.z + hit.nz * LIFT_M);
-    ring.root.quaternion.setFromUnitVectors(Z, _n.set(hit.nx, hit.ny, hit.nz));
   }
 
   /** Leaves a splat of radius `r` (m) where a shot hit the ground or a wall; `turn` (0..1) turns it, so no two look the same. */

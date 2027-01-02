@@ -1940,8 +1940,7 @@ export class Pickadoll {
           !effectOf(AMMOS[s.ammo], EffectKind.SPIKES)
         ) {
           fx.impact(hit, this.radiusOf(s), this.flightColourOf(s)); // at the size it flew, a scattered pea's smaller
-          // the cel-shaded impact: a paint ring out of the splat, or a hard round's hot chips (docs/plans/cel-fx.md)
-          fx.celImpact(hit, this.colourOf(s), !!effectOf(AMMOS[s.ammo], EffectKind.DAMAGE));
+          fx.celImpact(hit); // the cel-shaded impact: three hot chips, paint or hard round (docs/plans/cel-fx.md)
         }
         // a few droplets fly off whatever it hit, in its splat's colour; not off one that went off, nor a fotangel
         if (!hit.wentOff && !effectOf(AMMOS[s.ammo], EffectKind.SPIKES)) fx.spray(hit, this.colourOf(s), s.sizeK);

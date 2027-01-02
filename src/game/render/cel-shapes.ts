@@ -103,11 +103,6 @@ export class CelRing {
     for (const m of this.mats) m.opacity = v;
   }
 
-  /** Sets band `i`'s colour (inner to outer, not counting the ink). */
-  tint(i: number, colour: THREE.Color) {
-    this.mats[i + 1].color.copy(colour);
-  }
-
   /** Draws it once under the ground, clear, so its shaders are built now (drift-look.ts WARM_AT). */
   warm() {
     this.root.position.copy(WARM_AT);
