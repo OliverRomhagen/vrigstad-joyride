@@ -129,7 +129,7 @@ export class SlotMachine {
   readonly games: readonly SlotGameEntry[];
   private readonly g: SlotMachineDeps;
   private pausedBefore = false;
-  /** rounds played in sessions that ended, for the test hook */
+  /** rounds played in this visit's sessions that ended, for the test hook */
   private roundsBefore = 0;
   private readonly cabinet: SlotCabinet;
 
@@ -191,6 +191,7 @@ export class SlotMachine {
     this.view = this.credit.kr > 0 ? MachineView.SELECT : MachineView.INSERT;
     this.tile = 0;
     this.line = '';
+    this.roundsBefore = 0;
     panels.open(PanelId.SLOT_MACHINE);
     this.pausedBefore = game.paused;
     game.paused = true;
