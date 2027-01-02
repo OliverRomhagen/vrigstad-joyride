@@ -1,5 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { trailDots } from '#game/render/shot-fx';
+import { FlashGate, trailDots } from '#game/render/shot-fx';
+
+describe('FlashGate', () => {
+  it("lets each shooter flash once a step, so a fast gun's flashes don't pile up", () => {
+    const gate = new FlashGate(),
+      you = {};
+    expect(gate.pass(you, 7)).toBe(true);
+    expect(gate.pass(you, 7)).toBe(false);
+    expect(gate.pass(you, 8)).toBe(true);
+  });
+
+  it("keeps two shooters' flashes in one step apart, so neither takes the other's place", () => {
+    const gate = new FlashGate(),
+      you = {},
+      bassBox = {};
+    expect(gate.pass(you, 3)).toBe(true);
+    expect(gate.pass(bassBox, 3)).toBe(true);
+    expect(gate.pass(you, 3)).toBe(false);
+  });
+});
 
 describe('trailDots', () => {
   it('drops one ball every half metre of a homing pea’s stretch', () => {

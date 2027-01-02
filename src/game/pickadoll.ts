@@ -49,7 +49,17 @@ import { type BodyKick, bodyRecoil } from './sim/body-recoil';
 import { PERSON_RADIUS_M, pushBodyOut } from './sim/car-body';
 import { damageFighter, FIGHTER, fighterHpLossOf, hpLossOf } from './sim/fighter';
 import { GUN_BUILDS, type GunBuild } from './sim/gun-builds';
-import { blastShake, GUN_FEEL, hitStopOf, kickOf, pushViewKick, stepViewKick, type ViewKick } from './sim/gun-feel';
+import {
+  blastShake,
+  flashScale,
+  flashScaleOf,
+  GUN_FEEL,
+  hitStopOf,
+  kickOf,
+  pushViewKick,
+  stepViewKick,
+  type ViewKick,
+} from './sim/gun-feel';
 import { GUN_HEAT, type GunHeat, type GunHeatRule, heatShot, newGunHeat, spunWaitS, stepGunHeat } from './sim/gun-heat';
 import { type HomingSpec, lockHome } from './sim/homing';
 import { HOOK_REACH_M, type Reel, startReel, startTow, stepReel, stepTow, type Tow } from './sim/hook';
@@ -325,7 +335,8 @@ const SCOPED_AHEAD_M = 0.5,
   SCOPED_BELOW_M = 0.05;
 /** how thick a body lying on the ground is to a shot, about its middle line from head to feet (m): a person's chest */
 const LYING_RADIUS_M = 0.22;
-const PUFF_FROM_CAR_M = 2; // a shot from a car puffs this far out from the car's middle, clear of its body
+const PUFF_FROM_CAR_M = 2; // a shot from a car flashes this far out from the car's middle, clear of its body
+const FLARE_FLASH_AT_M = 0.3; // a flare's puff that draws its flash at its own size (flashScale): an RC toy's missile's
 const FLARE_MARK_S = 0.4; // a bass box's stream ticks a hit at most this often: once a beat of its music's 150 bpm
 const HIT_MARK_S = 0.15; // the crosshair's ticks stay this long after a hit on a person or a car, then fade (the game's page): 0.1 s was missed on one hit far off
 // a headshot (onHead): the crosshair stays red this long, and the hit does more: a harder throw, a longer stare or dance
@@ -1928,9 +1939,11 @@ export class Pickadoll {
           !hit.wentOff &&
           !effectOf(AMMOS[s.ammo], EffectKind.SPIKES)
         ) {
-          // the cel-shaded impact: three hot chips, paint or hard round (docs/plans/cel-fx.md); none off a bass box's beat
-          // shot that shatters, nor off its shards, where a dozen at once read as a spray of diamonds over the bass wave
-          if (!s.isShard && !s.flare?.shatterInto) fx.celImpact(hit);
+          // the cel-shaded impact: three chips, in a paint round's paint, or hot off a hard one, the round that damages
+          // (docs/plans/cel-fx.md); none off a bass box's beat shot that shatters, nor off its shards, where a dozen at
+          // once read as a spray of diamonds over the bass wave
+          if (!s.isShard && !s.flare?.shatterInto)
+            fx.celImpact(hit, effectOf(AMMOS[s.ammo], EffectKind.DAMAGE) ? null : this.colourOf(s));
         }
       }
       if (!s.isMine) this.othersInAir--;
@@ -2116,9 +2129,20 @@ export class Pickadoll {
     if (!isMine) this.othersInAir++;
     this.shots.push(s);
     if (flare?.sound) this.g.sounds.firedOwn(flare.sound, shot.x, shot.y, shot.z);
-    if (!flare?.puffM) return; // a gun that would puff flashes instead (docs/plans/cel-fx.md)
+    if (!flare?.puffM) return; // a gun that would puff flashes instead (docs/plans/cel-fx.md), sized by its puff
     const speed = Math.hypot(shot.vx, shot.vy, shot.vz) || 1;
-    this.g.fx.flash(shot.x, shot.y, shot.z, shot.vx / speed, shot.vy / speed, shot.vz / speed);
+    // one flash a step for each shooter: a bass box's is its car's, the RC toys' the shot they aim through
+    this.g.fx.flash(
+      from ?? shot,
+      flashScale(flare.puffM, FLARE_FLASH_AT_M),
+      this.flightColourOf(s),
+      shot.x,
+      shot.y,
+      shot.z,
+      shot.vx / speed,
+      shot.vy / speed,
+      shot.vz / speed,
+    );
   }
 
   /**
@@ -2588,13 +2612,18 @@ export class Pickadoll {
       dz = -Math.cos(yaw) * cp,
       { muzzle } = this,
       at = car ? null : this.barrel;
-    // a suppressed weapon's shot leaves no puff, so nobody sees where it came from. Through the scope none either: its
-    // shot leaves half a metre before your eye (scopedBarrel), where a puff magnified twelve times would hide the hit
-    if (!('suppressed' in weapon && weapon.suppressed) && !this.isScoped) {
+    // a suppressed weapon's shot leaves no flash, so nobody sees where it came from, and a throw leaves the hand with
+    // none (flashScaleOf). Through the scope none either: its shot leaves half a metre before your eye (scopedBarrel),
+    // where a flash magnified twelve times would hide the hit
+    const flashK = flashScaleOf(weapon);
+    if (flashK && !('suppressed' in weapon && weapon.suppressed) && !this.isScoped && last) {
       const near = at !== null && this.isBarrelInView;
       // the cel-shaded flash at the muzzle (docs/plans/cel-fx.md): on foot it rides with the barrel, which aiming moves
-      // every frame, and before your eyes it is drawn at the gun's scale there
+      // every frame, and before your eyes it is drawn at the gun's scale there. Its second step is the round's colour
       this.g.fx.flash(
+        this,
+        flashK,
+        this.flightColourOf(last),
         at ? at.x : muzzle.x + dx * PUFF_FROM_CAR_M,
         at ? at.y : muzzle.y + dy * PUFF_FROM_CAR_M,
         at ? at.z : muzzle.z + dz * PUFF_FROM_CAR_M,

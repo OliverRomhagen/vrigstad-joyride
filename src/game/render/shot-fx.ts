@@ -40,7 +40,7 @@ const STREAK_MIN_R_M = 0.004, // and in the world no thinner than this either, c
 const POP_S = 0.08, // a new splat grows to its size in this long,
   POP_FROM = 0.6, // from this share of it
   POPS_MAX = 48;
-const PUFF_PALE = 0.45; // share of white mixed into the ammo's colour, for a homing pea's trail
+const PUFF_PALE = 0.45; // share of white mixed into the ammo's colour, for a homing pea's trail and a flash's second step
 // a homing pea's trail: small balls dropped along its way that shrink to nothing where they lie, so a player sees it
 // curve. Solid and lit like the puffs, in the pea's colour paled as theirs is; they stay put, so they suit less motion
 const TRAIL_GAP_M = 0.5, // a ball about this far apart along the way: one a frame at the pea's 30 m/s and 60 fps
@@ -50,30 +50,31 @@ const TRAIL_GAP_M = 0.5, // a ball about this far apart along the way: one a fra
   TRAIL_K = 0.6, // starting at this share of the pea's radius
   TRAIL_BRIGHT_K = 0.85, // or larger, on the new line a pea locked onto off a bounce (at 1 the newest dot pokes through the pea),
   TRAIL_BRIGHT_PALE = 0.75; // and paled further, towards white: lighter, whatever its hue
-// the cel-shaded flash and impacts (docs/plans/cel-fx.md), on twos as the drift's sparks are: five hot blades out of the
-// muzzle for a step, fanned round the barrel's axis, with a halo; and three small blades off where any round stops,
-// white then orange, with no glow (sparks only for now: a paint ring out of the splat was tried and didn't read)
-// larger and a step longer than the draft's 0.25 m for one step, which seen close in the draft read, but from behind
-// your shoulder in the game went by unseen
-// four blades, all one colour each step (white, then orange), read calmer than five in alternating colours; they start
-// FLASH_GAP_M out from the tip, so the flash bursts in front of the barrel rather than sitting stuck on it
+// the cel-shaded flash and impacts (docs/plans/cel-fx.md), on twos as the drift's sparks are: four blades out of the
+// muzzle for two steps, fanned round the barrel's axis round a core, with a halo; and three small blades off where any
+// round stops, with no glow (sparks only for now: a paint ring out of the splat was tried and didn't read). All inked as
+// the drift's sparks are: the game's thread is paint, so only the boost's fire keeps the dark red rim
+// four blades, white on the first step and the round's paint on the second, read calmer than five in alternating
+// colours; they start FLASH_GAP_M out from the tip, so the flash bursts just in front of the barrel rather than sitting
+// stuck on it. The sizes are for a flash at its own size: each gun's is scaled by its push (flashScaleOf, 0.6 to 1.4)
 const FLASH_BLADES = 4,
-  FLASH_GAP_M = 0.1,
+  FLASH_GAP_M = 0.04,
   FLASH_NEAR_SIDES = 8, // round enough, before your eyes, that no blade shows as a square
   // a hot ball where the blades meet: seen down the barrel, four blades from one point with their rims between read as
   // a wedged logo, and a round core over that point makes them rays out of a burst
-  FLASH_CORE_M = 0.07,
-  FLASH_LEN_M = 0.34,
-  FLASH_THICK_M = 0.06,
+  FLASH_CORE_M = 0.045,
+  FLASH_LEN_M = 0.22,
+  FLASH_THICK_M = 0.03,
   FLASH_STEPS = 2,
-  FLASH_FAN_RAD = 0.55, // each blade this far off the barrel's axis
-  FLASH_HALO_M = 0.8,
-  FLASH_HALO_OPACITY = [0.35, 0.8], // by day, in the dark
+  FLASH_FAN_RAD = 0.45, // each blade this far off the barrel's axis
+  FLASH_HALO_M = 0.5,
+  FLASH_HALO_OPACITY = [0.2, 0.5], // by day, in the dark
   HALOS_MAX = 4;
-// the draft's sparks flew off at 2 to 4 m/s: held still at the hit, at its 0.13 m, none could be seen from the firing line
+// the draft's sparks flew off at 2 to 4 m/s: held still at the hit, at its 0.13 m, none could be seen from the firing line.
+// A paint round's chips are its paint; a hard round's (pang) go white to orange
 const CHIPS = 3,
   CHIP_LEN_M = [0.16, 0.26],
-  CHIP_THICK_M = 0.035,
+  CHIP_THICK_M = 0.028,
   CHIP_FAN_RAD = 0.7, // how far off the surface's normal a chip flies
   CHIP_SPEED_MS = [2.5, 4.5],
   CHIP_STEPS = 3;
@@ -107,7 +108,8 @@ const SPIKE_M = 0.16;
 const FOTANGEL_COLOUR = AMMOS.find(a => a.id === AmmoId.FOTANGLAR)?.colours[0] ?? '#b4bcc3'; // as it flew
 const SLOPE_STEP_M = 0.5; // the ground's slope under a splat is read over this distance
 const TEX_PX = 128;
-const SPLAT_INK_PX = 3; // the splat's ink edge, in the texture's pixels: about 5 % of a splat's radius
+const SPLAT_INK_PX = 2, // the splat's ink edge, in the texture's pixels: about 3 % of a splat's radius
+  SPLAT_INK_MIN_PX = 4; // a drop smaller than this (radius, px) has none, or it reads as a dark dot
 // where a splat lands on a person: on the front, the back or a side of the body's box (m, as personParts builds it)
 const BODY_HALF_DEPTH_M = 0.15,
   BODY_HALF_WIDTH_M = 0.26,
@@ -188,9 +190,24 @@ const _m = new THREE.Matrix4(),
 const _side = new THREE.Vector3(),
   _up = new THREE.Vector3(),
   _dir = new THREE.Vector3();
-// a blade's colour for each step it lives: the flash's alternate white and orange, a chip goes white to orange
-const FLASH_COLOURS = [col(HOT.WHITE), col(HOT.ORANGE)],
-  CHIP_COLOURS = [col(HOT.WHITE), col(HOT.ORANGE)];
+// a hard round's chip's colour for each step it lives: white, then orange
+const HARD_CHIP_COLOURS = [col(HOT.WHITE), col(HOT.ORANGE)];
+const FLASH_WHITE = col(HOT.WHITE);
+
+/**
+ * One muzzle flash a step for each shooter, so a fast gun's don't pile up, while two shooters' flashes in one step both
+ * show: your own, a bass box's and an RC toy's missiles don't take each other's place.
+ */
+export class FlashGate {
+  private readonly stepBy = new WeakMap<object, number>();
+
+  /** Whether `by` may flash on `step`, which it then has. */
+  pass(by: object, step: number): boolean {
+    if (this.stepBy.get(by) === step) return false;
+    this.stepBy.set(by, step);
+    return true;
+  }
+}
 
 /** Shots, splats and the aim mark. */
 export class ShotFx {
@@ -240,7 +257,10 @@ export class ShotFx {
   private readonly nearBlades: CelBlades; // your own flash in first person, over the gun drawn before your eyes
   private readonly cores: CelBlades; // the flash's hot core, and your own in first person
   private readonly nearCores: CelBlades;
-  private flashedStep = -1; // the step the last flash was made on: one a step, so a fast gun's don't pile up
+  private readonly flashGate = new FlashGate();
+  private readonly flashColours = new Map<string, readonly THREE.Color[]>(); // a flash's steps, by its round's colour
+  private readonly calmFlashColours = new Map<string, readonly THREE.Color[]>(); // and with less motion: one colour
+  private readonly chipColours = new Map<string, readonly THREE.Color[]>(); // a paint round's chips, by its paint
   private nextHalo = 0;
   /** splats left so far, the painted-over ones included */
   splatted = 0;
@@ -249,15 +269,16 @@ export class ShotFx {
     this.g = g;
     this.fov = g.camera.fov;
     this.texture = splatTexture(g.rnd);
-    this.blades = new CelBlades(g.scene, BLADES_MAX);
+    const ink = col(INK_COLOR);
+    this.blades = new CelBlades(g.scene, BLADES_MAX, 4, false, ink);
     // after the first-person gun, which it is always ahead of (VIEW_ORDER): its own Group, as three sorts by a Group's
     // order before a mesh's
     const nearOrder = new THREE.Group();
     nearOrder.renderOrder = VIEW_ORDER + 1;
     g.scene.add(nearOrder);
-    this.nearBlades = new CelBlades(nearOrder, FLASH_BLADES * 2, FLASH_NEAR_SIDES);
-    this.cores = new CelBlades(g.scene, HALOS_MAX, 0, true);
-    this.nearCores = new CelBlades(nearOrder, 2, 0, true);
+    this.nearBlades = new CelBlades(nearOrder, FLASH_BLADES * 2, FLASH_NEAR_SIDES, false, ink);
+    this.cores = new CelBlades(g.scene, HALOS_MAX, 0, true, ink);
+    this.nearCores = new CelBlades(nearOrder, 2, 0, true, ink);
     const glowLook = new GlowLook(document);
     for (let i = 0; i < HALOS_MAX; i++) {
       const halo = glowLook.halo(col(HOT.ORANGE));
@@ -342,8 +363,8 @@ export class ShotFx {
     });
   }
 
-  // a colour paled towards white for a puff, mixed as written (sRGB) and then converted: mixed in linear, white took over
-  // `bright`: paled further, for a re-locked pea's trail
+  // a colour paled towards white for a trail or a flash, mixed as written (sRGB) and then converted: mixed in linear,
+  // white took over. `bright`: paled further, for a re-locked pea's trail
   private pale(colour: string, bright = false) {
     const cache = bright ? this.brightened : this.paled;
     let c = cache.get(colour);
@@ -687,13 +708,30 @@ export class ShotFx {
     this.spikes.instanceMatrix.needsUpdate = true;
   }
 
+  // a flash's colour for each step: white, then the round's colour paled; with less motion, that one colour throughout
+  private flashStepsOf(colour: string): readonly THREE.Color[] {
+    const calm = this.g.calmMotion.matches,
+      cache = calm ? this.calmFlashColours : this.flashColours;
+    let steps = cache.get(colour);
+    if (!steps) {
+      steps = calm ? [this.pale(colour)] : [FLASH_WHITE, this.pale(colour)];
+      cache.set(colour, steps);
+    }
+    return steps;
+  }
+
   /**
-   * A shot leaves the muzzle at (x, y, z) along (dx, dy, dz), a unit vector: five hot blades fanned round the barrel's
-   * axis for FLASH_STEPS, and a halo when the glow setting is on. With `ride`, the barrel, moved every frame, it goes
-   * where the gun goes rather than hanging where the shot left. `isNear` is your own in first person: at the gun's scale
-   * there (viewScale), drawn over it, and with no halo, which so close would cover the view. One a step at most.
+   * A shot leaves `shooter`'s muzzle at (x, y, z) along (dx, dy, dz), a unit vector: four inked blades fanned round the
+   * barrel's axis for FLASH_STEPS, white and then `colour` (the round's, paled), drawn `k` times their own size (0.6 to
+   * 1.4, flashScale; the fan's angle and the halo keep theirs), and a halo in that colour when the glow setting is on. With `ride`, the barrel, moved every frame,
+   * it goes where the gun goes rather than hanging where the shot left. `isNear` is your own in first person: at the
+   * gun's scale there (viewScale), drawn over it, and with no halo, which so close would cover the view. One a step at
+   * most for each `shooter` (FlashGate).
    */
   flash(
+    shooter: object,
+    k: number,
+    colour: string,
     x: number,
     y: number,
     z: number,
@@ -703,12 +741,11 @@ export class ShotFx {
     ride: Readonly<{ x: number; y: number; z: number }> | null = null,
     isNear = false,
   ) {
-    const step = Math.floor(this.celS / STEP_S);
-    if (step === this.flashedStep) return;
-    this.flashedStep = step;
-    const k = isNear ? this.g.viewScale() : 1,
+    if (!this.flashGate.pass(shooter, Math.floor(this.celS / STEP_S))) return;
+    const size = k * (isNear ? this.g.viewScale() : 1),
       blades = isNear ? this.nearBlades : this.blades,
-      gap = FLASH_GAP_M * k,
+      steps = this.flashStepsOf(colour),
+      gap = FLASH_GAP_M * size,
       bx = x + dx * gap,
       by = y + dy * gap,
       bz = z + dz * gap;
@@ -735,10 +772,10 @@ export class ShotFx {
         _dir.x,
         _dir.y,
         _dir.z,
-        FLASH_LEN_M * k,
-        FLASH_THICK_M * k,
+        FLASH_LEN_M * size,
+        FLASH_THICK_M * size,
         FLASH_STEPS,
-        FLASH_COLOURS,
+        steps,
         0,
         ride,
       );
@@ -751,10 +788,10 @@ export class ShotFx {
       dx,
       dy,
       dz,
-      FLASH_CORE_M * k,
-      FLASH_CORE_M * k,
+      FLASH_CORE_M * size,
+      FLASH_CORE_M * size,
       FLASH_STEPS,
-      FLASH_COLOURS,
+      steps,
       0,
       ride,
     );
@@ -764,12 +801,26 @@ export class ShotFx {
     h.bornS = this.celS;
     h.halo.position.set(bx + dx * FLASH_HALO_M * 0.3, by + dy * FLASH_HALO_M * 0.3, bz + dz * FLASH_HALO_M * 0.3);
     h.halo.scale.setScalar(FLASH_HALO_M);
+    h.halo.material.color.copy(this.pale(colour));
     h.ride = ride;
     if (ride) h.off.set(h.halo.position.x - ride.x, h.halo.position.y - ride.y, h.halo.position.z - ride.z);
   }
 
-  /** A shot stopped on the ground or a wall: three small hot chips fly off where it hit, paint or hard round alike. */
-  celImpact(hit: Pick<ShotHit, 'x' | 'y' | 'z' | 'nx' | 'ny' | 'nz'>) {
+  /**
+   * A shot stopped on the ground or a wall: three small inked chips fly off where it hit, in `paint` (sRGB), or white to
+   * orange for a hard round (null). None with less motion, where nothing flies (docs/plans/cel-fx.md).
+   */
+  celImpact(hit: Pick<ShotHit, 'x' | 'y' | 'z' | 'nx' | 'ny' | 'nz'>, paint: string | null) {
+    if (this.g.calmMotion.matches) return;
+    let colours: readonly THREE.Color[] = HARD_CHIP_COLOURS;
+    if (paint) {
+      let own = this.chipColours.get(paint);
+      if (!own) {
+        own = [this.colours.get(paint)];
+        this.chipColours.set(paint, own);
+      }
+      colours = own;
+    }
     _n.set(hit.nx, hit.ny, hit.nz);
     _side.set(-hit.nz, 0, hit.nx);
     if (_side.lengthSq() < 1e-6) _side.set(1, 0, 0);
@@ -796,7 +847,7 @@ export class ShotFx {
         len,
         CHIP_THICK_M,
         CHIP_STEPS,
-        CHIP_COLOURS,
+        colours,
         CHIP_SPEED_MS[0] + this.g.rnd() * (CHIP_SPEED_MS[1] - CHIP_SPEED_MS[0]),
       );
     }
@@ -1053,11 +1104,13 @@ function splatTexture(rnd: () => number) {
       reach = TEX_PX * (0.36 + rnd() * 0.1);
     dot(mid + Math.cos(a) * reach, mid + Math.sin(a) * reach, TEX_PX * (0.012 + rnd() * 0.025));
   }
-  // the ink edge (docs/plans/cel-fx.md): every dot drawn a little bigger in ink first, then in white over it. The splat's
-  // colour tints the white and leaves the ink dark, so each splat keeps its edge whatever its paint
+  // the ink edge (docs/plans/cel-fx.md): every dot but the smallest drops drawn a little bigger in ink first, then every
+  // dot in white over it. The splat's colour tints the white and leaves the ink dark, so each splat keeps its edge
+  // whatever its paint
   const fill = (colour: string, grow: number) => {
     ctx.fillStyle = colour;
     for (const [x, y, r] of dots) {
+      if (grow && r < SPLAT_INK_MIN_PX) continue;
       ctx.beginPath();
       ctx.arc(x, y, r + grow, 0, Math.PI * 2);
       ctx.fill();
