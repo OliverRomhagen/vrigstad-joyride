@@ -14,9 +14,9 @@ import type { VehicleSpec } from './sim/vehicle-spec';
 
 export const HOME = { x: -8.9, z: 30.1 }; // Torget: you start here, and the police drop you off here
 const WALK_MS = 4.6; // on foot
-export const RUN_MS = 8, // running (Shift, or the touch joystick)
-  WADE_MS = 1.6; // in water
-const SPRINT_WADE_MS = 2.8; // sprinting in it: water still holds you well under a walk
+export const RUN_MS = 8; // running (Shift, or the touch joystick)
+const WADE_MS = 1.6; // in water
+export const SPRINT_WADE_MS = 2.8; // sprinting in it: water still holds you well under a walk
 /** the deepest the box person wades (m): Slättsjön's shelf, its shoulders (1.42 m) still 0.22 m above the surface */
 const WADE_DEEPEST_M = 1.2;
 

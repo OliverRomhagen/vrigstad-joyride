@@ -37,9 +37,9 @@ describe('stepWeight', () => {
     expect(stepWeight(0, false)).toBe(0);
   });
 
-  it('is all of it wading at full pace, and half of it wading at half', () => {
-    expect(stepWeight(1.6, true)).toBe(1);
-    expect(stepWeight(0.8, true)).toBeCloseTo(0.5);
+  it('is all of it sprinting through water, and a little over half walking through it (#2831)', () => {
+    expect(stepWeight(2.8, true)).toBe(1);
+    expect(stepWeight(1.6, true)).toBeCloseTo(1.6 / 2.8);
   });
 });
 

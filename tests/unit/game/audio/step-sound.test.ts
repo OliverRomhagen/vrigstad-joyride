@@ -162,10 +162,10 @@ describe('StepSound', () => {
     expect(player.played.map(p => p.id)).toEqual([SOUND.STEP_METAL]);
   });
 
-  it('wades as hard at full pace as it gets, as running is on land', () => {
+  it('wades as hard sprinting as it gets, as running is on land', () => {
     const { player, ground, steps } = stepsOf();
     ground.wet = true;
-    walkOn(steps, 0, 1, { speed: 1.6 });
+    walkOn(steps, 0, 1, { speed: 2.8 });
     expect(player.played[0].shares[GAME_INPUT.IMPACT]).toBe(1);
   });
 
@@ -192,9 +192,9 @@ describe('StepSound', () => {
       x => x > 25,
       () => false,
     );
-    // wading out at full wading pace: the footfall that lands on the shore is still a full wade
-    steps.update(you({ x: 25.5, speed: 1.6, phase: 1.5 }), false);
-    steps.update(you({ x: 24.9, speed: 1.6, phase: 1.65 }), false);
+    // sprinting out of the water: the footfall that lands on the shore is still a full wade
+    steps.update(you({ x: 25.5, speed: 2.8, phase: 1.5 }), false);
+    steps.update(you({ x: 24.9, speed: 2.8, phase: 1.65 }), false);
     expect(player.played[0].shares[GAME_INPUT.IMPACT]).toBe(1);
   });
 
