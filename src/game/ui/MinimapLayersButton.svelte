@@ -11,7 +11,8 @@ import Store from '@lucide/svelte/icons/store';
 import Wrench from '@lucide/svelte/icons/wrench';
 import type { Component } from 'svelte';
 import { MinimapLayer, type MinimapLayerId } from '#game/minimap-layers';
-import MinimapRimButton, { RimSlot } from './MinimapRimButton.svelte';
+import { RimSlot } from '#game/minimap-rim';
+import MinimapRimButton from './MinimapRimButton.svelte';
 import { LAYERS_KEY, type MinimapLayersMenu } from './minimap-layers.svelte';
 import Switch from './Switch.svelte';
 
@@ -79,7 +80,7 @@ function flipByLabel(e: MouseEvent) {
     aria-controls={menu.isOpen ? LIST_ID : undefined}
     onclick={e => menu.toggle(e.detail === 0)}
   >
-    <Layers size="1em" aria-hidden="true" />
+    <Layers size="1em" stroke-width={2.5} aria-hidden="true" />
     {#snippet popup()}
       {#if menu.isOpen}
         <fieldset class="list" id={LIST_ID} {@attach focusFirst}>

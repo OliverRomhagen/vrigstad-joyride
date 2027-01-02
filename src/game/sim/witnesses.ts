@@ -29,6 +29,11 @@ export interface DeedSpec {
   /** the share of those who saw it whose nerve fails: they run instead of calling */
   scaredShare: number;
   /**
+   * of those whose nerve held, the share who call at all; the rest let it be and go back to what they did, and let that
+   * kind be for DECLINED_S. 1 for a crime nobody shrugs off; rolled only when under 1, so those deeds roll as before
+   */
+  callShare: number;
+  /**
    * one of this kind within this long (s) of the deed's first raising is that deed, wherever it is: a car through a
    * group, as the ragdolls' one star a crash counts it (STAR_COOL_S). null: `sameM`, `DEED_SAME_S` and `DEED_MAX_S`
    * decide
@@ -42,9 +47,29 @@ export interface DeedSpec {
 }
 
 export const DEED_SPECS: Readonly<Record<DeedKind, Readonly<DeedSpec>>> = {
-  [DeedKind.CAR_TAKEN]: { heard: null, callS: 6, scaredShare: 0.1, crashS: null, sameM: 6 },
-  [DeedKind.KNOCK_DOWN]: { heard: NoiseKind.CRASH, callS: 3, scaredShare: 0.3, crashS: 3, sameM: 6 },
-  [DeedKind.SHOT]: { heard: NoiseKind.SHOT, callS: 3, scaredShare: 0.5, crashS: null, sameM: Number.POSITIVE_INFINITY },
+  [DeedKind.CAR_TAKEN]: { heard: null, callS: 6, scaredShare: 0.1, callShare: 1, crashS: null, sameM: 6 },
+  [DeedKind.KNOCK_DOWN]: { heard: NoiseKind.CRASH, callS: 3, scaredShare: 0.3, callShare: 1, crashS: 3, sameM: 6 },
+  [DeedKind.SHOT]: {
+    heard: NoiseKind.SHOT,
+    callS: 3,
+    scaredShare: 0.5,
+    callShare: 1,
+    crashS: null,
+    sameM: Number.POSITIVE_INFINITY,
+  },
+  // smashed glass: heard only as far as glass carries, and about a third of those who see it bother to call (one witness
+  // calls 0.9 × 0.35 ≈ 0.32 of the time, a shot's 0.5, systems-designer); a run of panes at one shelter is one deed
+  [DeedKind.VANDALISM]: { heard: NoiseKind.GLASS, callS: 6, scaredShare: 0.1, callShare: 0.35, crashS: null, sameM: 6 },
+};
+
+/** one who chose not to call about a kind of deed lets that kind be this long (s): a slow smashing of one shelter is one
+ * roll for them, not one per pane */
+export const DECLINED_S = 20;
+
+/** Whether one whose nerve held calls about a deed of `kind` at all (DeedSpec.callShare), on the witnesses' `roll`. */
+export const callsAbout = (kind: DeedKind, roll: () => number): boolean => {
+  const share = DEED_SPECS[kind].callShare;
+  return share >= 1 || roll() < share;
 };
 
 /** the call of someone your shot hit takes this long, on average (s): quicker than one about a shot they only saw */
@@ -100,8 +125,8 @@ export interface Deed {
   witnessed: boolean;
   /** the buffer's time when who sensed it was last asked (s): a deed going on is asked again only every `REJUDGE_S` */
   judgedAtS: number;
-  /** it was heard as well as seen when last asked: a silent shot's asking, then a loud one's, asks again at once */
-  judgedHeard: boolean;
+  /** it was asked as a loud deed last time: a quiet shot's asking, then a loud one's, asks again at once */
+  judgedLoud: boolean;
   /** where it was when last asked (m): a burst driven past people is asked again once it has moved `REJUDGE_M` */
   judgedX: number;
   judgedZ: number;
@@ -133,7 +158,7 @@ const newDeed = (): Deed => ({
   isBlast: false,
   witnessed: false,
   judgedAtS: Number.NEGATIVE_INFINITY,
-  judgedHeard: false,
+  judgedLoud: false,
   judgedX: 0,
   judgedZ: 0,
 });
@@ -198,7 +223,7 @@ export class Deeds {
     d.isBlast = false;
     d.witnessed = false;
     d.judgedAtS = Number.NEGATIVE_INFINITY;
-    d.judgedHeard = false;
+    d.judgedLoud = false;
     _raised.deed = d;
     _raised.fresh = true;
     return _raised;
@@ -259,8 +284,8 @@ export type Sensing = (typeof Sensing)[keyof typeof Sensing];
  * What a viewer at `eye`, of kind `spec`, makes of a deed of `kind` done by `doer`: saw it (the doer plainly seen,
  * `PLAINLY_SEEN_SHARE`), heard it (within its noise's reach, cut by `houses` between, `muffledReachM`), or nothing.
  * `light` is how lit the doer's spot is (lightAt's), `clearLine` the line-of-sight ray. Sight is asked first, so a
- * deed close enough to be seen casts no muffle count; one too far to hear and see costs no ray. `heard` false makes
- * this one silent though its kind has a noise: a suppressed gun's shot is only seen.
+ * deed close enough to be seen casts no muffle count; one too far to hear and see costs no ray. `loud` false makes
+ * a shot quiet: a suppressed gun's, heard only close by.
  */
 export function senseDeed(
   eye: Readonly<Eye>,
@@ -270,10 +295,10 @@ export function senseDeed(
   light: number,
   clearLine: ClearLine,
   houses: (ax: number, az: number, bx: number, bz: number) => number,
-  heard = true,
+  loud = true,
 ): Sensing {
   if (visibleShare(eye, spec, doer, light, clearLine) >= PLAINLY_SEEN_SHARE) return Sensing.SAW;
-  const noise = deedNoise(kind, heard);
+  const noise = deedNoise(kind, loud);
   if (noise === null) return Sensing.NOTHING;
   const openM = NOISE_RADIUS_M[noise] * spec.hearScale,
     d = Math.hypot(doer.x - eye.x, doer.z - eye.z);
@@ -281,15 +306,18 @@ export function senseDeed(
   return d <= muffledReachM(openM, houses(eye.x, eye.z, doer.x, doer.z)) ? Sensing.HEARD : Sensing.NOTHING;
 }
 
-/** the noise a deed of `kind` makes, or null when it is only seen: its kind's, unless this one is silent (`heard` false) */
-const deedNoise = (kind: DeedKind, heard: boolean): NoiseKind | null => (heard ? DEED_SPECS[kind].heard : null);
+/** the noise a deed of `kind` makes, or null when it is only seen: its kind's, but a shot that isn't `loud` is quiet */
+const deedNoise = (kind: DeedKind, loud: boolean): NoiseKind | null => {
+  const noise = DEED_SPECS[kind].heard;
+  return !loud && noise === NoiseKind.SHOT ? NoiseKind.QUIET_SHOT : noise;
+};
 
 /**
  * The farthest a kind could sense a deed of `kind` from (m): its sight by day, or the deed's noise if that carries
- * further; `heard` false for a silent one, as senseDeed's.
+ * further; `loud` false for a quiet shot, as senseDeed's.
  */
-export function senseReachM(spec: Readonly<SenseSpec>, kind: DeedKind, heard = true): number {
-  const noise = deedNoise(kind, heard);
+export function senseReachM(spec: Readonly<SenseSpec>, kind: DeedKind, loud = true): number {
+  const noise = deedNoise(kind, loud);
   return Math.max(spec.sightM, noise === null ? 0 : NOISE_RADIUS_M[noise] * spec.hearScale);
 }
 
@@ -396,6 +424,8 @@ export const WitnessStep = {
   CALLING: 'calling',
   /** frozen long enough, nerve failed: started running */
   SCARED: 'scared',
+  /** frozen long enough, nerve held, but they let it be (DeedSpec.callShare): back to what they did */
+  DECLINED: 'declined',
   /** the call got through: the caller gives the star for the deed, if nobody's call did yet */
   CALLED: 'called',
   /** reached within `CALL_DROP_M` mid-call from farther off, or the deed was forgotten: the call is dropped */
@@ -453,6 +483,11 @@ export function stepWitness(
         w.s = SCARED_S;
         w.nextDeedId = 0; // running, they call about nothing
         return WitnessStep.SCARED;
+      }
+      if (!w.isVictim && !callsAbout(deed.kind, roll)) {
+        w.mode = WitnessMode.NONE;
+        w.deedId = 0;
+        return WitnessStep.DECLINED;
       }
       startCalling(w, deed, roll);
       return WitnessStep.CALLING;

@@ -74,12 +74,12 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'in the Volvo on Växjövägen with three stars: drive on, and the police block the road ahead',
     showcase: true,
   },
-  // a few steps in front of Pastorn as he strolls before the church tower, by day: press E to talk to him (#719)
+  // a few steps in front of Pastorn as she strolls before the church tower, by day: press E to talk to her (#719)
   {
     name: 'pastorn',
     title: 'Pastorn',
     lines: 'go pastorn',
-    help: 'in front of Pastorn at the church: press E to talk to him, and 1–3 to answer',
+    help: 'in front of Pastorn at the church: press E to talk to her, and 1–3 to answer',
     showcase: true,
   },
   {
@@ -210,6 +210,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'in the hair salon on Torget, at the barber chair: sit down and pick a new haircut in the mirror',
     showcase: true,
   },
+  // inside Nya Gondola by the main road, just in at the door, looking at its two gaming machines and its arcade cabinet (#133)
+  {
+    name: 'pizzeria',
+    title: 'Pizzeria',
+    lines: 'time noon; go pizzeria', // within the pizzeria's hours (PIZZERIA_HOURS), its lamps on
+    help: 'inside Nya Gondola, the pizzeria by the main road: its oven, its tables, two gaming machines and an arcade cabinet',
+    showcase: true,
+  },
   // midday held, on the sand at Slättsjön's bathing place, facing the lake and both jetties (#2602)
   {
     name: 'slattsjon',
@@ -262,6 +270,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     name: 'skjutbanan',
     lines: 'go table; practice',
     help: "at the shooting range's weapon table with the pickadoll lent: E at another gun swaps it, and leaving the range hands it back",
+    showcase: true,
+  },
+  // each gun on the table has a round of its own (#2303): at the firing line with the Älgstudsare lent, E starts
+  // Långhållet, its round. The skjutbanan gateway's mode, so Leave hands the gun back
+  {
+    name: 'skjutserier',
+    lines: 'go range; practice algstudsare',
+    help: "at the shooting range's firing line with the Älgstudsare lent: E starts Långhållet, its round, and a gun from the table starts its own",
     showcase: true,
   },
   // the arena north-west of the range: the village switched off around it, and Halmgubben, the first fighter, to shoot

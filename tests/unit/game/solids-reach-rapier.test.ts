@@ -14,7 +14,7 @@ const SOLIDS_REACH_RAPIER: Record<string, string> = {
   'yard.outlines': 'solids: [...yard.solids', // Skroten's yard, laid out once as outlines and once as Rapier's solids
   petrolStations: 'petrolStations.flatMap(st => st.solids)',
   standingSolids: 'drivenSolids: standingSolids',
-  salonFurniture: '...salonFurniture.map(solidStoodUp)', // the salon's counter, basin, shelf and waiting chairs (#2924)
+  roomFurniture: '...roomFurniture.map(solidStoodUp)', // the salon's counter, basin, shelf, waiting chairs and closet (#2924), and the pizzeria's furniture (#133)
   // the range's pavilion, clubhouse and pit, which rapier-lab.ts builds as boxes of their own
   'rangeSolids()': 'blocks: [...rangeBlocks(g.groundAt), ...groundsBlocks(g.groundAt)]',
 };
@@ -40,9 +40,14 @@ const BARRIERS_REACH_RAPIER: Record<string, { line?: string; text: string }> = {
   // The salon's door needs nothing of Rapier: openRoom cuts the room and its doorway out of the buildings only, and the
   // Rapier world builds the whole outline of every house but Skroten's passable halls (wallTriangles), so the Rapier car
   // meets the beige house's wall where the door hangs, open or shut. Of what rides drive(), the shut door stops only what
-  // has a radius of WALL_R_M or more (salon-door.ts), the jetski: the crosser, the flakmoped and the RC buggy, narrower,
+  // has a radius of WALL_R_M or more (shop-door.ts), the jetski: the crosser, the flakmoped and the RC buggy, narrower,
   // go through its doorway
-  salonDoor: { line: 'new SalonDoor(', text: 'room: salonRoomBox' }, // the door hangs in the salon's room, on the house's front
+  salonDoor: { line: 'const salonDoor = new ShopDoor(', text: 'room: salonRoomBox' }, // the door hangs in the salon's room, on the house's front
+  // The pizzeria's door needs nothing of Rapier: its doorway (PIZZERIA_DOOR, 1.5 m) is narrower than any car on the
+  // Rapier drive (1.7 m at the least), so the room's walls either side stop the car, open or shut. Of what rides
+  // drive(), the shut door stops only what has a radius of WALL_R_M or more (shop-door.ts), the jetski: the crosser, the
+  // flakmoped and the RC buggy, narrower, go through its doorway
+  pizzeriaDoor: { line: 'const pizzeriaDoor = new ShopDoor(', text: 'room: pizzeriaRoomBox' }, // the room whose walls the doorway is cut in
 };
 
 describe('what main.ts adds to the buildings', () => {

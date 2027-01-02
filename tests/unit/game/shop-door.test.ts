@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HUT_DOOR } from '#game/home-walk';
-import { SalonDoor } from '#game/salon-door';
+import { ShopDoor, salonDoorstep } from '#game/shop-door';
+import { PIZZERIA_DOOR, PIZZERIA_DOOR_LEAF, pizzeriaPoint, pizzeriaRoom } from '#world/pizzeria';
 import { inFrame } from '#world/polygon';
 import { SALON_DOOR, SALON_DOOR_LEAF, salonPoint, salonRoom } from '#world/salon';
 
@@ -10,8 +11,8 @@ const room = salonRoom({ heightAt: () => 0 }),
 
 function setUp({ isOpen = true, v = -2, riding = false } = {}) {
   const you = salonPoint(MID_U, v),
-    g = { room, isOpen, you, riding },
-    door = new SalonDoor(g);
+    g = { room, door: SALON_DOOR, leaf: SALON_DOOR_LEAF, isOpen, you, riding },
+    door = new ShopDoor(g);
   const run = (s: number) => {
     for (let t = 0; t < s; t += STEP_S) door.update(STEP_S);
   };
@@ -92,5 +93,55 @@ describe("the salon's door", () => {
     const { door, run } = setUp({ isOpen: false, v: -10 });
     run(STEP_S);
     expect(door.collide(salonPoint(SALON_DOOR.toM + 0.3, SALON_DOOR_LEAF.v), 0.5)).toBe(false);
+  });
+});
+
+describe('where the police wait while you are in the salon (#2946)', () => {
+  const at = (u: number, v: number) => salonDoorstep(room, salonPoint(u, v));
+
+  it('is on Torget, just outside the door, wherever in the room you are', () => {
+    const door = at(1, 7)!;
+    expect(at(10, 1)).toEqual(door);
+    const { u, v } = inFrame(room, door.x, door.z, { u: 0, v: 0 });
+    expect(u).toBeCloseTo(MID_U);
+    expect(v).toBeLessThan(-0.5);
+    expect(v).toBeGreaterThan(-2);
+  });
+
+  it('is nowhere while you are outside it, the doorway included', () => {
+    expect(at(MID_U, -0.1)).toBeNull();
+    expect(at(-1, 4)).toBeNull(); // the rest of the long house
+    expect(at(5, 9)).toBeNull();
+  });
+});
+
+describe("the pizzeria's door", () => {
+  const pizzeria = pizzeriaRoom({ heightAt: () => 0 }),
+    midU = (PIZZERIA_DOOR.fromM + PIZZERIA_DOOR.toM) / 2;
+
+  it("swings open as you come up to it and shuts behind you, a barrier while shut, as the salon's", () => {
+    const you = pizzeriaPoint(midU, -10),
+      door = new ShopDoor({
+        room: pizzeria,
+        door: PIZZERIA_DOOR,
+        leaf: PIZZERIA_DOOR_LEAF,
+        isOpen: true,
+        you,
+        riding: false,
+      }),
+      run = (s: number) => {
+        for (let t = 0; t < s; t += STEP_S) door.update(STEP_S);
+      };
+    run(STEP_S);
+    expect(door.openShare).toBe(0);
+    const o = pizzeriaPoint(midU, PIZZERIA_DOOR_LEAF.v - 0.1);
+    expect(door.collide(o, 0.5)).toBe(true);
+    expect(inFrame(pizzeria, o.x, o.z).v).toBeCloseTo(PIZZERIA_DOOR_LEAF.v - PIZZERIA_DOOR_LEAF.thickM / 2 - 0.5);
+    Object.assign(you, pizzeriaPoint(midU, -1));
+    run(HUT_DOOR.swingS + STEP_S);
+    expect(door.openShare).toBe(1);
+    Object.assign(you, pizzeriaPoint(midU, 4)); // in, past it, and on to the machines
+    run(HUT_DOOR.swingS + STEP_S);
+    expect(door.openShare).toBe(0);
   });
 });

@@ -44,9 +44,19 @@ const REFUSED = {
   SAME_GUN: (name: string) => `You have this ${name} already.`,
   HAVE_IT: (name: string) => `You have ${name} already.`,
   BAG_FULL: 'No room for more ostkaka in your bag.',
+  NONE_IN_BAG: 'No ostkaka in your bag.',
+  DOWN: 'Not while you’re down.',
 } as const;
-/** why `drop` and `swap-gun` refuse */
-const DROP_REFUSAL = { AMOUNT: 'drop-amount', NO_FIT: 'build-does-not-fit' } as const;
+/** why `drop`, `swap-gun` and `eat-ostkaka` refuse */
+const DROP_REFUSAL = {
+  AMOUNT: 'drop-amount',
+  NO_FIT: 'build-does-not-fit',
+  FULL_HEALTH: 'full-health',
+  NO_OSTKAKA: 'no-ostkaka',
+  DOWN: 'down',
+} as const;
+/** the player command that eats a slice from your bag, which the bag screen and its quick key run */
+export const EAT_COMMAND = 'eat-ostkaka';
 /** the player command E runs on another build of a gun you own: yours for the one lying there */
 const SWAP_COMMAND = 'swap-gun';
 /** E's offer at another build of a gun you own; one object, as the prompt asks every frame */
@@ -87,6 +97,8 @@ export interface DropsDeps {
   roomForOstkaka(): boolean;
   /** puts an ostkaka in your bag, which has room */
   bagOstkaka(): void;
+  /** takes one ostkaka from your bag; false, and nothing taken, with none there */
+  takeOstkaka(): boolean;
   /** whether you own `item` already: a lost thing you carry is left lying */
   owns(item: string): boolean;
   /** puts a lost thing in your bag, to give back to whoever lost it */
@@ -281,10 +293,7 @@ export class Drops {
     const g = this.g;
     switch (d.kind) {
       case DropKind.HEALTH:
-        if (g.heartBack()) return `${OSTKAKA.name}: a heart back.`; // false outside a round, or with no heart lost
-        heal(g.health, OSTKAKA_HP);
-        g.drawHealth();
-        return `${OSTKAKA.name}. +${OSTKAKA_HP} health.`;
+        return this.eatSlice();
       case DropKind.MONEY:
         earn(g.wallet, d.kr);
         return '+' + fmtKr(d.kr);
@@ -308,6 +317,26 @@ export class Drops {
     }
   }
 
+  // what eating a slice does, off the ground or from your bag, and the line it says
+  private eatSlice(): string {
+    const g = this.g;
+    if (g.heartBack()) return `${OSTKAKA.name}: a heart back.`; // false outside a round, or with no heart lost
+    heal(g.health, OSTKAKA_HP);
+    g.drawHealth();
+    return `${OSTKAKA.name}. +${OSTKAKA_HP} health.`;
+  }
+
+  /** Eats a slice from your bag, refused at full health as on the ground: the player's `eat-ostkaka`. */
+  eatOstkaka(): string | Outcome {
+    const g = this.g;
+    if (g.health.hp <= 0) return refuse(DROP_REFUSAL.DOWN, REFUSED.DOWN); // knocked out in the arena, until you get up
+    if (g.health.hp >= HP_MAX) return refuse(DROP_REFUSAL.FULL_HEALTH, REFUSED.FULL_HEALTH);
+    if (!g.takeOstkaka()) return refuse(DROP_REFUSAL.NO_OSTKAKA, REFUSED.NONE_IN_BAG);
+    const line = this.eatSlice();
+    g.toast(line, LINE_S);
+    return line;
+  }
+
   // an ostkaka set out in the village goes in the bag, unless it's full
   private bagRefusal(): string | null {
     return this.g.roomForOstkaka() ? null : REFUSED.BAG_FULL;
@@ -317,8 +346,19 @@ export class Drops {
     return `${OSTKAKA.name}: in your bag.`;
   }
 
-  /** The dev console's `drop ostkaka|money [kr]|<weapon>`: lays one in front of you; and the player's `swap-gun`. */
+  /** The dev console's `drop ostkaka|money [kr]|<weapon>`: lays one in front of you; and the player's `swap-gun` and `eat-ostkaka`. */
   registerCommands(commands: Pick<Commands, 'register'>) {
+    commands.register(
+      EAT_COMMAND,
+      command({
+        help: 'eat an ostkaka from your bag to get health back',
+        details: `${OSTKAKA_HP} health, as one off the ground gives. Refused at full health.`,
+        examples: [EAT_COMMAND],
+        access: 'player',
+        args: [],
+        run: () => this.eatOstkaka(),
+      }),
+    );
     commands.register(
       SWAP_COMMAND,
       command({

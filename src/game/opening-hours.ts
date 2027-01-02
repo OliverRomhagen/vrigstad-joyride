@@ -33,10 +33,17 @@ export const KIOSK_HOURS: OpeningHours = { opensH: DAWN_H, closesH: 17 };
 export const KIOSK_NIGHT_HOURS: OpeningHours = { opensH: 18, closesH: DAWN_H };
 
 /**
- * When Permanenten, the hair salon on Torget (salon-door.ts), is open: a village salon's day, every day, as OpenStreetMap
+ * When Permanenten, the hair salon on Torget (shop-door.ts), is open: a village salon's day, every day, as OpenStreetMap
  * has no hours for it. Outside them its door is locked from outside and its lamps are out.
  */
 export const SALON_HOURS: OpeningHours = { opensH: 9, closesH: 18 };
+
+/**
+ * When Nya Gondola, the pizzeria by the main road, is open: 11:00 to 21:00 every day, the hours the listings give the real
+ * pizzeria there (Verona, Jönköpingsvägen 4) on most days. They differ on the rest, and one shuts it on Mondays; the game
+ * keeps one span for every day, as the salon does. Outside them its door is locked from outside and its lamps are out.
+ */
+export const PIZZERIA_HOURS: OpeningHours = { opensH: 11, closesH: 21 };
 
 // an hour as a Swede says it: 8 on the hour, 8.30 for half past
 const spokenHour = (h: number) => (Number.isInteger(h) ? String(h) : clockText(h).replace(/^0/, '').replace(':', '.'));

@@ -1,14 +1,20 @@
 <script lang="ts">
 // The inventory screen (#713): what you own, one item to a slot in a grid. A press on an item you can hold puts it in
-// your hands, a second press stows it. Draws what ../inventory-screen.svelte.ts says, and sends it what was pressed; the
+// your hands, a second press stows it; a press on an ostkaka eats one (#2819). Draws what ../inventory-screen.svelte.ts says, and sends it what was pressed; the
 // look follows the pause menu's.
 import CakeSlice from '@lucide/svelte/icons/cake-slice';
 import Fish from '@lucide/svelte/icons/fish';
 import Package from '@lucide/svelte/icons/package';
 import Recycle from '@lucide/svelte/icons/recycle';
-import type { Component } from 'svelte';
+import { type Component, tick } from 'svelte';
 import { CAT_TREAT } from '#game/cats';
-import { CLOSE_KEY, INVENTORY_KEY, type InventoryRow, type InventoryScreen } from '#game/inventory-screen.svelte';
+import {
+  CLOSE_KEY,
+  EAT_KEY,
+  INVENTORY_KEY,
+  type InventoryRow,
+  type InventoryScreen,
+} from '#game/inventory-screen.svelte';
 import { TOMBURK } from '#game/sim/cans';
 import { OSTKAKA } from '#game/sim/drops';
 import ScreenCard from './ScreenCard.svelte';
@@ -40,6 +46,7 @@ function nameOf(row: InventoryRow) {
 }
 
 function describe(row: InventoryRow) {
+  if (row.canEat) return `${nameOf(row)}: press to eat, or ${EAT_KEY.LABEL} in the game`;
   return row.isHeld ? `${nameOf(row)}: in your hands` : nameOf(row);
 }
 
@@ -49,9 +56,22 @@ function focus(id: string) {
 }
 
 // holding something that can't be held is refused by the command, whose answer shows under the grid
-function press(row: InventoryRow) {
-  if (row.isHeld) screen.stow();
+function press(row: InventoryRow, slot: HTMLElement) {
+  if (row.canEat) eat(slot);
+  else if (row.isHeld) screen.stow();
   else screen.hold(row.id);
+}
+
+// the last slice takes its slot with it: focus moves to the first one left, or the close button, not out of the screen
+async function eat(slot: HTMLElement) {
+  const card = slot.closest<HTMLElement>('[role="dialog"]');
+  screen.eat();
+  await tick();
+  if (slot.isConnected || !card) return;
+  const said = screen.note;
+  hovered = null; // a slot that is gone gets no pointerleave
+  focusFirst(card);
+  screen.note = said; // moving focus clears it, as a move of your own does
 }
 
 // the first item, or the close button, takes focus as the screen opens, so the keyboard starts inside it
@@ -81,9 +101,9 @@ function focusFirst(el: HTMLElement) {
         <button
           type="button"
           class={{ slot: true, held: row.isHeld }}
-          aria-label={nameOf(row)}
+          aria-label={row.canEat ? `Eat ${nameOf(row)}` : nameOf(row)}
           aria-pressed={row.canHold ? row.isHeld : undefined}
-          onclick={() => press(row)}
+          onclick={e => press(row, e.currentTarget)}
           onpointerenter={() => (hovered = row.id)}
           onpointerleave={() => (hovered = null)}
           onfocus={() => focus(row.id)}

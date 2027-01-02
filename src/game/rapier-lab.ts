@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import type { WorldData } from '#world/data';
 import { placementFeet } from '#world/furniture/bales';
-import { FURNITURE, type FurnitureKind, type FurnitureModelId } from '#world/furniture/definitions';
+import { type FurnitureKind, type FurnitureModelId, scaledSolids } from '#world/furniture/definitions';
 import type { FurniturePlacement } from '#world/furniture/placement';
 import type { PlotBoundaries } from '#world/mesh/plot-boundaries';
 import { FURNITURE_MODELS, type StreetFurniture } from '#world/mesh/street-furniture';
@@ -14,15 +14,18 @@ import { boxGeo, paintMat } from './render/models';
 import { PhysicsProps } from './render/physics-props';
 import { RangeGroundsMeshes } from './render/range-grounds';
 import { ShootingRangeMeshes } from './render/shooting-range';
-import { PhysicsWorld, type PhysicsWorldOptions, type PropSpec, type Rapier } from './sim/physics-world';
+import { PhysicsWorld, type PhysicsWorldOptions, type PropPose, type PropSpec, type Rapier } from './sim/physics-world';
 import { RANGE_GROUND_BOXES } from './sim/range-hills';
 import { type RapierRunDeps, runRapierWorld } from './sim/rapier-run';
 import { groundsBlocks, moverSpecs, rangeBlocks, targetSpecs } from './sim/shooting-range';
 import { FURNITURE_IMPACT, type ImpactMember, PANEL_IMPACT } from './sim/sounds/impacts';
 import type { YardLayout } from './skroten-yard';
 
-/** what a car can knock over, and what each weighs (kg) */
-const PROP_MASS_KG: Partial<Record<FurnitureKind, number>> = {
+const _q = new THREE.Quaternion();
+const _down = new THREE.Vector3();
+
+/** what a car can knock over, and what each weighs (kg): a kind with `solids` and no mass here has no body, and a car drives through it */
+export const PROP_MASS_KG: Partial<Record<FurnitureKind, number>> = {
   mailbox: 12,
   'mailbox-stand': 40,
   'wheelie-bin': 25,
@@ -39,6 +42,9 @@ const PROP_MASS_KG: Partial<Record<FurnitureKind, number>> = {
   'tennis-net': 45,
   'court-fence': 35,
   'ad-board': 18,
+  'bus-stop-sign': 25, // a steel pole in a foot cast in the ground
+  'bus-shelter': 300, // a steel frame and glass
+  'palm-planter': 600, // a concrete planter full of soil: it barely moves
 };
 /** a fence's panel between two posts, by its kind (kg): pickets on two rails, close boards, or chain-link and its top rail */
 const PANEL_MASS_KG: Partial<Record<BoundaryKind, number>> = {
@@ -135,6 +141,16 @@ export interface RapierLabState {
   wipeBoards(): void;
   /** whether prop i is a fence panel sight passes through (a picket or chain-link one), for the line of sight */
   seeThrough(i: number): boolean;
+  /**
+   * where the placement with id `placementId` lies, its foot and turn into `out`, once it has been knocked off its stand
+   * and until it is put back; false while it stands there. By id, as the builder's preview makes new placement objects:
+   * a knocked-over shelter's glass breaks where it lies
+   */
+  furnitureKnocked(placementId: string, out: PropPose): boolean;
+  /** the id of the street furniture that prop i is, null for a fence panel or a target: which shelter a shot met */
+  propPlacementId(i: number): string | null;
+  /** whether the street furniture with this placement id is knocked loose and not back on its stand: it then blocks no one on foot where it stood */
+  isPlacementLoose(id: string): boolean;
   /** raises the range's red flag while a round runs, or lowers it */
   raiseFlag(up: boolean): void;
 }
@@ -188,7 +204,7 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
       s = p.scale,
       heightM = size.heightM * s,
       isLamp = p.kind === 'street-lamp',
-      { solids } = FURNITURE[p.kind];
+      solids = scaledSolids(p.kind, s);
     placements.push(p);
     specs.push({
       // where it is drawn: a bale on a pyramid lies in the groove of those under it
@@ -214,15 +230,7 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
               massKg: massKg * LAMP_ARM_SHARE,
             },
           ]
-        : solids?.map(b => ({
-            x: b.x * s,
-            y: b.y * s - heightM / 2,
-            z: b.z * s,
-            hx: (b.widthM * s) / 2,
-            hy: (b.heightM * s) / 2,
-            hz: (b.depthM * s) / 2,
-            massKg: massKg / solids.length,
-          })),
+        : solids?.map(b => ({ ...b, y: b.y - heightM / 2, massKg: massKg / solids.length })),
       hollow: solids ? true : undefined,
     });
   }
@@ -389,5 +397,22 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
       i < drawnProps &&
       SEE_THROUGH_PANELS.has(g.fences.panels[panelByProp[i - furnitureProps]].kind),
     raiseFlag: up => grounds.raiseFlag(up),
+    furnitureKnocked: (placementId, out) => {
+      const i = specById.get(placementId);
+      if (i === undefined || run.failed || !world.isLoose(i)) return false;
+      // the body's pose is its middle's: its foot is half its height down its own up
+      world.drawnPose(i, 1, out);
+      _q.set(out.qx, out.qy, out.qz, out.qw);
+      _down.set(0, -specs[i].heightM / 2, 0).applyQuaternion(_q);
+      out.x += _down.x;
+      out.y += _down.y;
+      out.z += _down.z;
+      return true;
+    },
+    propPlacementId: i => (i >= 0 && i < furnitureProps ? placements[i].id : null),
+    isPlacementLoose: id => {
+      const i = specById.get(id);
+      return i !== undefined && world.isLoose(i);
+    },
   };
 }

@@ -1,10 +1,10 @@
 // The hair salon at Torget 11 (#2924), drawn once at load where world/salon.ts puts it: the frames of its shop window and
 // door in the beige house's front (render/landmarks.ts cuts the holes), the glass, and the room behind them with its
-// chairs, counter and wash basin, in the game's blocky style. A few meshes, one per material; no lights of its own (each
+// chairs, counter, wash basin and the staff's closet, in the game's blocky style. A few meshes, one per material; no lights of its own (each
 // light would rebuild every lit material on WebGPU), only lamps and walls that glow as it gets dark, while the salon keeps
 // its hours: outside them the lamps are out and the window is as dark as the other shops'. The door's leaf swings open
-// as salon-door.ts says. The room shows only
-// when the camera is near; from further off the window is a pane as the other shops' are.
+// as shop-door.ts says, its rails and stiles white as the shop window's, so it reads as a glass door against the dark
+// jambs. The room shows only when the camera is near; from further off the window is a pane as the other shops' are.
 //
 // The mirror on the back wall is a copy of the room behind it, flipped across the mirror's plane, sharing the geometry
 // and materials, with a copy of you in it (player-copy.ts), shown only while the camera is inside. Behind the back wall
@@ -28,12 +28,28 @@ import {
   SECOND_CHAIR,
   WAITING_CHAIRS_U,
 } from '#world/salon';
-import { col, LEGACY_LIGHT } from '#world/three-legacy';
+import { col } from '#world/three-legacy';
 import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
 import { boxGeo, mergeGeo, paintMat } from './models';
 import { PlayerCopy } from './player-copy';
-import { smooth } from './pose-blend';
+import {
+  type Box,
+  drawInRoomLight,
+  ROOM_GLOW as GLOW,
+  ROOM_GLOW_DAY as GLOW_DAY,
+  ROOM_GLOW_NIGHT as GLOW_NIGHT,
+  hangLeaf,
+  leafBoxes,
+  leafGlassPane,
+  pane,
+  ROOM_LAMP_OFF,
+  ROOM_LAMP_OFF_NIGHT_K,
+  ROOM_UNLIT_NIGHT_K,
+  roomFrame,
+  span,
+  swingLeaf,
+} from './room-kit';
 import { INK_CREASE_DEG } from './toon-style';
 import { WINDOW_GLASS } from './window-frames';
 
@@ -52,24 +68,7 @@ const HOUSE_BEHIND_M = 5;
 const SHOT_FROM = { u: 0.75, y: 1.45, v: 0.35 },
   FACE_Y_M = 1.35, // your face over the floor, sitting
   FACE_V_M = 0.08; // ahead of the chair's middle
-/** the warm glow the walls and lamps take on, by day (the shop's lights are on) and added at night (sRGB) */
-const GLOW = '#ffd9a0',
-  GLOW_DAY = 0.05,
-  GLOW_NIGHT = 0.06,
-  LAMP_OFF = '#b8b2a6', // a lamp's shade with the bulb out, by day: it darkens with the night, as nothing lights it
-  LAMP_OFF_NIGHT_K = 0.8, // how much of it the night takes
-  UNLIT_NIGHT_K = 0.85, // how much darker the room's paint is at night with its lamps out, in linear colour (about 60 % to the eye): its pale walls would read as lit
-  DAYLIGHT_NIGHT_K = 0.97; // how much of the daylight behind the mirror's window the night takes, in linear colour: less, and the mirror shows a bright window at midnight
-/** how far the door's leaf swings open, into the shop (rad): a quarter turn, against the front wall's inner side */
-const DOOR_OPEN_RAD = Math.PI / 2;
-/** the sky light while the camera is in the room, the shop's lamps on (r128 units, as daylight.ts's; sRGB colours): at
- * night it lights you as the room glows, by day the day's stronger light stays */
-const ROOM_FILL_I = 0.5 * LEGACY_LIGHT,
-  ROOM_FILL_SKY = col('#ffe6c4'),
-  ROOM_FILL_FLOOR = col('#6e5f4e');
-// the day's sky light, kept over a draw in the room's
-const _sky = new THREE.Color(),
-  _ground = new THREE.Color();
+const DAYLIGHT_NIGHT_K = 0.97; // how much of the daylight behind the mirror's window the night takes, in linear colour: less, and the mirror shows a bright window at midnight
 // the room's paints (sRGB)
 const WALL = '#e6dccd',
   SKIRTING = '#8c7a66',
@@ -90,20 +89,9 @@ const WALL = '#e6dccd',
   POSTER = '#d7c6a5',
   POSTER_INK = '#5f8287',
   MIRROR_SILVER = '#a9b6bd',
+  CLOSET = '#7f9088',
   LIT_PANE = '#ffd9a0',
   DAYLIGHT = '#d6e6ee';
-
-type Box = Parameters<typeof boxGeo>[0][number];
-/** A box from (u0, y0, v0) to (u1, y1, v1) in the room's frame, y over its floor (m). */
-const span = (u0: number, u1: number, y0: number, y1: number, v0: number, v1: number, k: string): Box => [
-  u1 - u0,
-  y1 - y0,
-  v1 - v0,
-  (u0 + u1) / 2,
-  (y0 + y1) / 2,
-  (v0 + v1) / 2,
-  k,
-];
 
 /** What the salon's meshes read from the rest of the game. */
 export interface SalonMeshDeps {
@@ -115,7 +103,7 @@ export interface SalonMeshDeps {
   player: THREE.Object3D;
   /** how dark it is outside, 0 by day to 1 at night (main.ts's `dark`) */
   nightLevel(): number;
-  /** how far the door is open, 0 shut to 1 (src/game/salon-door.ts) */
+  /** how far the door is open, 0 shut to 1 (src/game/shop-door.ts) */
   doorOpen(): number;
   /** the salon keeps its hours now, its lamps on (SALON_HOURS) */
   lightsOn(): boolean;
@@ -142,7 +130,7 @@ export class SalonMeshes {
   private readonly glass = col(WINDOW_GLASS);
   private readonly litPane = col(LIT_PANE);
   private readonly day = col(DAYLIGHT);
-  private readonly lampOff = col(LAMP_OFF);
+  private readonly lampOff = col(ROOM_LAMP_OFF);
   /** the room shows: the camera came inside SHOW_M and hasn't gone past HIDE_M */
   private near = false;
   /** the camera is in the room this frame, its mirror showing */
@@ -189,27 +177,13 @@ export class SalonMeshes {
     front.userData[INK_FLAG] = true;
     scene.add(front);
     this.front = front;
-    const leaf = mesh(boxGeo(leafBoxes()), paintMat),
-      leafGlass = mesh(leafGlassPane(), glassMat, false); // no shadow: it stands in the room's shade box
+    const leaf = mesh(boxGeo(leafBoxes(SALON_DOOR_LEAF, SALON_DOOR.headM, FRAME, BRASS)), paintMat),
+      leafGlass = mesh(leafGlassPane(SALON_DOOR_LEAF, SALON_DOOR.headM), glassMat, false); // no shadow: it stands in the room's shade box
     leafGlass.receiveShadow = false;
     leafGlass.renderOrder = 1;
-    const hinge = new THREE.Matrix4().makeTranslation(SALON_DOOR_LEAF.hingeU, 0, SALON_DOOR_LEAF.v),
-      hang = (parent: THREE.Object3D, leafMesh: THREE.Mesh, glassMesh: THREE.Mesh) => {
-        // the hinge placed once, in the room's frame (the scene updates no matrix that isn't marked); the leaf turns in it
-        const at = new THREE.Group();
-        at.matrixAutoUpdate = false;
-        at.matrix.copy(frame).multiply(hinge);
-        at.matrixWorldNeedsUpdate = true;
-        const turning = new THREE.Group(),
-          inked = new THREE.Group();
-        inked.userData[INK_FLAG] = true;
-        inked.add(leafMesh);
-        turning.add(inked, glassMesh);
-        at.add(turning);
-        parent.add(at);
-        this.leaves.push(turning);
-        return at;
-      };
+    const hang = (parent: THREE.Object3D, leafMesh: THREE.Mesh, glassMesh: THREE.Mesh) => {
+      this.leaves.push(hangLeaf(parent, frame, SALON_DOOR_LEAF, leafMesh, glassMesh));
+    };
     // with the room, near: from further off the doorway's pane hides it
     hang(this.inside, leaf, leafGlass);
     this.far = mesh(place(farPanes()), this.farMat, false);
@@ -314,12 +288,11 @@ export class SalonMeshes {
     this.mirrorPane.visible = !this.mirrored;
     const on = this.g.lightsOn();
     this.glowMat.emissive.copy(this.glow).multiplyScalar(on ? GLOW_DAY + GLOW_NIGHT * dark : 0);
-    this.glowMat.color.setScalar(on ? 1 : 1 - UNLIT_NIGHT_K * dark); // times the paint's vertex colours
+    this.glowMat.color.setScalar(on ? 1 : 1 - ROOM_UNLIT_NIGHT_K * dark); // times the paint's vertex colours
     if (on) this.lampMat.color.copy(this.glow).multiplyScalar(0.8 + 0.2 * dark);
-    else this.lampMat.color.copy(this.lampOff).multiplyScalar(1 - LAMP_OFF_NIGHT_K * dark);
+    else this.lampMat.color.copy(this.lampOff).multiplyScalar(1 - ROOM_LAMP_OFF_NIGHT_K * dark);
     this.farMat.color.copy(this.glass).lerp(this.litPane, on ? dark : 0);
-    const turn = DOOR_OPEN_RAD * smooth(this.g.doorOpen());
-    for (const l of this.leaves) l.rotation.y = turn; // the leaf's far end from −u round to +v: into the shop
+    for (const l of this.leaves) swingLeaf(l, this.g.doorOpen());
     this.daylightMat.color.copy(this.day).multiplyScalar(1 - DAYLIGHT_NIGHT_K * dark);
     if (mirrored) {
       // made again each time the camera comes in, and when something you wear or hold changed while it's in
@@ -349,28 +322,12 @@ export class SalonMeshes {
   }
 
   /**
-   * Draws with `draw`. While the camera is in the room, the world's sky light takes the room's warm fill for the draw, at
-   * least as strong as the day's, and gets the day's back after it, also when it throws: you are lit indoors at night as
-   * the room glows. Outside the salon's hours its lamps are out, and the draw keeps the day's light, or the night's. The same light rather than one of its own, as the garage's showroom does (render/showroom.ts lit):
-   * three builds each material's shader for the lights that light it, so a light more or less would rebuild them.
+   * Draws with `draw`, in the room's light while the camera is in the room (room-kit.ts drawInRoomLight). Outside the
+   * salon's hours its lamps are out, and the draw keeps the day's light, or the night's.
    */
   lit(draw: () => void) {
     if (!this.mirrored || !this.g.lightsOn()) return draw();
-    const { hemi } = this.g,
-      hemiI = hemi.intensity,
-      dark = this.g.nightLevel();
-    _sky.copy(hemi.color);
-    _ground.copy(hemi.groundColor);
-    hemi.intensity = Math.max(hemiI, ROOM_FILL_I);
-    hemi.color.lerp(ROOM_FILL_SKY, dark);
-    hemi.groundColor.lerp(ROOM_FILL_FLOOR, dark);
-    try {
-      draw();
-    } finally {
-      hemi.intensity = hemiI;
-      hemi.color.copy(_sky);
-      hemi.groundColor.copy(_ground);
-    }
+    drawInRoomLight(this.g.hemi, this.g.nightLevel(), draw);
   }
 
   /** Takes the salon out of the scene and frees what it made, each geometry and material once: the mirror's copies share
@@ -389,14 +346,6 @@ export class SalonMeshes {
     for (const m of materials) m.dispose();
     this.owned.length = 0;
   }
-}
-
-/** The room's frame as a matrix: its (u, y over the floor, v) to the world's (x, y, z). */
-function roomFrame(room: Room) {
-  // u along (cos a, sin a) and v along (−sin a, cos a): a turn of −a about y
-  return new THREE.Matrix4()
-    .makeTranslation(room.x, room.floorY, room.z)
-    .multiply(new THREE.Matrix4().makeRotationY(-room.angle));
 }
 
 // the window's frame and bars, the door's frame, and the step up to it
@@ -418,28 +367,6 @@ function frontBoxes(): Box[] {
     span(d0 - 0.1, d1 + 0.1, doorH, doorH + 0.1, out, inn, DOOR),
     span(d0, d1, -SALON_STEP_DOWN_M, 0, -0.45, inn, STEP),
   ];
-}
-
-// the door's leaf, shut, with its hinge at the origin and the leaf along −u: a glazed frame, its rails and stiles white as
-// the shop window's, so it reads as a glass door against the dark jambs, not as an open doorway
-function leafBoxes(): Box[] {
-  const { lengthM: l, thickM: t } = SALON_DOOR_LEAF,
-    { headM: doorH } = SALON_DOOR;
-  return [
-    span(-l, 0, 0.02, 0.4, -t / 2, t / 2, FRAME),
-    span(-l, 0, doorH - 0.25, doorH - 0.02, -t / 2, t / 2, FRAME),
-    span(-0.12, 0, 0.4, doorH - 0.25, -t / 2, t / 2, FRAME),
-    span(-l, -l + 0.12, 0.4, doorH - 0.25, -t / 2, t / 2, FRAME),
-    span(-l + 0.2, -l + 0.26, 1.02, 1.06, t / 2, t / 2 + 0.05, BRASS), // the handles, on the shop's side
-    span(-l + 0.2, -l + 0.26, 1.02, 1.06, -t / 2 - 0.05, -t / 2, BRASS), // and on Torget's
-  ];
-}
-
-// the leaf's glass, between its rails and stiles, in its middle: one plane, as the window's
-function leafGlassPane() {
-  const { lengthM: l } = SALON_DOOR_LEAF,
-    { headM: doorH } = SALON_DOOR;
-  return pane(-l + 0.12, -0.12, 0.4, doorH - 0.25, 0);
 }
 
 // the room's floor, its walls but the back one, its ceiling, and what stands in it
@@ -498,6 +425,19 @@ function roomBoxes(): Box[] {
       span(u - 0.24, u + 0.24, 0.48, 0.85, wv - 0.26, wv - 0.2, TEAL),
     );
   boxes.push(span(MAGAZINE_TABLE_U - 0.32, MAGAZINE_TABLE_U + 0.32, 0.42, 0.46, wv - 0.28, wv + 0.28, WOOD));
+  // the staff's closet in the back corner: two tall doors with a seam between, their knobs, and the Personal plate
+  const k = SALON_FURNITURE.closet,
+    mid = (k.u0 + k.u1) / 2,
+    face = k.v0 - 0.02;
+  boxes.push(
+    span(k.u0, k.u1, 0, k.hM, k.v0, k.v1, CLOSET),
+    span(k.u0 - 0.03, k.u1 + 0.03, k.hM, k.hM + 0.05, k.v0 - 0.03, k.v1, SKIRTING),
+    span(mid - 0.01, mid + 0.01, 0.05, k.hM - 0.05, face, k.v0, DARK),
+    span(mid - 0.09, mid - 0.05, 1, 1.12, face - 0.03, face, BRASS),
+    span(mid + 0.05, mid + 0.09, 1, 1.12, face - 0.03, face, BRASS),
+    span(mid - 0.28, mid + 0.28, 1.55, 1.71, face - 0.01, face, FRAME),
+    span(mid - 0.22, mid + 0.22, 1.61, 1.65, face - 0.015, face - 0.01, DARK),
+  );
   // the two barber chairs' seats, backs, headrests and arms, in leather
   for (const { u, v } of [BARBER_CHAIR, SECOND_CHAIR]) {
     const seat = SEAT_FLOOR_M + 0.1;
@@ -559,11 +499,6 @@ function chromeParts() {
 function lampBoxes(): Box[] {
   const { ceilingM: h, depthM: d } = SALON_SIZE;
   return [2.5, 5.5, 8.5].map(u => span(u - 0.6, u + 0.6, h - 0.04, h, d / 2 - 0.3, d / 2 + 0.3, GLOW));
-}
-
-// an upright pane across the frame's u from u0 to u1 and y0 to y1, at v
-function pane(u0: number, u1: number, y0: number, y1: number, v: number) {
-  return new THREE.PlaneGeometry(u1 - u0, y1 - y0).translate((u0 + u1) / 2, (y0 + y1) / 2, v);
 }
 
 // the window's glass

@@ -23,7 +23,11 @@ export type FurnitureKind =
   | 'rail-post'
   | 'tennis-net'
   | 'court-fence'
-  | 'ad-board';
+  | 'ad-board'
+  // at the bus stops (#3057)
+  | 'bus-shelter'
+  | 'bus-stop-sign'
+  | 'palm-planter';
 /** every model src/world/mesh/street-furniture.ts can build, so a misspelt id is a compile error */
 export type FurnitureModelId =
   | 'lamp-arm'
@@ -57,7 +61,10 @@ export type FurnitureModelId =
   | 'chain-link'
   | 'ad-board-red'
   | 'ad-board-blue'
-  | 'ad-board-green';
+  | 'ad-board-green'
+  | 'bus-shelter'
+  | 'bus-stop-sign'
+  | 'palm-planter';
 /** where a road or place is, for what furniture it gets; see context.ts */
 export type FurnitureContext = 'torget' | 'centre' | 'main' | 'residential' | 'outer' | 'path';
 /** osm: drawn where OpenStreetMap maps it; override: local knowledge in overrides.ts; procedural: a rule placed it */
@@ -101,6 +108,12 @@ export interface FurnitureDefinition {
    * all the way through its footprint: a car drives into a goal's mouth and is stopped by its net
    */
   solids?: readonly SolidBox[];
+  /**
+   * the glass panes that break on their own, each a box (m, model space, y from the ground to the box's middle), in a
+   * fixed order: a pane's number is its place in this list, and its id the placement's id and that number (paneId).
+   * They stop nothing by themselves: a car meets the frame's `solids`
+   */
+  panes?: readonly SolidBox[];
 }
 
 export interface SolidBox {
@@ -110,6 +123,28 @@ export interface SolidBox {
   widthM: number;
   heightM: number;
   depthM: number;
+}
+
+/** A solid box at a placement's scale, in the placement's own frame: its middle (m, y from the foot) and half sizes (m). */
+export interface ScaledSolid {
+  x: number;
+  y: number;
+  z: number;
+  hx: number;
+  hy: number;
+  hz: number;
+}
+
+/** The solids of furniture of `kind` at `scale`, in its own frame, or undefined for a kind solid all through. */
+export function scaledSolids(kind: FurnitureKind, scale: number): ScaledSolid[] | undefined {
+  return FURNITURE[kind].solids?.map(b => ({
+    x: b.x * scale,
+    y: b.y * scale,
+    z: b.z * scale,
+    hx: (b.widthM * scale) / 2,
+    hy: (b.heightM * scale) / 2,
+    hz: (b.depthM * scale) / 2,
+  }));
 }
 
 /** A goal's inside width and height, how far back its net reaches at the ground and at the crossbar, and its posts' thickness (m). */
@@ -159,6 +194,85 @@ const panel = (widthM: number, heightM: number, depthM: number) => ({
 /** the length of a panel of the rail, the fences and the boards (m) */
 export const PITCH_PANEL_M = 3;
 export const SHELTER = { widthM: 5, depthM: 1.4, heightM: 2.1, wallM: 0.08 } as const;
+/** a busskur: its footprint is its roof's, which reaches `roofOverM` past the glass back and ends over its open front, +z (m) */
+export const BUS_SHELTER = {
+  widthM: 4.2,
+  depthM: 1.6,
+  heightM: 2.5,
+  roofOverM: 0.35,
+  frameM: 0.07,
+  roofM: 0.09,
+  /** the glass stands this far above the ground, and stops this far under the roof (m) */
+  glassFootM: 0.1,
+  glassTopGapM: 0.15,
+  glassM: 0.02,
+} as const;
+/** the panels a shelter's glass back is split into, of one width, with a post of the frame between each two */
+export const BUS_SHELTER_BACK_PANELS = 3;
+/**
+ * A shelter's glass, each pane broken and mended on its own, numbered so (its number is the last part of its id,
+ * paneId): 0 to BUS_SHELTER_BACK_PANELS − 1 the back's panels from the left (−x) to the right, between the corner
+ * posts and the posts between them, then each end from the back post to the front one, the left (−x) and the right.
+ */
+export const BUS_SHELTER_PANES: readonly SolidBox[] = (() => {
+  const {
+      widthM: w,
+      depthM: d,
+      heightM: h,
+      roofOverM: over,
+      frameM: t,
+      roofM,
+      glassFootM,
+      glassTopGapM,
+      glassM,
+    } = BUS_SHELTER,
+    back = -d / 2 + t / 2,
+    front = d / 2 - over - t / 2, // the front posts, under the roof
+    tall = h - roofM - glassFootM - glassTopGapM,
+    y = glassFootM + tall / 2,
+    end = (side: number) => ({
+      x: (side * (w - t)) / 2,
+      y,
+      z: (back + front) / 2,
+      widthM: glassM,
+      heightM: tall,
+      depthM: front - back - t,
+    }),
+    n = BUS_SHELTER_BACK_PANELS,
+    // between the corner posts, less a post between each two panels
+    panelM = (w - 2 * t - (n - 1) * t) / n,
+    panels = Array.from({ length: n }, (_, k) => ({
+      x: -w / 2 + t + panelM / 2 + k * (panelM + t),
+      y,
+      z: back,
+      widthM: panelM,
+      heightM: tall,
+      depthM: glassM,
+    }));
+  return [...panels, end(-1), end(1)];
+})();
+/** a stop's sign, JLT's white plate with its red band (`bandH`) on the pole's top, as tall as the plate's top (m) */
+export const BUS_STOP_SIGN = {
+  heightM: 2.8,
+  plateW: 0.45,
+  plateH: 0.6,
+  plateD: 0.06,
+  bandH: 0.14,
+  poleR: 0.03,
+} as const;
+/** a windmill palm in a concrete planter, in a collar of clipped shrubs, as JLT's stop in Brandstorp has two (m) */
+export const PALM_PLANTER = {
+  baseM: 0.9,
+  baseH: 0.55,
+  collarR: 0.6,
+  collarH: 0.7,
+  trunkH: 1.7,
+  leafM: 0.95,
+  /** every other fan tips up this much from level, the rest as much down (rad) */
+  leafTilt: 0.35,
+} as const;
+/** how high the palm's trunk ends, in its collar's top part (m) */
+export const PALM_TOP_M = PALM_PLANTER.baseH + PALM_PLANTER.collarH * 0.6 + PALM_PLANTER.trunkH;
 /** what a pitch's furniture is checked by; it is hand-placed (tallasen.ts), so it only keeps generated things off itself */
 const PITCH_SIDE = {
   clearanceM: 0.2,
@@ -367,6 +481,87 @@ export const FURNITURE: Readonly<Record<FurnitureKind, FurnitureDefinition>> = {
   'tennis-net': { kind: 'tennis-net', modelId: 'tennis-net', ...PITCH_SIDE, ...panel(12.8, 1.07, 0.08) },
   'court-fence': { kind: 'court-fence', modelId: 'court-fence', ...PITCH_SIDE, ...panel(PITCH_PANEL_M, 2.4, 0.08) },
   'ad-board': { kind: 'ad-board', modelId: 'ad-board-red', ...PITCH_SIDE, ...panel(PITCH_PANEL_M, 0.8, 0.1) },
+  // #3057: a mapped shelter stands where OSM has it; a car is stopped by its back and ends, and can drive in at the front
+  'bus-shelter': {
+    kind: 'bus-shelter',
+    modelId: 'bus-shelter',
+    widthM: BUS_SHELTER.widthM,
+    depthM: BUS_SHELTER.depthM,
+    heightM: BUS_SHELTER.heightM,
+    clearanceM: 0.6,
+    carriagewayClearanceM: 1,
+    treeClearanceM: 1.5,
+    dedupeRadiusM: 6,
+    junctionKeepM: 0,
+    maxSlopeDeg: 10,
+    solids: [
+      ...[-1, 1].map(side => ({
+        x: (side * (BUS_SHELTER.widthM - BUS_SHELTER.frameM)) / 2,
+        y: BUS_SHELTER.heightM / 2,
+        z: -BUS_SHELTER.roofOverM / 2,
+        widthM: BUS_SHELTER.frameM,
+        heightM: BUS_SHELTER.heightM,
+        depthM: BUS_SHELTER.depthM - BUS_SHELTER.roofOverM,
+      })),
+      {
+        x: 0,
+        y: BUS_SHELTER.heightM / 2,
+        z: (BUS_SHELTER.frameM - BUS_SHELTER.depthM) / 2,
+        widthM: BUS_SHELTER.widthM,
+        heightM: BUS_SHELTER.heightM,
+        depthM: BUS_SHELTER.frameM,
+      },
+    ],
+    panes: BUS_SHELTER_PANES,
+  },
+  // its disc faces along the road, +z, for a bus coming either way
+  'bus-stop-sign': {
+    kind: 'bus-stop-sign',
+    modelId: 'bus-stop-sign',
+    widthM: BUS_STOP_SIGN.plateW,
+    depthM: 0.12, // the timetable round the pole
+    heightM: BUS_STOP_SIGN.heightM,
+    clearanceM: 0.4,
+    carriagewayClearanceM: 0.4,
+    treeClearanceM: 1,
+    dedupeRadiusM: 3,
+    junctionKeepM: 0,
+    maxSlopeDeg: 20,
+    solids: [
+      {
+        x: 0,
+        y: BUS_STOP_SIGN.heightM / 2,
+        z: 0,
+        widthM: 2 * BUS_STOP_SIGN.poleR,
+        heightM: BUS_STOP_SIGN.heightM,
+        depthM: 2 * BUS_STOP_SIGN.poleR,
+      },
+    ], // the pole
+  },
+  // placed by hand beside a shelter (bus-stops.ts); the planter and its shrubs stop a car, the palm above them doesn't
+  'palm-planter': {
+    kind: 'palm-planter',
+    modelId: 'palm-planter',
+    widthM: 2 * PALM_PLANTER.leafM, // the fans' spread, over the planter
+    depthM: 2 * PALM_PLANTER.leafM,
+    heightM: PALM_TOP_M + PALM_PLANTER.leafM * Math.sin(PALM_PLANTER.leafTilt),
+    clearanceM: 0.4,
+    carriagewayClearanceM: 0.6,
+    treeClearanceM: 1,
+    dedupeRadiusM: 2,
+    junctionKeepM: 0,
+    maxSlopeDeg: 10,
+    solids: [
+      {
+        x: 0,
+        y: (PALM_PLANTER.baseH + PALM_PLANTER.collarH) / 2,
+        z: 0,
+        widthM: 2 * PALM_PLANTER.collarR,
+        heightM: PALM_PLANTER.baseH + PALM_PLANTER.collarH,
+        depthM: 2 * PALM_PLANTER.collarR,
+      },
+    ],
+  },
 };
 /** where a utility pole's three wires hang (m, model space): over the crossarm's ends and the pole's top */
 export const POLE_WIRES: readonly { y: number; z: number }[] = [

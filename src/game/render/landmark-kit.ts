@@ -90,6 +90,41 @@ const paint = (k: Paint) => {
   return c;
 };
 
+/** A hole in a wall for cellsAround: from `s0` to `s1` along it and `y0` to `y1` up it (m). */
+export interface WallHole {
+  s0: number;
+  s1: number;
+  y0: number;
+  y1: number;
+}
+
+/**
+ * A wall from `s0` to `s1` and `y0` to `y1` round its holes, as a grid cut at every hole's edges without the cells inside
+ * one, each [s0, s1, y0, y1]: the cells share their corners, so the ink draws no line between them. A cut stays within the
+ * wall's ends, so a hole reaching past them (a doorway through the plinth) adds no row out there.
+ */
+export function cellsAround(s0: number, s1: number, y0: number, y1: number, holes: readonly WallHole[]) {
+  const cuts = (lo: number, hi: number, inner: number[]) =>
+      [...new Set([lo, hi, ...inner.map(c => Math.min(hi, Math.max(lo, c)))])].sort((a, b) => a - b),
+    ss = cuts(
+      s0,
+      s1,
+      holes.flatMap(h => [h.s0, h.s1]),
+    ),
+    ys = cuts(
+      y0,
+      y1,
+      holes.flatMap(h => [h.y0, h.y1]),
+    ),
+    cells: [number, number, number, number][] = [];
+  for (let i = 1; i < ss.length; i++)
+    for (let j = 1; j < ys.length; j++) {
+      const [a, b, c, d] = [ss[i - 1], ss[i], ys[j - 1], ys[j]];
+      if (!holes.some(h => h.s0 <= a && b <= h.s1 && h.y0 <= c && d <= h.y1)) cells.push([a, b, c, d]);
+    }
+  return cells;
+}
+
 export class LandmarkModel {
   readonly positions: number[] = [];
   readonly colours: number[] = [];
@@ -260,22 +295,13 @@ export class LandmarkModel {
       // their corners, so the ink draws no line between them. A cut stays within the wall's ends: a hatch reaching below its
       // foot (a doorway through the plinth) or past its eave adds no row out there
       const hs = look.hatches?.filter(o => o.side === side) ?? [],
-        cuts = ([lo, hi]: [number, number], inner: number[]) =>
-          [...new Set([lo, hi, ...inner.map(c => Math.min(hi, Math.max(lo, c)))])].sort((a, b) => a - b),
-        ss = cuts(
-          [s0, s1],
-          hs.flatMap(h => [h.s0, h.s1]),
-        ),
-        ys = cuts(
-          [foot, eave],
-          hs.flatMap(h => [base + h.y0, base + h.y1]),
-        ),
-        cut = (a: number, b: number, c: number, d: number) =>
-          hs.some(h => h.s0 <= a && b <= h.s1 && base + h.y0 <= c && d <= base + h.y1),
-        pieces = ss
-          .slice(1)
-          .flatMap((b, i) => ys.slice(1).map((d, j) => [ss[i], b, ys[j], d] as const))
-          .filter(([a, b, c, d]) => !cut(a, b, c, d));
+        pieces = cellsAround(
+          s0,
+          s1,
+          foot,
+          eave,
+          hs.map(h => ({ s0: h.s0, s1: h.s1, y0: base + h.y0, y1: base + h.y1 })),
+        );
       for (const [a, b, c, d] of pieces)
         this.quad(look.wall, w.normal, w.at(a, c, 0), w.at(b, c, 0), w.at(b, d, 0), w.at(a, d, 0));
       if (isGable)

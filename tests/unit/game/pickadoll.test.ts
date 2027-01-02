@@ -7,6 +7,7 @@ import { AMMOS, AmmoId } from '#game/sim/ammo';
 import { FIGHTER, isUtslagen, newFighter, Team } from '#game/sim/fighter';
 import { GUN_BUILDS, GunMuzzle } from '#game/sim/gun-builds';
 import { countOf, give, hold, Items, newInventory } from '#game/sim/inventory';
+import { NOISE_RADIUS_M, NoiseKind, NoiseSource } from '#game/sim/senses';
 import { downJoltMsOf, HitKind, knockbackOf, WEAPONS, WeaponId } from '#game/sim/shots';
 import { SHOVEL } from '#game/sim/shovel';
 import { newGameState } from '#game/state';
@@ -746,6 +747,35 @@ function shooting(deps: Partial<PickadollDeps> = {}) {
   return { ...w, recoilBody, steps };
 }
 
+describe('what your shot sounds like to those around', () => {
+  beforeEach(() => {
+    vi.stubGlobal('document', { createElement: element });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    // Tysta Tora is Kaparen's own, in the Älgstudsare's place
+    [WeaponId.TYSTA_TORA, NoiseKind.QUIET_SHOT, [{ weapon: WeaponId.TYSTA_TORA, replaces: WeaponId.ALGSTUDSARE }]],
+    [WeaponId.ALGSTUDSARE, NoiseKind.SHOT, []],
+  ])('raises one noise for a shot of %s: %s', (weapon, kind, ownWeapons) => {
+    const raise = vi.fn(),
+      { p, pull, steps } = shooting({ noises: { raise }, ownWeapons });
+    p.borrow(weapon);
+    steps(2); // the weapons wait a frame after Start
+    pull();
+    steps(1);
+    expect(raise).toHaveBeenCalledExactlyOnceWith(
+      expect.any(Number),
+      expect.any(Number),
+      NOISE_RADIUS_M[kind],
+      kind,
+      NoiseSource.PLAYER,
+    );
+  });
+});
+
 describe('your body and your shots on foot', () => {
   beforeEach(() => {
     vi.stubGlobal('document', { createElement: element });
@@ -814,5 +844,162 @@ describe('your body and your shots on foot', () => {
     driving.steps(1);
     expect(driving.p.state.fired).toBe(1);
     expect(driving.recoilBody).not.toHaveBeenCalled();
+  });
+});
+
+describe('a shot at a bus shelter whose glass is out (#3057)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('document', { createElement: element });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // a gegga landing on prop `target`: prop 0 is the shelter 'osm:1', whose pane at the hit is out, prop 1 a bin.
+  // Returns how many times it knocked the prop it landed on
+  function landOnProp(target: number, brokeOnTheWay: string | null = null) {
+    const knockProp = vi.fn(),
+      { p } = weapons({
+        physics: { knockProp, isTarget: () => false, isLoose: () => false },
+        glass: { shot: () => null, brokenPaneAt: () => (target === 0 ? 'osm:1' : null) },
+        propPlacementId: (i: number) => (i === 0 ? 'osm:1' : 'osm:bin'),
+      });
+    const shot = {
+        x: 0,
+        y: 1,
+        z: -10,
+        vx: 0,
+        vy: 0,
+        vz: -60,
+        ageS: 0.2,
+        bounced: 0,
+        lifeS: 0.2,
+        lying: false,
+        weapon: WEAPONS.findIndex(w => w.id === WeaponId.PICKADOLL),
+        ammo: AMMOS.findIndex(a => a.id === AmmoId.GEGGA),
+        seed: 1,
+        from: null,
+        sizeK: 1,
+        isMine: true,
+        isCrime: true,
+        fromToy: false,
+        hitsPlanes: false,
+        isTracer: false,
+      },
+      hit = {
+        kind: HitKind.PROP,
+        x: 0,
+        y: 1,
+        z: -10,
+        nx: 0,
+        ny: 0,
+        nz: 1,
+        dx: 0,
+        dz: -1,
+        target,
+        fliesOn: false,
+        wentOff: false,
+        reLocked: false,
+      };
+    // what the frame's flight found on its way this step: the shelter whose pane it broke, or none
+    (p as unknown as { glassPlacement: string | null }).glassPlacement = brokeOnTheWay;
+    // land is private: what a shot does once it meets something, which only a whole frame of flying shots would reach
+    (p as unknown as { land(s: typeof shot, h: typeof hit): void }).land(shot, hit);
+    return knockProp.mock.calls.length;
+  }
+
+  // Your Älgstudsare fired east through the real frame of flying shots, at a shelter's frame across its way at x = 5,
+  // from 0.2 m to 2.2 m up (prop 0, 'osm:1'), and a bin behind it at x = 10 (prop 1). `pane` is the pane in the frame:
+  // out from the start, whole till the shot breaks it on its way, or whole and left so. Returns what the shot knocked
+  function fireAtShelter(pane: 'out' | 'breaks' | 'whole') {
+    let isOut = pane === 'out';
+    const knockProp = vi.fn(),
+      wall = (x: number, prop: number) => ({ x, prop }),
+      walls = [wall(5, 0), wall(10, 1)],
+      castSegment = (
+        x0: number,
+        y0: number,
+        z0: number,
+        x1: number,
+        y1: number,
+        z1: number,
+        _skip: unknown,
+        out: Record<string, unknown>,
+      ) => {
+        for (const w of walls) {
+          if (!(x0 < w.x && x1 >= w.x)) continue;
+          const t = (w.x - x0) / (x1 - x0),
+            y = y0 + (y1 - y0) * t;
+          if (y < 0.2 || y > 2.2) continue;
+          Object.assign(out, {
+            kind: HitKind.PROP,
+            x: w.x,
+            y,
+            z: z0 + (z1 - z0) * t,
+            nx: -1,
+            ny: 0,
+            nz: 0,
+            car: null,
+            person: null,
+            prop: w.prop,
+            block: -1,
+          });
+          return true;
+        }
+        return false;
+      },
+      near = (x: number) => Math.abs(x - 5) < 0.1,
+      { p, pull, steps } = shooting({
+        physics: {
+          castSegment,
+          knockProp,
+          isTarget: () => false,
+          isLoose: () => false,
+          moversNow() {},
+          boardsNow() {},
+        } as unknown as PickadollDeps['physics'],
+        glass: {
+          // the pane breaks under a shot whose way this step crosses it
+          shot: (ax: number, _ay: number, _az: number, bx: number) => {
+            if (pane !== 'breaks' || isOut || !(ax < 5 && bx >= 4.95)) return null;
+            isOut = true;
+            return 'osm:1';
+          },
+          brokenPaneAt: (x: number) => (isOut && near(x) ? 'osm:1' : null),
+          paneAt: (x: number) => (near(x) ? 'osm:1' : null),
+        },
+        propPlacementId: (i: number) => (i === 0 ? 'osm:1' : 'osm:bin'),
+        holdPicture() {},
+        targetMesh: () => null,
+        meshOf: () => null,
+      } as unknown as Partial<PickadollDeps>);
+    p.borrow(WeaponId.ALGSTUDSARE);
+    steps(2); // the weapons wait a frame after Start
+    pull();
+    steps(60);
+    expect(p.state.fired).toBe(1);
+    return knockProp.mock.calls.map(c => c[0]);
+  }
+
+  it('flies on through the frame where a pane is out, in the frame of flying shots, to what lies beyond', () => {
+    expect(fireAtShelter('out')).toEqual([1]); // the bin, not the shelter
+  });
+
+  it('flies on through a pane it breaks on the same step', () => {
+    expect(fireAtShelter('breaks')).toEqual([1]);
+  });
+
+  it('is stopped by the frame where the pane stays whole', () => {
+    expect(fireAtShelter('whole')).toEqual([0]);
+  });
+
+  it('goes through the opening where a pane is out: the shelter stays standing', () => {
+    expect(landOnProp(0)).toBe(0);
+  });
+
+  it('leaves the shelter whose pane it broke on its way standing, and knocks anything else it lands on', () => {
+    expect(landOnProp(0, 'osm:1')).toBe(0);
+    expect(landOnProp(1)).toBe(1);
+    expect(landOnProp(1, 'osm:1')).toBe(1); // the pane it broke was the shelter's, not the bin's
   });
 });

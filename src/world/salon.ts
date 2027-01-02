@@ -7,7 +7,7 @@ import type { StandingSolid } from './buildings';
 import type { Poi, WorldData } from './data';
 import type { Heightfield } from './heightfield';
 import { landmarkPoint, TORGET_9 } from './landmarks';
-import { type Room, RoomWall } from './rooms';
+import { type DoorLeaf, type Room, RoomWall } from './rooms';
 import { TradeWord } from './sign-names';
 import { SIGN_DEPTH_M, type Sign, SignFace, SignLayout, TradeMark } from './signage';
 
@@ -22,12 +22,13 @@ export const SALON_SIZE = { widthM: 11, depthM: 8, ceilingM: 2.8 } as const;
 export const SALON_WINDOW = { fromM: 0.8, toM: 7.2, sillM: 0.8, headM: 2.4 } as const;
 /** the door in the front wall (m), along it, and its head over the floor */
 export const SALON_DOOR = { fromM: 7.6, toM: 8.8, headM: 2.2 } as const;
-/**
- * The door's leaf (m, in the room's frame): hinged on the doorway's east side, just inside the front wall, `lengthM` long
- * and `thickM` thick, a few centimetres wider than the doorway each side, over the frame, so no glow shows past it at night. Shut, it lies across the doorway along u, at v from `v - thickM / 2` to `v + thickM / 2`; it opens
- * into the shop, towards +v, a quarter turn. Drawn by render/salon.ts, a barrier while shut (src/game/salon-door.ts).
- */
-export const SALON_DOOR_LEAF = { hingeU: SALON_DOOR.toM + 0.03, v: 0.1, thickM: 0.06, lengthM: 1.26 } as const;
+/** The door's glazed leaf (m, in the room's frame), hinged on the doorway's east side (rooms.ts DoorLeaf). */
+export const SALON_DOOR_LEAF = {
+  hingeU: SALON_DOOR.toM + 0.03,
+  v: 0.1,
+  thickM: 0.06,
+  lengthM: 1.26,
+} as const satisfies DoorLeaf;
 /** the doorway's stone step reaches this far under the floor (m), down past the ground outside, closing the hole under it */
 export const SALON_STEP_DOWN_M = 0.4;
 /** the floor stands this far over the highest ground under the room (m), so no terrain shows through it */
@@ -53,6 +54,8 @@ export const SALON_FURNITURE = {
   shelf: { u0: 2.2, u1: 6.8, v0: 7.65, v1: 8, hM: 0.8 },
   /** the three waiting chairs and the magazine table, in a row under the window, their backs to it */
   waiting: { u0: 1.1, u1: 4.6, v0: 0.15, v1: 0.95, hM: 0.85 },
+  /** the staff's closet in the back corner east of the basin, marked Personal: it opens the character picker (#2925) */
+  closet: { u0: 9.8, u1: 10.8, v0: 7.45, v1: 8, hM: 2.1 },
 } as const;
 /** the waiting chairs' middles along the window (m, u), and the magazine table's */
 export const WAITING_CHAIRS_U = [1.5, 2.3, 3.1] as const;
@@ -109,6 +112,10 @@ export function salonSolids(): StandingSolid[] {
 
 /** Where you stand to sit down in the barber chair, and stand up again: beside it, in the aisle, facing into the shop. */
 export const CHAIR_SIDE = { u: BARBER_CHAIR.u + 0.85, v: BARBER_CHAIR.v - 0.3 } as const;
+/** Where E opens the closet (m, in the room's frame): in front of its doors, clear of the side wall and the basin. */
+export const CLOSET_FRONT = { u: 10.2, v: 6.6 } as const;
+/** The heading that faces out of the shop, towards the front wall (−v): your back to the closet. */
+export const SALON_FACING_FRONT = TORGET_9.angle;
 /** Where the frisor mode stands you: in the aisle behind the barber chair, facing it and the mirror. */
 export const CHAIR_BEHIND = { u: BARBER_CHAIR.u, v: BARBER_CHAIR.v - 1.15 } as const;
 

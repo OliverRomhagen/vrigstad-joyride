@@ -10,6 +10,7 @@ import {
   type Paint,
   paintedBoxes,
   partOf,
+  SWIMMER,
 } from '#game/render/person-body';
 
 const paint: Paint = {
@@ -85,5 +86,23 @@ describe('an arm cut at the elbow', () => {
       [expect.closeTo(-0.55 + ELBOW_M), '#000', undefined],
       [expect.closeTo(-0.4 + ELBOW_M), '#f00', taper],
     ]);
+  });
+});
+
+describe('the swimmer (#2602)', () => {
+  it("has the box person's joints and body, bare arms, and bare legs below short trunks", () => {
+    for (const part of BOX_PERSON) expect(partOf(SWIMMER, part.name).pivot).toEqual(part.pivot);
+    expect(partOf(SWIMMER, BodyPartName.BODY)).toEqual(partOf(BOX_PERSON, BodyPartName.BODY)); // a swimsuit, or bare in the skin's colour
+    for (const name of [BodyPartName.LEFT_ARM, BodyPartName.RIGHT_ARM])
+      for (const b of partOf(SWIMMER, name).boxes) expect(b[6]).toBe(LookSlot.SKIN);
+    for (const name of [BodyPartName.LEFT_LEG, BodyPartName.RIGHT_LEG]) {
+      const [trunks, ...bare] = partOf(SWIMMER, name).boxes;
+      expect(trunks[6]).toBe(LookSlot.PANTS);
+      expect(trunks[4] + trunks[1] / 2).toBeCloseTo(0); // from the hip
+      expect(trunks[1]).toBeLessThanOrEqual(0.25);
+      for (const b of bare) expect(b[6]).toBe(LookSlot.SKIN);
+      const bottom = Math.min(...partOf(SWIMMER, name).boxes.map(b => b[4] - b[1] / 2));
+      expect(bottom).toBeCloseTo(-0.8); // to the ground, as the box person's
+    }
   });
 });

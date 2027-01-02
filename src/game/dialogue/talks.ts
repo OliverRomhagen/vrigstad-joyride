@@ -1,7 +1,8 @@
 // Talking to a named character (#719): the one conversation going on now, whoever it is with. E beside someone starts
 // theirs (pastorn.ts for Pastorn); their line shows in their bubble, your answers on the menu plate, and `answer` (the
-// number keys) gives one. A character is a `Talker`: their `Conversation` (data, dialogue/pastorn.ts), who speaks it,
-// and what they remember of you, so a second character needs a second conversation and a body, not a second runner.
+// number keys) gives one. A character is a `Talker`: their `Conversation` (data, dialogue/pastorn.ts) and who speaks
+// it, so a second character needs a second conversation and a body, not a second runner. What they remember of you is
+// yours, not theirs (memories.ts), by conversation id.
 //
 // Plain data and rules, no DOM: main.ts shows the answers on the menu plate.
 import { command, int } from '#game/command-args';
@@ -16,9 +17,9 @@ import {
   type Facts,
   openTalk,
   type TalkContext,
-  type TalkMemory,
   type TalkStep,
 } from './conversation';
+import type { TalkMemories } from './memories';
 
 /** the menu plate's kind while a conversation's answers show (menu.ts) */
 export const TALK_MENU_KIND = 'talk';
@@ -44,8 +45,6 @@ export interface Talker {
   readonly speaker: Speaker;
   /** their name: the menu plate's title, and before their line in the console */
   readonly name: string;
-  /** what they remember of you between conversations */
-  readonly memory: TalkMemory;
   /** whether the conversation can go on: you are on foot and still near them. The menu plate closes it when not */
   stillHere(): boolean;
 }
@@ -56,6 +55,8 @@ export interface TalksDeps {
   facts: Facts;
   /** a seeded roll, 0 … 1, for which of a set of lines is said */
   roll(): number;
+  /** what each character remembers of you, saved between visits */
+  memories: Pick<TalkMemories, 'of' | 'keep'>;
   speech: Pick<Speech, 'say' | 'hush'>;
   /** shows the answers you can give to `talk`, from `who` (the menu plate), or closes them with null */
   show(talk: TalkStep | null, who: Talker): void;
@@ -93,7 +94,7 @@ export class Talks {
   }
 
   private context(who: Talker): TalkContext {
-    return { facts: this.g.facts, memory: who.memory, roll: this.g.roll };
+    return { facts: this.g.facts, memory: this.g.memories.of(who.conversation.id), roll: this.g.roll };
   }
 
   // they say their line, and the answers show, the line up for as long as they do; with none to give it ends on their
@@ -111,6 +112,7 @@ export class Talks {
   start(who: Talker): string {
     if (this.talk) this.end(); // the one before, if a screen closed it this step
     const talk = openTalk(who.conversation, this.context(who));
+    this.g.memories.keep(); // you have met
     this.reach(who, talk);
     return talk ? `${who.name}: ”${talk.said.sv}”` : `${who.name} says nothing.`;
   }
@@ -122,6 +124,7 @@ export class Talks {
     if (!who || !talk) return nobody();
     const reply = answerTalk(who.conversation, talk, n - 1, this.context(who));
     if (!reply) return refuse(TALK_REFUSAL.NO_SUCH_ANSWER, `There is no answer ${n}.`);
+    this.g.memories.keep(); // its flags, before its command runs
     const ran = reply.answer.run === undefined ? null : this.g.run(reply.answer.run);
     const next = reply.next(ran !== null && !ran.ok);
     this.reach(who, next);

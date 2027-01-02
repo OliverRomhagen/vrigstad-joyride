@@ -27,6 +27,19 @@ export interface RoomDoor {
 }
 
 /**
+ * A door's leaf (m, in the room's frame): hinged at u `hingeU`, on its doorway's +u side just inside the front wall,
+ * `lengthM` long and `thickM` thick, a few centimetres wider than the doorway each side, over its frame, so no glow shows
+ * past it at night. Shut, it lies across the doorway towards −u, at v from `v - thickM / 2` to `v + thickM / 2`; it opens
+ * into the room, towards +v, a quarter turn. A barrier while shut (game/shop-door.ts), drawn by render/room-kit.ts.
+ */
+export interface DoorLeaf {
+  hingeU: number;
+  v: number;
+  thickM: number;
+  lengthM: number;
+}
+
+/**
  * A room: the box of its inside, from u 0 to `widthM` and v 0 to `depthM` in a frame (an origin and a turn, as a
  * landmark's: u along (cos angle, sin angle), v along (−sin angle, cos angle); polygon.ts `inFrame`), with a level floor
  * at `floorY` (m, the terrain's heights) and its ceiling `ceilingM` over it. Its walls stand outside the box.

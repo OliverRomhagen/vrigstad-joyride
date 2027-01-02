@@ -5,11 +5,16 @@ import { type Label, LabelKind } from '#world/data';
 import { wrap } from '#world/math';
 import { makeRnd } from '#world/random';
 import { nodeKey, ROAD_CELL_M as RC, type RoadLine, type RoadNetwork } from '#world/roads';
+import { BEACH_LABEL, WAY_IN } from '#world/slattsjon';
 import type { Look } from './appearance-colours';
+import { BATHER_SPOTS, type Bathe, BatherKind, batherLook, bathersAt, LIE_MIDDLE_M, towelColour } from './bathers';
 import { type Car, CarMode } from './cars';
 import { type CrowdZone, crowdMultiplierAt, TORGET_CROWD } from './crowd-hours';
 import { type Line, pickLine, quoted } from './dialogue/lines';
 import {
+  BATHER_COURT_LINES,
+  BATHER_TOWEL_LINES,
+  BATHER_WATER_LINES,
   CHAT_LINES,
   MAD_LINES,
   NIGHT_CHAT_LINES,
@@ -28,6 +33,10 @@ import { dropWitness, SCARED_RUN_MS, type Witness, WitnessMode, witnessing } fro
 // NPC_ZONES hand-tunes spots on top of that (m multiplies the density within r metres), with hours of their own (#1779).
 const _onCar = { x: 0, z: 0 }; // nearestOnSpine writes here: no allocation per walker per car
 const _spot = { x: 0, z: 0, dx: 0, dz: 0 }; // pathSpot writes here
+const _dir = { x: 0, z: 0 }, // the way someone in swimwear runs back (Crowd.headBack)
+  _lie = { x: 0, z: 0 }, // from a sunbather's feet to the middle of their body (Crowd.lyingShift)
+  _to = { x: 0, z: 0 }, // where someone running back to their place is going, and where they head next (wayOver)
+  _via = { x: 0, z: 0 };
 const NPC_ZONES: readonly (CrowdZone & { m: number })[] = [{ x: -8.9, z: 30.1, r: 80, m: 1.8, hours: TORGET_CROWD }]; // Torget
 const THIN_MIN_M = 150; // when the area or the hour wants fewer people, one at a time leaves from at least this far away, where few would notice
 /** the most pedestrians around the player at once, in the busiest places */
@@ -119,6 +128,42 @@ export const VISIT_STAND_M = 1.4;
 // A driver you throw out of their car (#1763) joins the crowd, angry, and rolls their look from a stream of their own
 const THROWN_SEED = 1763;
 
+// Slättsjöbadet's bathers (#2602, bathers.ts) come when you are this near the beach (m), as many as the hour wants, out of
+// the crowd's cap: the walkers want no fewer for them, but the two together never pass the cap. Seen from closer than
+// the crowd spawns (90 m), a bather arrives through the gap in the fence by the road and runs down to their spot, and
+// one leaving runs back up to the road and walks off along it, as anyone; from farther off, they're there, or gone
+const BATHE_NEAR_M = 200;
+const BATHE_UNSEEN_M = 90;
+const BATHE_GATE_CLEAR_M = 30; // nobody arrives through the gap while you stand this near it: they wait until you've moved
+// seen from near, one arriving starts out of sight on Slättsjövägen, at least BATHE_UNSEEN_M from you and at most this
+// far along it from the gap (m), and walks in; with both ways along it in sight that far, nobody comes until you move
+const ROAD_IN_MAX_M = 160,
+  ROAD_IN_STEP_M = 5; // the road is looked along in steps this long (m)
+// nobody comes to bathe once it's this dark (lightLevel's 0 … 1), and those there pack up and go home as dusk falls
+const BATHE_DARK_MAX = 0.25;
+// what a bather says, by what they do at their spot
+const BATHER_LINES: Readonly<Record<BatherKind, readonly Line[]>> = {
+  [BatherKind.WADING]: BATHER_WATER_LINES,
+  [BatherKind.JETTY]: BATHER_WATER_LINES,
+  [BatherKind.TOWEL]: BATHER_TOWEL_LINES,
+  [BatherKind.COURT]: BATHER_COURT_LINES,
+};
+const BATHE_ASTRAY_M = 0.6;
+// on their way back, someone in swimwear whose way there gets no PROGRESS_M shorter than it has been in STUCK_S (s) is
+// held up: they step aside for ASIDE_S (s), and after more than STUCK_TRIES of those they stand, and try again after
+// RETRY_S (s), or are put on their place once you look away (Crowd.headBack)
+const STUCK_S = 2,
+  PROGRESS_M = 0.5,
+  ASIDE_S = 1.2,
+  STUCK_TRIES = 3,
+  RETRY_S = 20,
+  // a way back longer by JUMP_M (m) than the step before, pushed off a jetty, say, counts afresh JUMPS_MAX times a trip
+  JUMP_M = 2,
+  JUMPS_MAX = 2;
+// going home, through the gap in the fence once this near its middle (m): someone standing in it doesn't stop them
+const THROUGH_M = 1.5;
+const BATHER_SEED = 2602; // their looks have a stream of their own
+
 type Point = { x: number; z: number };
 /** Where a pedestrian is on the walk graph: road ri, from vertex a towards a + dir, t metres along; the same shape as a car's. */
 export interface Npc extends Point {
@@ -155,6 +200,26 @@ export interface Npc extends Point {
   // what you have asked them (#718): made the first time you talk to them and reused after
   talk?: Talk;
   remarked?: boolean; // they have rolled for a remark as you passed, whether or not they made one: once each
+  // bathing at Slättsjöbadet (#2602): their spot is their place, instead of one on the path, and they don't walk
+  bathe?: Bathe;
+  swimwear?: boolean; // dressed for the beach: drawn in trunks or a swimsuit (render/person-body.ts's SWIMMER), still on their way home
+  towel?: string; // the colour of the towel they lie on at their spot, which they carry when they're off it
+  leaving?: boolean; // a bather done for the day, on their way out through the gap in the fence to the road
+  comingIn?: Point[]; // a bather arriving: the points along the road and the gap in the fence still to pass, first first
+  covered?: boolean; // a sunbather whose place to lie has a car standing on it: they stand (Crowd.lyingShift)
+  // in swimwear, running back to their place (Crowd.headBack): the shortest their way there has been, how long it was
+  // the step before and how often it got suddenly longer, and how long since it was shortest; how many times they've been held up on the way, how long they still step aside for, and how long they've
+  // stood, given up; and the crowd's update they last ran back in
+  way?: {
+    best: number;
+    left: number;
+    jumps: number;
+    s: number;
+    tries: number;
+    asideS: number;
+    restS: number;
+    step: number;
+  };
   hasRolledDrop?: boolean; // they have rolled for a drop (sim/drops.ts) the first time you knocked them out, whether or not it gave one: once each
   // where they stood after their last wall check, which the next one checks the move from (BuildingIndex.collide): made the
   // first time and reused after; the ragdolls set it where they get up (ragdolls.ts standUp)
@@ -202,6 +267,11 @@ export interface CrowdDeps {
   waterDepthAt(x: number, z: number): number;
   /** keeps someone just moved from (x0, z0) off a jetty they can't step up onto from there, wading beside it (Decks.keepOff) */
   offDeck?(o: Point, x0: number, z0: number): boolean;
+  /**
+   * where to head next from `from` towards `to` (into `out`), over a jetty's planks by its shore end or round them where
+   * one is in the way; returns how long the whole way is (m) (Decks.wayOver)
+   */
+  wayOver?(from: Point, to: Point, out: Point): number;
   rnd(): number; // the game's seeded stream, so the rolls stay in the order they were
   pick<T>(a: readonly T[]): T;
   /** moves a walker on to the next segment at a junction of `graph` */
@@ -228,6 +298,11 @@ export interface CrowdDeps {
   shove(dx: number, dz: number, hp: number): boolean;
 }
 
+/** Whether n is calm: on their feet, not angry, not jumping from a car and not busy with a crime they saw. */
+export function calm(n: Npc): boolean {
+  return !n.down && n.mad <= 0 && !(n.dodge && n.dodge.s > 0) && !witnessing(n.witness);
+}
+
 /** The pedestrians around the player: a crowd as busy as the area, walking the streets and paths. */
 export class Crowd {
   /** the live pedestrians, in spawn order */
@@ -245,9 +320,12 @@ export class Crowd {
   private npcZ = 1e9;
   private readonly lineRnd = makeRnd(2910); // own stream: who shouts what doesn't shift the game's rolls
   private readonly thrownRnd = makeRnd(THROWN_SEED); // own stream: a thrown-out driver's look doesn't shift the game's rolls
+  private readonly batherRnd = makeRnd(BATHER_SEED); // own stream: the bathers' looks don't shift the game's rolls
   private shoutT = 0; // s until someone knocked down can shout again
   private passT = 0; // s until someone you pass can make a remark again
+  private steps = 0; // updates so far: whether someone running back to their place did so the update before (headBack)
   private nextId = 1; // the id the next person to join the crowd gets
+  private seenFrom: Point = { x: 0, z: 0 }; // update's T: you or your car, where headBack's bathers are seen from
 
   constructor(g: CrowdDeps) {
     this.g = g;
@@ -414,6 +492,143 @@ export class Crowd {
     return n;
   }
 
+  /**
+   * Brings Slättsjöbadet's bathers up or down to as many as the hour wants while T is near the beach, none otherwise:
+   * all at once after a jump, else one a check. Returns how many there are now.
+   */
+  private bathers(T: Point, jump: boolean): number {
+    const { npcs } = this,
+      near = Math.hypot(T.x - BEACH_LABEL.x, T.z - BEACH_LABEL.z) < BATHE_NEAR_M,
+      want = this.g.emptied || !near || this.g.dark >= BATHE_DARK_MAX ? 0 : bathersAt(this.g.hour);
+    let have = 0;
+    for (const n of npcs) if (n.bathe) have++;
+    // the spots fill in their order, so the first free one below `want` is the next to take
+    for (let spot = 0; spot < want && have < want; spot++) {
+      if (this.batherAt(spot)) continue;
+      const s = BATHER_SPOTS[spot],
+        seen = !jump && Math.hypot(s.x - T.x, s.z - T.z) < BATHE_UNSEEN_M;
+      if (seen && Math.hypot(WAY_IN.x - T.x, WAY_IN.z - T.z) < BATHE_GATE_CLEAR_M) break;
+      const road = seen ? this.roadIn(T) : null;
+      if (seen && !road) break;
+      this.addBather(spot, road?.shift() ?? s, road ?? undefined); // from the road's far end, then along it
+      have++;
+      if (!jump) break;
+    }
+    if (have > want) {
+      // the last spot to fill is the first to leave: someone calm, unseen from far off, else up the road, if need be
+      // turning back on the way down to the water
+      for (let spot = BATHER_SPOTS.length - 1; spot >= 0; spot--) {
+        const n = this.batherAt(spot);
+        if (!n || !calm(n)) continue;
+        if (Math.hypot(n.x - T.x, n.z - T.z) > THIN_MIN_M) this.remove(npcs.indexOf(n));
+        else this.sendHome(n);
+        have--;
+        break;
+      }
+    }
+    return have;
+  }
+
+  private batherAt(spot: number): Npc | null {
+    for (const n of this.npcs) if (n.bathe?.spot === spot) return n;
+    return null;
+  }
+
+  // a bather for `spot` turns up at `from`: at the spot itself, or out of sight on the road, and runs down to it (lost)
+  // past the points of `comingIn`, the last of them the gap in the fence
+  private addBather(spot: number, from: Point, comingIn?: Point[]) {
+    const roll = this.batherRnd,
+      s = BATHER_SPOTS[spot],
+      n: Npc = {
+        id: this.nextId++,
+        ri: 0, // not on a path: their spot is their place (placeOf)
+        a: 0,
+        dir: 1,
+        t: 0,
+        side: 1,
+        speed: 1.05 + roll() * 0.45,
+        idle: 0,
+        walk: 10 + roll() * 30,
+        x: from.x,
+        z: from.z,
+        h: s.h,
+        phase: 0,
+        first: true,
+        gawk: 0,
+        mad: 0,
+        cool: 0,
+        scale: 0.92 + roll() * 0.14, // as anyone's
+        look: batherLook(roll, HAIR),
+        bathe: { spot },
+        swimwear: true,
+        towel: s.kind === BatherKind.TOWEL ? towelColour(roll) : undefined,
+        comingIn,
+      };
+    if (from !== s) n.lost = Math.max(LOST_MAX_S, Math.hypot(s.x - from.x, s.z - from.z) / (n.speed * LOST_RUN) + 2);
+    this.npcs.push(n);
+  }
+
+  /**
+   * The way in for a bather who comes while you're near (T): from a place on Slättsjövägen out of your sight, along the
+   * road to the gap in the fence. Its points, the first where they start and the last the gap; null when the road stays
+   * in sight for ROAD_IN_MAX_M both ways. Once per arrival, not per frame.
+   */
+  private roadIn(T: Point): Point[] | null {
+    const at = this.nearestSegment(WAY_IN.x, WAY_IN.z),
+      p = this.R[at.ri].p;
+    let best: Point[] | null = null,
+      bestM = Infinity;
+    for (const dir of [1, -1]) {
+      const way: Point[] = [WAY_IN];
+      let prevX = WAY_IN.x,
+        prevZ = WAY_IN.z,
+        along = 0;
+      // from the gap onto the road, then from vertex to vertex away from it
+      for (let i = dir > 0 ? at.a + 1 : at.a; i >= 0 && i < p.length && along < ROAD_IN_MAX_M; i += dir) {
+        const [vx, vz] = p[i],
+          L = Math.hypot(vx - prevX, vz - prevZ);
+        let found = false;
+        for (let u = Math.min(ROAD_IN_STEP_M, L); u <= L && along + u < ROAD_IN_MAX_M; u += ROAD_IN_STEP_M) {
+          const x = prevX + ((vx - prevX) * u) / L,
+            z = prevZ + ((vz - prevZ) * u) / L;
+          if (Math.hypot(x - T.x, z - T.z) > BATHE_UNSEEN_M) {
+            way.push({ x, z });
+            if (along + u < bestM) {
+              best = way;
+              bestM = along + u;
+            }
+            found = true;
+            break;
+          }
+        }
+        if (found) break;
+        way.push({ x: vx, z: vz });
+        along += L;
+        prevX = vx;
+        prevZ = vz;
+      }
+    }
+    return best ? best.reverse() : null;
+  }
+
+  // a bather done for the day goes back to the road through the gap in the fence and walks off along it, still in swimwear
+  private sendHome(n: Npc) {
+    const from = n.comingIn ? n : WAY_IN, // still out on the road: they walk off from there, not in to the gap first
+      at = this.nearestSegment(from.x, from.z);
+    n.bathe = undefined;
+    n.leaving = !n.comingIn;
+    n.comingIn = undefined;
+    n.way = undefined; // a way of its own: how near they got to their spot counts for nothing on the way to the gap
+    n.ri = at.ri;
+    n.a = at.a;
+    n.t = at.t;
+    n.side = at.side;
+    n.dir = 1;
+    n.idle = 0;
+    const { x, z } = this.pathSpot(n);
+    n.lost = Math.max(LOST_MAX_S, Math.hypot(x - n.x, z - n.z) / (n.speed * LOST_RUN) + 2);
+  }
+
   // the walk segment closest to (x, z), from the cells around it, or from every road when none is near: once per thrown driver, not per frame
   private nearestSegment(x: number, z: number) {
     const { R } = this,
@@ -453,7 +668,7 @@ export class Crowd {
 
   /** Whether n can be talked to: calm and on their feet, not chasing you, jumping from a car or busy with a crime they saw. */
   canTalk(n: Npc): boolean {
-    return !n.down && !n.fighter && n.mad <= 0 && !n.lost && !(n.dodge && n.dodge.s > 0) && !witnessing(n.witness);
+    return !n.fighter && calm(n) && !n.lost;
   }
 
   /** The nearest person within TALK_REACH_M of (x, z) who can be talked to, or null. */
@@ -481,7 +696,11 @@ export class Crowd {
     let line: Line;
     if (talk.n >= TIRED_AFTER) line = TIRED_LINES[Math.min(talk.n - TIRED_AFTER, TIRED_LINES.length - 1)]!;
     else {
-      const pool = this.g.dark >= NIGHT_TALK_DARK ? NIGHT_CHAT_LINES : CHAT_LINES;
+      const pool = n.bathe
+        ? BATHER_LINES[BATHER_SPOTS[n.bathe.spot].kind]
+        : this.g.dark >= NIGHT_TALK_DARK
+          ? NIGHT_CHAT_LINES
+          : CHAT_LINES;
       line = this.line(pool);
       if (line.id === talk.lastId) line = this.line(pool); // once more, so asking twice seldom gets the same line
     }
@@ -576,7 +795,15 @@ export class Crowd {
     if (n.gawk > 0) n.gawk -= dt;
     // a jump is over once they're angry: chasing you beats it, and it mustn't wait to resume along an old car's line
     if (mad && n.dodge) n.dodge.s = 0;
-    else if (!mad && !(n.dodge && n.dodge.s > 0)) this.spotCar(n);
+    else if (!mad && !(n.dodge && n.dodge.s > 0)) {
+      // a sunbather is judged where their body lies, not at their feet
+      this.lyingShift(n);
+      n.x += _lie.x;
+      n.z += _lie.z;
+      this.spotCar(n);
+      n.x -= _lie.x;
+      n.z -= _lie.z;
+    }
     const dodge = !mad && n.dodge && n.dodge.s > 0 ? n.dodge : null;
     // witnessing a crime: looking, calling or running, unless a chase or a car's jump comes first
     const watch = !mad && !dodge && witnessing(n.witness) ? n.witness : null;
@@ -590,6 +817,12 @@ export class Crowd {
     } else if (watch) {
       // witnessing: their place on the path waits for them too
       if (watch.mode !== WitnessMode.SCARED) n.phase *= 0.8;
+    } else if (n.bathe) {
+      // at their spot, or on their way back to it: they don't walk a path, but stand still for a talk all the same
+      if (n.idle > 0) n.idle -= dt;
+      if (!n.lost) n.phase *= 0.8;
+    } else if (n.swimwear && n.lost) {
+      // a bather on their way home to the road: their place on it waits for them, or they'd be put on it far along
     } else if (n.idle > 0) {
       n.idle -= dt;
       n.phase *= 0.8;
@@ -617,10 +850,11 @@ export class Crowd {
       r = R[n.ri];
       L = this.segLen(r, n.a, n.a + n.dir);
     }
-    const { x: px, z: pz, dx, dz } = this.pathSpot(n); // their place on the path, and the way along it
+    const { x: px, z: pz, dx, dz } = this.placeOf(n); // their place on the path or their spot, and the way along it
     const k = n.first ? 1 : Math.min(1, dt * 4);
     let rx = 0,
-      rz = 0;
+      rz = 0,
+      placed = false;
     if (mad) {
       const ex = player.x - n.x,
         ez = player.z - n.z,
@@ -681,6 +915,10 @@ export class Crowd {
       n.lost = Math.max(LOST_MAX_S, Math.hypot(px - n.x, pz - n.z) / (n.speed * LOST_RUN) + 2);
     } else if (watch) {
       // standing where they saw it: frozen, or on the phone
+    } else if (n.lost && n.swimwear) {
+      placed = this.headBack(n, px, pz, dt);
+      rx = _dir.x;
+      rz = _dir.z;
     } else if (n.lost) {
       const ex = px - n.x,
         ez = pz - n.z,
@@ -698,6 +936,9 @@ export class Crowd {
         n.z += rz * s;
         n.phase += s * 2.1;
       }
+    } else if (n.bathe && Math.hypot(px - n.x, pz - n.z) > BATHE_ASTRAY_M) {
+      // shoved off their spot (off the jetty into the pool, say): they walk back to it rather than glide
+      n.lost = Math.max(LOST_MAX_S, Math.hypot(px - n.x, pz - n.z) / (n.speed * LOST_RUN) + 2);
     } else {
       n.x += (px - n.x) * k;
       n.z += (pz - n.z) * k;
@@ -705,7 +946,7 @@ export class Crowd {
     // from (px, pz), not n.x/n.z: they still trail their place on the path and ease the rest of the way after stopping
     if (stopped) this.pairUp(n, px, pz);
     if (this.standClear(n, true)) return;
-    this.g.offDeck?.(n, x0, z0);
+    if (!placed) this.g.offDeck?.(n, x0, z0); // put on their place, up on a jetty from the water: not pushed back off it
     // walking: face the way along the path; standing around: glance at the player when they come close, or stare while gawking,
     // else face whoever they stand with; angry: glare at the player
     const ph = Math.hypot(player.x - n.x, player.z - n.z),
@@ -728,16 +969,140 @@ export class Crowd {
   }
 
   /**
+   * A bather, or one in swimwear going home, runs back to their place (px, pz) one step (dt), the way they run into
+   * `_dir`: round a jetty's planks or over them by its shore end, and out through the gap in the fence first when going
+   * home. However long it takes: not put there while you watch. Whatever holds them up (you, a car, a fence), after
+   * STUCK_S without getting nearer they step aside and try again; after STUCK_TRIES of those they stand still, trying
+   * again now and then, and are put on their place once you're out of sight. True when put there so.
+   */
+  private headBack(n: Npc, px: number, pz: number, dt: number): boolean {
+    n.way ??= { best: Infinity, left: Infinity, jumps: 0, s: 0, tries: 0, asideS: 0, restS: 0, step: 0 }; // made once a way back
+    const way = n.way;
+    if (way.step !== this.steps - 1) {
+      // a way back of its own, after a chase, a car's jump or a fall: how far they got on the last one counts for nothing
+      way.best = Infinity;
+      way.left = Infinity; // so the first step of it never reads as a push-off
+      way.jumps = 0;
+      way.s = 0;
+      way.tries = 0;
+      way.asideS = 0;
+      way.restS = 0;
+    }
+    way.step = this.steps;
+    const unseen =
+      Math.hypot(n.x - this.seenFrom.x, n.z - this.seenFrom.z) > BATHE_UNSEEN_M &&
+      Math.hypot(px - this.seenFrom.x, pz - this.seenFrom.z) > BATHE_UNSEEN_M;
+    _dir.x = 0;
+    _dir.z = 0;
+    n.lost = Math.max((n.lost ?? 0) - dt, dt); // on their way until there, as long as it takes
+    // through the gap once near it, round anyone standing in it
+    if (n.leaving && Math.hypot(n.x - WAY_IN.x, n.z - WAY_IN.z) < THROUGH_M) {
+      n.leaving = undefined;
+      way.best = Infinity; // on to the road: a way of its own
+      way.left = Infinity;
+    }
+    // coming in, along the road and through the gap, one point after the next
+    const next = n.comingIn?.[0];
+    if (next && Math.hypot(n.x - next.x, n.z - next.z) < THROUGH_M) {
+      n.comingIn!.shift();
+      if (!n.comingIn!.length) n.comingIn = undefined;
+      way.best = Infinity; // on to the next: a way of its own
+      way.left = Infinity;
+    }
+    const via0 = n.comingIn?.[0];
+    if (unseen && way.tries > 0) {
+      this.backAt(n, px, pz); // held up where you can't see: there already
+      return true;
+    }
+    if (way.tries > STUCK_TRIES) {
+      n.phase *= 0.8; // given up: standing, waiting for you to look away
+      way.restS += dt;
+      if (way.restS >= RETRY_S) {
+        // and now and then trying again: what was in the way may have gone
+        way.tries = 0;
+        way.best = Infinity;
+        way.restS = 0;
+        way.s = 0;
+      }
+      return false;
+    }
+    _to.x = n.leaving ? WAY_IN.x : (via0?.x ?? px);
+    _to.z = n.leaving ? WAY_IN.z : (via0?.z ?? pz);
+    let via: Point = _to,
+      left = Math.hypot(_to.x - n.x, _to.z - n.z); // the way still to go
+    if (this.g.wayOver) {
+      left = this.g.wayOver(n, _to, _via);
+      via = _via;
+    }
+    // pushed off the planks on the way, the way is suddenly longer: it counts afresh, the first JUMPS_MAX times a trip
+    if (left > way.left + JUMP_M && way.jumps < JUMPS_MAX) {
+      way.best = left;
+      way.jumps++;
+    }
+    way.left = left;
+    // getting somewhere is the way still to go getting shorter than it ever was: not where they are, as someone
+    // pushed back off a jetty each time they reach the car on it gets about, but never nearer
+    if (left < way.best - PROGRESS_M) {
+      way.best = left;
+      way.s = 0;
+    } else {
+      way.s += dt;
+      if (way.s >= STUCK_S) {
+        way.s = 0;
+        way.tries++;
+        way.asideS = ASIDE_S;
+      }
+    }
+    const ex = via.x - n.x,
+      ez = via.z - n.z,
+      d = Math.hypot(ex, ez),
+      s = n.speed * LOST_RUN * dt;
+    if (d <= s) {
+      n.x = via.x;
+      n.z = via.z;
+      if (!n.leaving && !n.comingIn && via.x === px && via.z === pz) this.backAt(n, px, pz);
+      return false;
+    }
+    _dir.x = ex / d;
+    _dir.z = ez / d;
+    if (way.asideS > 0) {
+      // aside, to the left one try and the right the next, then on again
+      way.asideS -= dt;
+      const k = way.tries % 2 ? 1 : -1,
+        ax = -_dir.z * k;
+      _dir.z = _dir.x * k;
+      _dir.x = ax;
+    }
+    n.x += _dir.x * s;
+    n.z += _dir.z * s;
+    n.phase += s * 2.1;
+    return false;
+  }
+
+  // n is back at their place (px, pz): no longer lost, nor held up
+  private backAt(n: Npc, px: number, pz: number) {
+    n.x = px;
+    n.z = pz;
+    n.lost = 0;
+    n.leaving = undefined;
+    n.comingIn = undefined;
+    n.way = undefined;
+  }
+
+  /**
    * Pushes n out of the cars, out of your way on foot and out of the house walls. `knocks`: a car that can (CrowdDeps.hit)
    * knocks them over instead, and they're angry once up; a fighter is only pushed, as a hit costs a star. True when knocked over.
    */
   private standClear(n: Npc, knocks: boolean): boolean {
     const { cars, hit, player, riding, rideRadiusM, sayLater } = this.g;
+    this.lyingShift(n); // a sunbather meets a car where their body lies, not at their feet
     for (const c of cars) {
-      if (Math.abs(n.x - c.x) > c.T.lengthM || Math.abs(n.z - c.z) > c.T.lengthM) continue;
-      nearestOnSpine(c, n.x, n.z, _onCar);
-      const ex = n.x - _onCar.x,
-        ez = n.z - _onCar.z,
+      const bx = n.x + _lie.x,
+        bz = n.z + _lie.z;
+      if (Math.abs(bx - c.x) > c.T.lengthM || Math.abs(bz - c.z) > c.T.lengthM) continue;
+      nearestOnSpine(c, bx, bz, _onCar);
+      const ex = bx - _onCar.x,
+        ez = bz - _onCar.z,
         d = Math.hypot(ex, ez),
         apart = bodyRadius(c) + PERSON_RADIUS_M;
       if (d < apart && d > 0.01) {
@@ -791,19 +1156,9 @@ export class Crowd {
       bx = 0,
       bz = 0;
     for (const m of this.npcs) {
-      if (
-        m === n ||
-        m.chatId !== undefined ||
-        m.down ||
-        m.mad > 0 ||
-        m.lost ||
-        (m.dodge && m.dodge.s > 0) ||
-        witnessing(m.witness) ||
-        m.idle < CHAT_MIN_S
-      )
-        continue;
+      if (m === n || m.chatId !== undefined || !calm(m) || m.lost || m.idle < CHAT_MIN_S) continue;
       // where m stands once settled: one who stopped a moment ago still trails it
-      const at = this.pathSpot(m),
+      const at = this.placeOf(m),
         d = Math.hypot(at.x - x, at.z - z);
       if (d < bestD) {
         best = m;
@@ -833,6 +1188,46 @@ export class Crowd {
     _spot.z = A[1] + dz * n.t + dx * off;
     _spot.dx = dx;
     _spot.dz = dz;
+    return _spot;
+  }
+
+  /**
+   * Into _lie, from n's feet to the middle of their body when they lie on their towel (LIE_MIDDLE_M towards the head),
+   * else nothing; true when they lie there. As render/bather-meshes.ts lays them: calm, at their spot, not lost and not
+   * covered: a standing car where their body would lie keeps them up (n.covered), or they'd be pushed off, run back and lie
+   * down into it over and over.
+   */
+  private lyingShift(n: Npc): boolean {
+    _lie.x = 0;
+    _lie.z = 0;
+    n.covered = false;
+    if (!n.bathe || !n.towel || n.lost || !calm(n)) return false;
+    const s = BATHER_SPOTS[n.bathe.spot];
+    if (s.kind !== BatherKind.TOWEL || Math.hypot(n.x - s.x, n.z - s.z) > BATHE_ASTRAY_M) return false;
+    const k = s.front ? LIE_MIDDLE_M : -LIE_MIDDLE_M; // on their front the head is the way they face
+    _lie.x = Math.sin(s.h) * k;
+    _lie.z = -Math.cos(s.h) * k;
+    for (const c of this.g.cars) {
+      if (Math.abs(c.v) >= PUSH_CAR_MIN_MS) continue;
+      nearestOnSpine(c, s.x + _lie.x, s.z + _lie.z, _onCar);
+      if (Math.hypot(s.x + _lie.x - _onCar.x, s.z + _lie.z - _onCar.z) < bodyRadius(c) + PERSON_RADIUS_M) {
+        n.covered = true;
+        _lie.x = 0;
+        _lie.z = 0;
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** n's place, as pathSpot's: a bather's spot, facing its way (dx, dz along it), or their place on the path. */
+  private placeOf(n: Npc) {
+    if (!n.bathe) return this.pathSpot(n);
+    const s = BATHER_SPOTS[n.bathe.spot];
+    _spot.x = s.x;
+    _spot.z = s.z;
+    _spot.dx = Math.sin(s.h);
+    _spot.dz = -Math.cos(s.h);
     return _spot;
   }
 
@@ -866,12 +1261,14 @@ export class Crowd {
       if (!carComing(n, c.x, c.z, c.vh, c.v, _dodgeRule, _incoming)) continue;
       // to the side of its path they're on, or the other side when that would land them in a house or in water (checked
       // once, as Bulten checks his fence): the dash still stops at a wall it meets, as walking does. With water on the
-      // other side too they don't jump
-      const away = awaySide(_incoming);
+      // other side too they don't jump. A bather is dressed for it, and the lake by the beach is shallow: water is no
+      // reason for them not to jump (#2015's exception)
+      const away = awaySide(_incoming),
+        dry = !n.bathe;
       let by = dodgeBy(_incoming, away, pathHalfM, DODGE_CLEAR_M); // across its path, right of it positive
-      if (this.landsWet(n, by) || this.collide(_landing, PERSON_RADIUS_M)) {
+      if ((this.landsWet(n, by) && dry) || this.collide(_landing, PERSON_RADIUS_M)) {
         by = dodgeBy(_incoming, -away, pathHalfM, DODGE_CLEAR_M);
-        if (this.landsWet(n, by)) continue;
+        if (this.landsWet(n, by) && dry) continue;
       }
       const dashS = Math.min(DODGE_MAX_S, Math.abs(by) / DODGE_MS),
         s = Math.sign(by) * DODGE_MS;
@@ -910,7 +1307,14 @@ export class Crowd {
     const { npcs } = this;
     for (let i = npcs.length - 1; i >= 0; i--) {
       const n = npcs[i];
-      if (!n.down && !n.fighter && n.mad <= 0 && !calling(n) && Math.hypot(n.x - T.x, n.z - T.z) > THIN_MIN_M) {
+      if (
+        !n.down &&
+        !n.fighter &&
+        !n.bathe &&
+        n.mad <= 0 &&
+        !calling(n) &&
+        Math.hypot(n.x - T.x, n.z - T.z) > THIN_MIN_M
+      ) {
         this.remove(i);
         return;
       }
@@ -920,6 +1324,8 @@ export class Crowd {
   /** Keeps a crowd around the player that matches how busy the area is, refilling everything after a teleport, and moves everyone; T is where the player (or their car) is. */
   update(T: Point, dt: number) {
     const { npcs } = this;
+    this.steps++;
+    this.seenFrom = T;
     this.npcT -= dt;
     this.shoutT -= dt;
     this.passT -= dt;
@@ -939,13 +1345,17 @@ export class Crowd {
           this.remove(i);
       let s = 0;
       for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) s += this.densAt(T.x + i * RC, T.z + j * RC);
-      const want = this.g.emptied
-        ? 0
-        : Math.round(this.max * Math.min(1, (s / 81) * 2.2 * crowdMultiplierAt(NPC_ZONES, T.x, T.z, this.g.hour)));
-      let fighters = 0; // a fighter isn't one of the walkers the area wants
-      for (const n of npcs) if (n.fighter) fighters++;
-      for (let i = 0; i < (jump ? 60 : 3) && npcs.length - fighters < want; i++) this.spawn(T, jump ? 0 : 90);
-      if (npcs.length - fighters > want) this.thinOut(T);
+      const bathers = this.bathers(T, jump),
+        want = this.g.emptied
+          ? 0
+          : Math.min(
+              this.max - bathers, // the bathers come out of the cap
+              Math.round(this.max * Math.min(1, (s / 81) * 2.2 * crowdMultiplierAt(NPC_ZONES, T.x, T.z, this.g.hour))),
+            );
+      let others = bathers; // a fighter or a bather isn't one of the walkers the area wants
+      for (const n of npcs) if (n.fighter) others++;
+      for (let i = 0; i < (jump ? 60 : 3) && npcs.length - others < want; i++) this.spawn(T, jump ? 0 : 90);
+      if (npcs.length - others > want) this.thinOut(T);
     }
     for (const n of npcs)
       if (!n.fighter) this.updateNpc(n, dt);

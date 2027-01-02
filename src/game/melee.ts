@@ -5,6 +5,7 @@
 import type { Npc } from './pedestrians';
 import { JoltBy, type Ragdolls } from './ragdolls';
 import { damageFighter, FIGHTER } from './sim/fighter';
+import { type Glass, SWING_UP_M } from './sim/glass-panes';
 import { GUN_FEEL } from './sim/gun-feel';
 import type { Inventory } from './sim/inventory';
 import {
@@ -40,6 +41,8 @@ export interface MeleeDeps {
   holdPicture(seconds: number): void;
   /** the thud of someone going over at (x, z), thrown at `speedMs` */
   thud(x: number, z: number, speedMs: number): void;
+  /** a bus shelter's glass (#3057): a swing that finds no one breaks the first pane in its reach. Left out, none */
+  readonly glass?: Pick<Glass, 'swing'> | null;
 }
 
 /** The swing being made, for the pose: the move and how far through it (0..1). */
@@ -108,6 +111,7 @@ export class Melee {
   private land(move: MeleeMove) {
     const { player, crowd, groundAt, collide } = this.g,
       spec = MELEE_MOVES[move],
+      blocked = (ax: number, az: number, bx: number, bz: number) => walledOff(collide, ax, az, bx, bz),
       n = swingTarget(
         crowd.npcs,
         player.x,
@@ -117,11 +121,28 @@ export class Melee {
         {
           y: groundAt(player.x, player.z) + player.y,
           feetY: (_p, x, z) => groundAt(x, z), // the crowd walks, and lies, on the ground
-          blocked: (ax, az, bx, bz) => walledOff(collide, ax, az, bx, bz),
+          blocked,
         },
         this.g.ragdolls,
       );
-    if (!n) return;
+    if (!n) {
+      // no one there: a pane of a shelter's glass in reach breaks, with the short hit pause a shove gets, unless a wall
+      // stands between, as it would between you and a person
+      const feetY = groundAt(player.x, player.z) + player.y;
+      if (
+        this.g.glass?.swing(
+          player.x,
+          feetY + SWING_UP_M,
+          player.z,
+          Math.sin(player.h),
+          -Math.cos(player.h),
+          spec.reachM,
+          blocked,
+        )
+      )
+        this.g.holdPicture(GUN_FEEL.HITSTOP_S);
+      return;
+    }
     // where they are: standing, or for one down, where the body lies
     const { hips } = this,
       isDown = !!n.down && this.g.ragdolls.hipsOf(n, hips),

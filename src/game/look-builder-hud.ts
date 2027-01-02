@@ -5,7 +5,8 @@
 // at once. With ?lab=characters its Characters tab picks who you play as (#1872): confirming one loads the page again,
 // through the console's `play-as`.
 // Page code; main.ts saves the look through AppearanceStore (appearance-store.ts).
-import type { Commands } from './commands';
+import { choice, command, described, optional } from './command-args';
+import { type Commands, refuse } from './commands';
 import { fmtKr } from './economy';
 import { BuilderTab, type LookBuilder, type LookSession } from './look-builder';
 import { esc } from './menu';
@@ -29,6 +30,13 @@ export interface LookBuilderHudDeps {
 
 /** How long the live region stays empty before a line is written again, ms: long enough for screen readers to read it as new. */
 const REREAD_MS = 100;
+/** Why `look` didn't open. */
+const LOOK_REFUSAL = {
+  /** the tab asked for isn't there: Characters, with the characters lab off */
+  NO_TAB: 'no-tab',
+  /** something else holds you (a car, the cat wand): its reason says what */
+  BUSY: 'busy',
+} as const;
 const PART_LABELS: Readonly<Record<AppearancePart, string>> = {
   [AppearancePart.BUILD]: 'Build',
   [AppearancePart.SKIN]: 'Skin',
@@ -101,11 +109,30 @@ export class LookBuilderHud {
       takeKey: this.takeKey,
       close: this.close,
     });
-    g.commands.register('look', {
-      help: 'change how your character looks',
-      access: 'player',
-      run: () => this.tryOpen() ?? 'Opened the character builder.',
-    });
+    g.commands.register(
+      'look',
+      command({
+        help: 'change how your character looks, or who you play',
+        details: 'The closet at the back of the salon on Torget opens it on Characters.',
+        examples: ['look', 'look characters'],
+        access: 'player',
+        args: [
+          optional(
+            described(
+              choice('tab', Object.values(BuilderTab)),
+              'the tab to open it on: Characters (with ?lab=characters) or Your look',
+            ),
+          ),
+        ],
+        run: ({ tab }) => {
+          // open for a session (the barber chair's), its tabs are the session's: tryOpen says it is busy, the right reason
+          if (tab && !g.builder.session && !g.builder.tabs.includes(tab))
+            return refuse(LOOK_REFUSAL.NO_TAB, 'Who you play is picked with the characters lab on: lab on characters.');
+          const why = this.tryOpen(tab);
+          return why ? refuse(LOOK_REFUSAL.BUSY, why) : 'Opened the character builder.'; // a refusal, so a gateway's E says it
+        },
+      }),
+    );
   }
 
   /** Opens the builder, on a tab when given one, or for a session's parts only (the barber chair's); why it can't open

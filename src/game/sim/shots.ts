@@ -2,6 +2,7 @@
 // and ammo side by side: the weapon decides how a shot is delivered, the ammo (./ammo.ts) what it does on landing.
 // Plain data and functions: no three.js, no DOM.
 import { CarMode } from '#game/cars';
+import { BUS_SHELTER } from '#world/furniture/definitions';
 import { AmmoId, type AmmoRule } from './ammo';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './car-body';
 import { buildKey, GUN_BUILDS, type GunBuild, type GunTraits, gunTraits, TYSTA_TORA_BUILD } from './gun-builds';
@@ -39,7 +40,7 @@ export interface Weapon extends AmmoRule {
   // ones that rain on, out and down: the Ärtpuffra's twist. 0 for never
   scatterNearM: number;
   scatterInto: number;
-  suppressed?: true; // a shot leaves no puff at the muzzle, and no streak, and makes no bang: nobody sees or hears where it came from
+  suppressed?: true; // a shot leaves no puff at the muzzle and no streak, and no bang: it is heard only close by (isLoudShot)
   twoHanded?: true; // a long gun or the minigun, too big for one hand: the other comes up under it while it's raised (#1077)
   hook?: true; // it fires a hook on a line, which reels you to where it catches (sim/hook.ts), not a paintball
 }
@@ -57,8 +58,8 @@ function statsOf(id: WeaponId, build: GunBuild | undefined = GUN_BUILDS[id]): Gu
 }
 
 /** A built gun's row in WEAPONS, but for what no part sets (its name, its ammo, and the throwables' fields). */
-function built(id: WeaponId) {
-  return partsRow(statsOf(id), gunTraits(GUN_BUILDS[id]));
+function built(id: WeaponId, build = GUN_BUILDS[id]) {
+  return partsRow(statsOf(id, build), gunTraits(build));
 }
 
 /** The fields of a weapon's row that a build's parts set: its numbers, and what its parts' traits do to its shot. */
@@ -70,15 +71,13 @@ function partsRow({ splat, auto, bounces, scope, scatterNearM, twoHanded }: GunS
     scope,
     scatterNearM,
     ...(twoHanded && { twoHanded: true as const }), // left out, not false, for a one-handed gun (`'twoHanded' in`)
-    // a suppressor's shot draws no streak that gives away where it came from, and makes no bang (heardAsShot)
+    // a suppressor's shot draws no streak that gives away where it came from, and makes no bang (isLoudShot)
     ...(traits.suppressed && { streakM: 0, suppressed: true as const }),
   };
 }
 
-/** Tysta Tora's numbers from its parts, with the slower bolt of his rifle (s): no part sets that, nor its scope */
-const TYSTA_TORA_STATS = statsOf(WeaponId.TYSTA_TORA, TYSTA_TORA_BUILD),
-  TYSTA_TORA_BEAT_S = 1.8,
-  TYSTA_TORA_SCOPE = 12;
+/** Tysta Tora's scope, stronger than its parts': no part sets it */
+const TYSTA_TORA_SCOPE = 12;
 
 /**
  * How big each gun's shot in flight is drawn, as the real gun's calibre (mm across): the paint gun's .68 paintball, a
@@ -179,17 +178,14 @@ export const WEAPONS = [
     ammo: null,
   },
   // Kaparen's own (?character=kaparen, #1484): the club's Älgstudsare he took to the woods, blacked over, with a suppressor and
-  // a stronger scope. The same blot, a slower shot for the suppressor, slower to work its bolt, and nobody sees or hears
-  // where the shot came from
+  // a stronger scope. The same blot, slower in flight and to fire again for the suppressor. Its shot draws no streak, and
+  // is heard only close by
   {
     id: WeaponId.TYSTA_TORA,
     name: 'Tysta Tora',
     // the Älgstudsare's parts and a suppressor (TYSTA_TORA_BUILD), so it hits as that does even when that is retuned,
-    // and is silent for its part, as any gun with a suppressor is
-    ...partsRow(
-      { ...TYSTA_TORA_STATS, splat: { ...TYSTA_TORA_STATS.splat, beatS: TYSTA_TORA_BEAT_S } },
-      gunTraits(TYSTA_TORA_BUILD),
-    ),
+    // and is quiet for its part, as any gun with a suppressor is
+    ...built(WeaponId.TYSTA_TORA, TYSTA_TORA_BUILD),
     blastM: 0,
     thrown: false,
     fuseS: 0,
@@ -281,8 +277,8 @@ export const shotsHome = (weapon: number) => HOMING_BY_WEAPON[weapon] !== undefi
 export const homingOf = (weapon: number): HomingSpec | undefined => HOMING_BY_WEAPON[weapon];
 /** whether firing `weapon` is a shot, a crime for whoever sees it (DeedKind.SHOT): a gun's is; a throw (a grenade, caltrops) and the grappling hook aren't */
 export const firesShot = (weapon: Weapon) => !weapon.thrown && !('hook' in weapon);
-/** whether firing `weapon` is also heard as a shot (NoiseKind.SHOT): a gun is, but for one with a suppressor (Tysta Tora's, or one fitted at the gun bench) */
-export const heardAsShot = (weapon: Weapon) => firesShot(weapon) && !('suppressed' in weapon);
+/** whether firing `weapon` is a loud shot (NoiseKind.SHOT): a gun's is, but one with a suppressor (Tysta Tora's, or one fitted at the gun bench) is quiet */
+export const isLoudShot = (weapon: Weapon) => firesShot(weapon) && !('suppressed' in weapon);
 
 // A player's own builds of a gun (the gun bench, #511): each build that isn't its gun's default gets a row of its own,
 // made once, after WEAPONS's, so a shot still names its weapon by one index and every rule reads its row as before. The
@@ -603,6 +599,12 @@ export interface ShotWorld {
    * up, `tallM` tall and `radiusM` round. A hit on you is a PERSON with the target YOU_TARGET. Null for every other shot
    */
   you?: { x: number; z: number; baseY: number; tallM: number; radiusM: number } | null;
+  /**
+   * whether `hit`, on a prop, is in an opening a shot flies on through (flyOnThrough): a bus shelter's frame where a
+   * pane is out, or whole but broken by the shot on its way (#3057). Only flightPath asks it, for a throw's aim arc:
+   * the shots in the air break the glass between their step and this test, so their loop asks the glass itself
+   */
+  opening?(hit: ShotHit): boolean;
 }
 
 /** a hit's target when what it met was you (ShotWorld.you), not one of world.people */
@@ -1142,6 +1144,67 @@ export const newHit = (): ShotHit => ({
 });
 
 /**
+ * a shot that meets a shelter's frame in an opening flies on from this far past where it met it (m): through the frame's
+ * solid, BUS_SHELTER.frameM thick, at a slant of up to 60° (#3057)
+ */
+export const OPENING_PASS_M = 2 * BUS_SHELTER.frameM;
+
+/** What a shot's step changes that flying on through an opening undoes: the shot as its step began (keepShotBefore). */
+export interface ShotBefore {
+  vx: number;
+  vy: number;
+  vz: number;
+  bounced: number;
+  ageS: number;
+  lying: boolean;
+  /** a homing shot's target, which a bounce can lock anew (stepShot) */
+  home: Home | null | undefined;
+}
+
+export const newShotBefore = (): ShotBefore => ({
+  vx: 0,
+  vy: 0,
+  vz: 0,
+  bounced: 0,
+  ageS: 0,
+  lying: false,
+  home: undefined,
+});
+
+/** Keeps in `b` what of shot `s` its next step may change, for flyOnThrough. */
+export function keepShotBefore(s: Shot, b: ShotBefore) {
+  b.vx = s.vx;
+  b.vy = s.vy;
+  b.vz = s.vz;
+  b.bounced = s.bounced;
+  b.ageS = s.ageS;
+  b.lying = s.lying;
+  b.home = s.home;
+}
+
+/**
+ * Shot `s`, which met a shelter's frame at `hit` this step where a pane is out (ShotWorld.opening): the bus shelters'
+ * solids are whole walls, glass and all, so it would stop in the air where the glass was. It flies on as it came (`b`,
+ * from keepShotBefore), from OPENING_PASS_M past the frame, to break the pane behind or land beyond; its bounce, a
+ * grenade coming to rest there and a homing pea's new target from that bounce are undone.
+ */
+export function flyOnThrough(s: Shot, b: Readonly<ShotBefore>, hit: { x: number; y: number; z: number }) {
+  const k = OPENING_PASS_M / (Math.hypot(b.vx, b.vy, b.vz) || 1);
+  s.vx = b.vx;
+  s.vy = b.vy;
+  s.vz = b.vz;
+  s.bounced = b.bounced;
+  s.ageS = b.ageS;
+  s.lying = b.lying;
+  s.home = b.home;
+  s.x = hit.x + b.vx * k;
+  s.y = hit.y + b.vy * k;
+  s.z = hit.z + b.vz * k;
+}
+
+const _before = newShotBefore();
+
+/**
  * The path a shot would fly: where it is every `stepS` seconds, as x, y, z after each other in `out`, at most `max`
  * points, until it stops, goes off or is out of range. `s` is flown there, so pass a shot made for it. Returns the
  * number of points; the last one is where it ends, which `end` also holds.
@@ -1153,8 +1216,13 @@ export function flightPath(s: Shot, world: ShotWorld, stepS: number, max: number
     out[n * 3 + 1] = s.y;
     out[n * 3 + 2] = s.z;
     n++;
+    if (world.opening) keepShotBefore(s, _before);
     const step = stepShot(s, stepS, world, end);
     if (step === ShotStep.GONE) return n;
+    if (step === ShotStep.HIT && world.opening?.(end)) {
+      flyOnThrough(s, _before, end); // through a shelter's glass, as the throw itself will go
+      continue;
+    }
     if (s.lying) {
       // where a shot with a fuse comes to rest is where it will go off
       end.x = s.x;

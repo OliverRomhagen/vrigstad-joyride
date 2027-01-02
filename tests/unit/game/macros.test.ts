@@ -22,6 +22,7 @@ import { Items, newInventory, registerInventoryCommands } from '#game/sim/invent
 import { weaponItem } from '#game/sim/loadout';
 import { WEAPONS } from '#game/sim/shots';
 import { WeaponId } from '#game/sim/weapon-id';
+import { TABLE_WEAPONS } from '#game/sim/weapon-table';
 import { Sniper } from '#game/sniper';
 import { registerUrlCommand } from '#game/url-commands';
 import { registerWaypointCommand, Waypoint } from '#game/waypoint';
@@ -329,6 +330,7 @@ describe('built-in macros', () => {
         'hopptornet',
         'waypoint',
         'frisor',
+        'pizzeria',
         'vattenskoter',
       ]),
     );
@@ -387,6 +389,7 @@ describe('built-in macros', () => {
         table: { x: 0, z: 0, h: 0, name: "the range's weapon table" }, // and in front of its middle gun, from WEAPON_TABLE
         bench: { x: 0, z: 0, h: 0, name: "the range's gun bench" }, // and in front of the gun bench's vise, from GUN_BENCH
         frisor: { x: 0, z: 0, h: 0, name: 'the barber chair in the salon on Torget' }, // and behind the salon's chair (#2924)
+        pizzeria: { x: 0, z: 0, h: 0, name: 'Nya Gondola, the pizzeria by the main road' }, // and inside the pizzeria's door (#133)
         macken: { x: 0, z: 0, h: 0, name: 'Olja & Luft' }, // and the petrol station, from planPetrolStations
         slattsjobadet: { x: 0, z: 0, h: 0, name: 'Slättsjöbadet' }, // and the bathing place's sand, from BEACH_SPOT
         hopptornet: { x: 0, z: 0, h: 0, name: "the diving tower's ladder" }, // and the diving tower's ladder, from DivingTower
@@ -413,7 +416,14 @@ describe('built-in macros', () => {
     );
     // and practice for the range's, which refuses off the range this test's places don't stand you on; its own tests pin it
     // (shooting-gallery.test.ts)
-    commands.register('practice', command({ help: 'borrow the rack', args: [], run: () => 'The rack is yours.' }));
+    commands.register(
+      'practice',
+      command({
+        help: 'borrow the rack',
+        args: [optional(choice('weapon', [...TABLE_WEAPONS]))],
+        run: () => 'The rack is yours.',
+      }),
+    );
     // the arena on an empty village: no traffic to take out, and a crowd that takes its fighter (arena.test.ts pins the rest)
     new Arena({
       clearDrops: () => {},
@@ -514,6 +524,7 @@ describe('built-in macros', () => {
       keepLoaned: () => {},
       roomForOstkaka: () => true,
       bagOstkaka: () => {},
+      takeOstkaka: () => false,
       owns: () => false,
       bagLost: () => {},
       nameOf: id => id,
