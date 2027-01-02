@@ -57,7 +57,7 @@ export const isRedSuit = (suit: Suit) => suit === Suit.HEARTS || suit === Suit.D
 export const rankPrinted = (rank: number) => ({ 1: 'A', 11: 'J', 12: 'Q', 13: 'K' })[rank] ?? String(rank);
 const RANK_SPOKEN: Record<number, string> = { 1: 'ace', 11: 'jack', 12: 'queen', 13: 'king' };
 /** A card as a screen reader says it: "the queen of spades". */
-export const cardSpoken = (rank: number, suit: Suit) => `the ${RANK_SPOKEN[rank] ?? rank} of ${suit}`;
+const cardSpoken = (rank: number, suit: Suit) => `the ${RANK_SPOKEN[rank] ?? rank} of ${suit}`;
 
 export const SYMBOL_SPOKEN: Record<BanditSymbol, string> = {
   [BanditSymbol.SEVEN]: 'sevens',
