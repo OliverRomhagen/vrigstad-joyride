@@ -7,6 +7,7 @@
 import { FurnitureCode, RoadClass } from '#world/data';
 import { placeBales } from './bales';
 import { placeBins, TORGET_BINS } from './bins';
+import { placeBusStops } from './bus-stops';
 import type { TorgetArea } from './context';
 import { FURNITURE, type FurnitureKind, SHORT_LAMP_EMITTER, SHORT_LAMP_MODEL } from './definitions';
 import { placeHomeItems } from './homes';
@@ -60,6 +61,7 @@ export function placeFurniture(input: FurnitureInput): FurnitureLayout {
   placeMapped(placer);
   for (const o of input.overrides ?? []) if (o.op === FurnitureOp.ADD) placer.placeAuthoritative(overrideAddition(o));
   for (const p of tallasenFurniture(input.data)) placer.placeAuthoritative(p);
+  placeBusStops(placer); // before the lamps, so the kerb by each stop is its shelter's and sign's
   for (const c of lampCandidates(placer).sort(byOrder)) placer.tryPlace(c);
   const { torgetBenches, busBins } = placeBenches(placer);
   placeBins(placer, torgetBenches, busBins);

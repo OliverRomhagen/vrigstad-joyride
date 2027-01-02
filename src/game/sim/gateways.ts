@@ -41,6 +41,12 @@ export const GatewayHost = { LILLEBROR: 'lillebror', GUNNAR: 'gunnar', RAGGARE: 
 type GatewayHost = (typeof GatewayHost)[keyof typeof GatewayHost];
 
 /**
+ * how far from the gun bench's vise its mode holds (m): the whole pavilion, where you try your build on the boards,
+ * and the gateway outside its wall, where E leaves it
+ */
+const BENCH_KEPT_M = 8;
+
+/**
  * The kinds of gateway: one that switches you into a mode, with a Leave and its plate; one that opens a panel over the
  * game (the character picker at the salon's closet, #2925), which is all it does: no Leave, no plate, and nothing said but
  * a toast while its code downloads; and one with no mode, for a lab experiment that adds something to try at a place.
@@ -76,6 +82,8 @@ export interface ModeGateway extends GatewayBase {
   readonly modeOf?: GatewayId;
   /** what the E prompt offers while you are in its mode, after the key */
   readonly leave: string;
+  /** the mode ends, with `saysEnded`, once you are further than `radiusM` from (x, z); without it, it holds anywhere */
+  readonly keptWithin?: { readonly x: number; readonly z: number; readonly radiusM: number };
   /** console lines that tidy up the mode's own things on the way out (the RC remote put down), before you're put back beside it */
   readonly leaveLines?: string;
   /** the lab experiment its mode needs (an id in LAB_EXPERIMENTS): a notice first, and a reload when it's off */
@@ -262,6 +270,7 @@ export const GATEWAYS: readonly Gateway[] = [
     leave: 'Leave the gun bench',
     lines: 'macro bossmakarn', // the `bossmakarn` mode: at the gun bench, the gun in your hand in the vise
     leaveLines: 'practice off', // a gun the range lent you goes back, and what you own stays
+    keptWithin: { x: GUN_BENCH.x, z: GUN_BENCH.z, radiusM: BENCH_KEPT_M },
     saysIn: ['Bössmakarn: take the gun apart and build it again. E at the vise opens the bench.'],
     saysOut: ['You’ve left the gun bench. Your build stays on the gun.'],
     saysEnded: 'You’re away from the gun bench.',

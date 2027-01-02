@@ -43,11 +43,12 @@ export function payForHaircut(wallet: Wallet, from: Pick<Appearance, 'hair'>, to
 }
 
 /** Where `go frisor` (and the `frisor` mode) takes you: inside, behind the barber chair, facing it and the mirror. Only on
- * foot: `go` takes the car you drive with you, and one put in the room couldn't get out through its door. */
-export function salonGoTarget(game: { readonly ride: object | null }): GoTarget {
+ * foot: `go` takes the car you drive with you, and one put in the room couldn't get out through its door. `offFirst` says
+ * what to get off first: out of the car, or off the horse (Actions.offFirst). */
+export function salonGoTarget(game: { readonly ride: object | null }, offFirst: () => string): GoTarget {
   return () =>
     game.ride
-      ? refuse(GO_REFUSAL.IN_CAR, 'Get out of the car first.')
+      ? refuse(GO_REFUSAL.IN_CAR, offFirst())
       : {
           ...salonPoint(CHAIR_BEHIND.u, CHAIR_BEHIND.v),
           h: SALON_FACING_BACK,

@@ -1,5 +1,6 @@
 // The people workbench (preview.html), with the weapon drafts it loads from ../paintball-pistol/, the melee sandbox's
-// two pages (melee/) and the muzzle smoke draft (muzzle-smoke/), which its Scenes open.
+// two pages (melee/) and the muzzle smoke draft (muzzle-smoke/) and the drift fire draft
+// (drift-fire/), which its Scenes open.
 //
 // Served from the repo's root, so preview.html can import the models from src/:
 //   pnpm exec vite --config docs/plans/npc-drafts/vite.config.mjs
@@ -30,6 +31,7 @@ export default ({ command }) =>
               'melee/above.html',
               'melee/game-view.html',
               'muzzle-smoke/index.html',
+              'drift-fire/index.html',
             ].map(f => fileURLToPath(new URL(f, import.meta.url))),
           },
         },
