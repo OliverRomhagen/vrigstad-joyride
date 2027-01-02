@@ -7,6 +7,7 @@ import type { Npc } from '#game/pedestrians';
 import type { KnockedDown } from '#game/ragdolls';
 import { HEAD, L_FOOT, L_HAND, L_HIP, L_SHOULDER, R_FOOT, R_HAND, R_HIP, R_SHOULDER } from '#game/sim/ragdoll';
 import type { PersonMesh } from './pedestrian-meshes';
+import { BodyPartName, LookSlot, SWIMMER } from './person-body';
 import type { SplatBox } from './shot-fx';
 
 // half the sizes of the boxes a body lying down is drawn with, before its scale (m): x across, y along, z through
@@ -16,7 +17,10 @@ const TORSO_HALF_M = [0.25, 0.325, 0.14] as const,
   // the hair on the head's box, as personParts lays it: its top is the head's top face, for paint to sit on
   HAIR_SIZE_M = [0.29, 0.1, 0.29] as const,
   HAIR_UP_M = 0.16,
-  HEAD_TOP_M = HAIR_UP_M + HAIR_SIZE_M[1] / 2;
+  HEAD_TOP_M = HAIR_UP_M + HAIR_SIZE_M[1] / 2,
+  LEG_M = LEG_HALF_M[1] * 2; // the box person's leg, from the hip to the foot
+// in swimwear, SWIMMER's leg: trunks at the hip, bare below (#2602)
+const SWIM_LEG = SWIMMER.find(p => p.name === BodyPartName.LEFT_LEG)!.boxes;
 
 /** What the ragdoll meshes read from the rest of the game. */
 export interface RagdollMeshDeps {
@@ -147,10 +151,26 @@ export class RagdollMeshes {
       [HEAD_HALF_M[0] * 2, HEAD_HALF_M[1] * 2, HEAD_HALF_M[2] * 2, 0, 0, 0, SKIN],
       [HAIR_SIZE_M[0], HAIR_SIZE_M[1], HAIR_SIZE_M[2], 0, HAIR_UP_M, 0, hair],
     ]);
-    const arms = [0, 1].map(() => part('rag-arm' + shirt, [[0.14, 0.6, 0.16, 0, 0, 0, shirt]]));
-    const legs = [0, 1].map(() =>
-      part('rag-leg' + pants, [[LEG_HALF_M[0] * 2, LEG_HALF_M[1] * 2, LEG_HALF_M[2] * 2, 0, 0, 0, pants]]),
-    );
+    const swim = !!body.npc.swimwear,
+      armIn = swim ? SKIN : shirt,
+      arms = [0, 1].map(() => part('rag-arm' + armIn, [[0.14, 0.6, 0.16, 0, 0, 0, armIn]])),
+      // in swimwear (#2602), SWIMMER's leg: trunks at the hip, bare below; moved up from the hip to the leg's middle
+      legs = [0, 1].map(() =>
+        part(
+          (swim ? 'rag-swim-leg' : 'rag-leg') + pants,
+          swim
+            ? SWIM_LEG.map(([sx, sy, sz, , y, , slot]) => [
+                sx,
+                sy,
+                sz,
+                0,
+                y + LEG_M / 2,
+                0,
+                slot === LookSlot.PANTS ? pants : SKIN,
+              ])
+            : [[LEG_HALF_M[0] * 2, LEG_M, LEG_HALF_M[2] * 2, 0, 0, 0, pants]],
+        ),
+      );
     const group = new THREE.Group();
     group.add(torso, head, ...arms, ...legs);
     const shadow = this.g.blob(group, 1.1, 1.1);

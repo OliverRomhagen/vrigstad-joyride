@@ -8,6 +8,7 @@ import { HOME } from '#game/player';
 import {
   arenaSite,
   bossmakarnSite,
+  closetSite,
   GATEWAYS,
   GatewayId,
   GatewayKind,
@@ -16,6 +17,7 @@ import {
   gilletNoticeSite,
   hagabananSite,
   hasMode,
+  INDOOR_GATEWAY_REACH_M,
   type ModeGateway,
   rcStandSite,
   skjutbananSite,
@@ -29,6 +31,8 @@ import { ridden } from './ridden';
 
 const rc = rcStandSite({ x: 0, z: 0, h: -Math.PI / 2 }),
   haga = hagabananSite({ x: 100, z: 0, h: 0 }),
+  hagaMode = haga.gateway as ModeGateway, // what the motocross says: a mode's
+  closet = closetSite(),
   // a try gateway, as the paddock's (#97), made up here so the test holds whatever the paddock's says
   paddockGateway: TryGateway = {
     kind: GatewayKind.TRY,
@@ -69,6 +73,13 @@ function setUp(over: Partial<GatewaysDeps> = {}, labs: string[] = []) {
     help: 'a stand-in',
     run: a => {
       ran.push('macro ' + a.join(' '));
+      return 'ok';
+    },
+  });
+  commands.register('look', {
+    help: 'a stand-in',
+    run: a => {
+      ran.push('look ' + a.join(' '));
       return 'ok';
     },
   });
@@ -206,7 +217,7 @@ describe('a gateway without a lab', () => {
     expect(deps.toast).not.toHaveBeenCalled(); // R or Back to Torget: you chose to go
     gateways.press();
     gateways.end(true);
-    expect(deps.toast).toHaveBeenLastCalledWith((haga.gateway as ModeGateway).saysEnded, 3);
+    expect(deps.toast).toHaveBeenLastCalledWith(hagaMode.saysEnded, 3);
   });
 
   it('refuses the Play tab’s Leave while the police are after you, away from the gateway', () => {
@@ -245,7 +256,7 @@ describe('a mode left from inside it', () => {
     expect(deps.standAt).toHaveBeenLastCalledWith(at.x, at.z, at.h);
     expect(gateways.on).toBeNull();
     expect(deps.toast).toHaveBeenCalledOnce();
-    expect(deps.toast).toHaveBeenCalledWith((haga.gateway as ModeGateway).saysOut[0]);
+    expect(deps.toast).toHaveBeenCalledWith(hagaMode.saysOut[0]);
   });
 
   it("says goodbye once when its own leave lines end the mode, as the arena's do", () => {
@@ -678,13 +689,13 @@ describe('a mode you came into by its macro (?mode= or the console, #2220)', () 
   });
 
   it('has a plate name for every mode there is', () => {
-    const ofGateway = (name: string) => GATEWAYS.find(g => g.id === name || (hasMode(g) && g.modes?.includes(name)));
+    const ofGateway = (name: string) => GATEWAYS.filter(hasMode).find(g => g.id === name || g.modes?.includes(name));
     for (const m of BUILT_IN_MACROS.filter(m => m.showcase)) expect(m.title ?? ofGateway(m.name), m.name).toBeTruthy();
   });
 
   it("lists only modes there are as a gateway's own", () => {
-    for (const g of GATEWAYS)
-      for (const name of hasMode(g) ? (g.modes ?? []) : []) expect(MODES, `${g.id}: ${name}`).toContain(name);
+    for (const g of GATEWAYS.filter(hasMode))
+      for (const name of g.modes ?? []) expect(MODES, `${g.id}: ${name}`).toContain(name);
   });
 });
 
@@ -829,6 +840,150 @@ describe('a gateway whose host is away (Galne Gunnar at night, #2677)', () => {
     gateways.press();
     gateways.leave();
     expect(vi.mocked(deps.toast).mock.lastCall![0]).toMatch(/^Gunnar: /);
+  });
+});
+
+describe('the closet at the back of the salon, a panel gateway', () => {
+  /** in front of the closet, in the salon */
+  function atCloset(labs: string[] = [], over: Partial<GatewaysDeps> = {}) {
+    const t = setUp({ sites: [rc, haga, closet], ...over }, labs);
+    t.player.x = closet.x;
+    t.player.z = closet.z;
+    return t;
+  }
+
+  it('is E at its ring, tagged as the lab’s', () => {
+    const { gateways } = atCloset(['characters']);
+    expect(gateways.offer).toMatchObject({
+      label: 'Open the closet',
+      run: 'gateway',
+      mark: gatewayMark(closet),
+      notes: [{ kind: 'tag', text: 'Lab' }],
+    });
+    expect(gateways.marks.map(m => m.id)).toContain(gatewayMark(closet));
+    // its ring as small as its reach indoors, which E still reaches from its edge
+    expect(gateways.marks.find(m => m.id === gatewayMark(closet))?.radiusM).toBe(INDOOR_GATEWAY_REACH_M);
+  });
+
+  it('reaches only as far as its smaller ring', () => {
+    const t = atCloset(['characters']);
+    t.player.x = closet.x + INDOOR_GATEWAY_REACH_M - 0.05;
+    expect(t.gateways.offer?.mark).toBe(gatewayMark(closet));
+    t.player.x = closet.x + INDOOR_GATEWAY_REACH_M + 0.05;
+    expect(t.gateways.offer).toBeNull();
+  });
+
+  it('opens the character picker and nothing more: no mode, no plate, nothing said', () => {
+    const { gateways, deps, ran, store } = atCloset(['characters']);
+    store.set(SEEN_KEY, '["characters"]');
+    expect(gateways.press()).toBe(true);
+    expect(ran).toEqual(['look characters']);
+    expect(gateways.on).toBeNull();
+    expect(deps.plate.hidden).toBe(true);
+    expect(deps.toast).not.toHaveBeenCalled();
+    expect(gateways.offer?.label).toBe('Open the closet'); // never a Leave
+    expect(gateways.press()).toBe(true);
+    expect(ran).toEqual(['look characters', 'look characters']);
+  });
+
+  it('turns you where you stand to face out into the shop first, so the picker’s camera is in the room', () => {
+    const { gateways, deps, store } = atCloset(['characters']);
+    store.set(SEEN_KEY, '["characters"]');
+    gateways.press();
+    expect(deps.standAt).toHaveBeenCalledWith(closet.x, closet.z, closet.h);
+  });
+
+  it('refused (the wand out), says why and leaves you as you were, not turned from it', () => {
+    const { gateways, deps, ran, store } = atCloset(['characters'], {
+      panelRefusal: id => (id === closet.gateway.id ? 'Put the wand away first.' : null),
+    });
+    store.set(SEEN_KEY, '["characters"]');
+    expect(gateways.press()).toBe(true);
+    expect(deps.toast).toHaveBeenCalledWith('Put the wand away first.', 2.5);
+    expect(deps.standAt).not.toHaveBeenCalled();
+    expect(ran).toEqual([]);
+  });
+
+  it('leaves a mode you are in running behind the picker', () => {
+    const { gateways, ran, store, player } = atCloset(['characters']);
+    store.set(SEEN_KEY, '["characters"]');
+    player.x = haga.x;
+    player.z = haga.z;
+    gateways.press();
+    player.x = closet.x;
+    player.z = closet.z;
+    gateways.press();
+    expect(ran).toEqual(['macro hagabanan', 'look characters']);
+    expect(gateways.on).toBe('hagabanan');
+  });
+
+  it('with the lab off, says so and loads the page again with it on', () => {
+    const { gateways, deps, menus, ran } = atCloset();
+    gateways.press();
+    expect(menus[0]!.title).toBe('The character picker is an experiment');
+    menus[0]!.pick(MenuKey.OK);
+    expect(deps.reloadWith).toHaveBeenCalledWith('characters', 'closet');
+    expect(ran).toEqual([]);
+  });
+
+  it('after the reload, opens the picker where the page starts you, in front of the closet', () => {
+    const t = atCloset(['characters'], { pending: 'closet' });
+    t.gateways.update();
+    expect(t.ran).toEqual(['look characters']);
+    expect(t.deps.forgetPending).toHaveBeenCalled();
+  });
+
+  it('from a ?gateway= link that starts you away from the closet, opens nothing', () => {
+    const t = atCloset(['characters'], { pending: 'closet' });
+    t.player.x = haga.x;
+    t.player.z = haga.z;
+    t.gateways.update();
+    expect(t.ran).toEqual([]);
+    expect(t.deps.forgetPending).toHaveBeenCalled();
+  });
+
+  it('after the reload, opens the picker from a spot its ?at= rounded just past the ring', () => {
+    // E at (-28.954, 76.953), 0.64 m from the closet; the reload's ?at= rounds that to 0.1 m
+    const t = atCloset(['characters'], { pending: 'closet' });
+    t.player.x = -29.0;
+    t.player.z = 77.0;
+    expect(Math.hypot(t.player.x - closet.x, t.player.z - closet.z)).toBeGreaterThan(INDOOR_GATEWAY_REACH_M);
+    t.gateways.update();
+    expect(t.ran).toEqual(['look characters']);
+  });
+
+  it('drops a way in that waits for the lab’s code once you step out of its ring, and keeps it while you stay', () => {
+    let loaded = false;
+    const t = atCloset(['characters'], { modeLoaded: () => loaded });
+    t.store.set(SEEN_KEY, '["characters"]');
+    t.gateways.press();
+    t.player.x = closet.x + INDOOR_GATEWAY_REACH_M / 2; // a step about, still at the closet
+    t.gateways.update();
+    loaded = true;
+    t.gateways.update();
+    expect(t.ran).toEqual(['look characters']);
+
+    loaded = false;
+    t.player.x = closet.x;
+    vi.mocked(t.deps.forgetPending).mockClear();
+    t.gateways.press();
+    t.player.x = closet.x + 1; // a metre off while its code comes in: nearer than a mode's way in allows
+    t.gateways.update();
+    expect(t.deps.forgetPending).toHaveBeenCalled();
+    loaded = true;
+    t.player.x = closet.x; // back again: the old press doesn't open it
+    t.gateways.update();
+    expect(t.ran).toEqual(['look characters']);
+  });
+
+  it('after the reload, waits for the lab’s code when it comes in after Start', () => {
+    let loaded = false;
+    const t = atCloset(['characters'], { pending: 'closet', modeLoaded: () => loaded });
+    t.gateways.update(); // a slow phone: the stand-in's code isn't in yet
+    expect(t.ran).toEqual([]);
+    loaded = true;
+    t.gateways.update();
+    expect(t.ran).toEqual(['look characters']);
   });
 });
 

@@ -109,10 +109,11 @@ const markEarlyTap = (e: MouseEvent & { currentTarget: HTMLButtonElement }) => {
         <dt>Shove / kick</dt><dd>Click or X, right button or C, with nothing in your hands. On a phone, the Shove and Kick buttons.</dd>
         <dt>Look around</dt><dd>Move the mouse. On a phone, drag the view.</dd>
         <dt>Pause / settings</dt><dd>Esc, or the Menu button</dd>
+        <dt>Minimap</dt><dd>+ and − zoom it, O picks what it shows. Or the buttons on its ring.</dd>
         <dt>Lie low</dt><dd>Go inside a safehouse (green house on the minimap) for a minute</dd>
         <dt>Back to Torget</dt><dd>R</dd>
       </dl>
-      <button type="button" id="go" data-loading disabled={!hydrated} onclick={markEarlyTap}>Loading…</button><!-- its text is START_TEXT's, src/game/ui/loading.svelte.ts -->
+      <div id="go-box"><button type="button" id="go" data-loading disabled={!hydrated} onclick={markEarlyTap}>Loading…</button></div><!-- its text is START_TEXT's, and the fill over it while loading StartFill's: src/game/ui/loading.svelte.ts -->
       <p id="credits" class="fine">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Elevation: Mapzen terrain tiles. Landmarks and Torget traced from <a href="https://minkarta.lantmateriet.se/" target="_blank" rel="noopener">Lantmäteriets Min karta</a>, ©Lantmäteriet, processed, CC BY 4.0. Vehicle models by Axel Tidehorn, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; tractor model by Axel Tidehorn, created with Meshy, CC BY 4.0 (<a href="media/vehicles/NOTICE.txt" target="_blank" rel="noopener">sources and licence</a>).</p>
     </div>
   </div>

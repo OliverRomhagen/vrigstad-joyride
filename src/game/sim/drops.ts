@@ -8,7 +8,7 @@ import type { WeaponId } from './weapon-id';
 
 /** Vrigstads ostkaka as an item in your bag: the ones set out in the village go there; eating one from it comes later. */
 export const OSTKAKA: ItemDef = { id: 'ostkaka', name: 'Vrigstads ostkaka', kind: ItemKind.COUNTED, max: 5 };
-/** Pastorn's Bible, which he keeps misplacing (#4): it lies lost somewhere in the village until you bring it back */
+/** Pastorn's Bible, which she keeps misplacing (#4): it lies lost somewhere in the village until you bring it back */
 export const PASTORNS_BIBEL: ItemDef = { id: 'pastorns-bibel', name: 'Pastorns bibel', kind: ItemKind.TOOL };
 
 /** What a drop is, which says what walking over it does and which glow it has. */
