@@ -23,6 +23,8 @@ export const NameCheck = {
   WORD: 'word',
   /** a name the game shows for someone else: "You", "Du", or the host's "Player 3" (net/room-names.ts) */
   RESERVED: 'reserved',
+  /** no letter at all, as "10" or "--", which reads in a top ten as another value beside the time */
+  NO_LETTER: 'no-letter',
 } as const;
 export type NameCheck = (typeof NameCheck)[keyof typeof NameCheck];
 
@@ -36,6 +38,7 @@ export const NAME_CHECK_LINE: Readonly<Record<NameCheck, string>> = {
   [NameCheck.SCRIPTS]: 'Letters from one alphabet only.',
   [NameCheck.WORD]: "That name isn't allowed. Try another.",
   [NameCheck.RESERVED]: "That name isn't allowed. Try another.",
+  [NameCheck.NO_LETTER]: 'At least one letter.',
 };
 
 // Letters of any script, digits, a space, a hyphen and an apostrophe; everything else is refused, the invisible ones
@@ -108,8 +111,17 @@ const LEET: Readonly<Record<string, string>> = { '0': 'o', '1': 'i', '3': 'e', '
 const RESERVED_NAMES: ReadonlySet<string> = new Set(['you', 'du']);
 const RESERVED_PATTERN = /^(player|spelare) \d+$/;
 
-/** A name as it's kept and shown: compatibility forms folded (NFKC), spaces trimmed and runs of them made one. */
-export const normalName = (raw: string) => raw.normalize('NFKC').replace(/\s+/gu, ' ').trim();
+/**
+ * A name as it's kept and shown: compatibility forms folded (NFKC), a phone's curly apostrophes and other hyphens made
+ * the plain ' and -, spaces trimmed and runs of them made one.
+ */
+export const normalName = (raw: string) =>
+  raw
+    .normalize('NFKC')
+    .replace(/[\u2018\u2019\u02BC]/gu, "'")
+    .replace(/[\u2010\u2011\u2012\u2013]/gu, '-')
+    .replace(/\s+/gu, ' ')
+    .trim();
 
 /** Two names that are the same name to a reader, whatever their case: their key is the same. */
 export const nameKey = (name: string) => normalName(name).toLocaleLowerCase('sv').normalize('NFKC');
@@ -152,9 +164,11 @@ export function checkName(raw: string): NameCheck {
   if (!ALLOWED.test(name)) return NameCheck.CHARACTERS;
   if (length < NAME_MIN) return NameCheck.TOO_SHORT;
   if (length > NAME_MAX) return NameCheck.TOO_LONG;
+  if (!/\p{L}/u.test(name)) return NameCheck.NO_LETTER;
   if (!isOneScript(name)) return NameCheck.SCRIPTS;
   const key = nameKey(name);
-  if (RESERVED_NAMES.has(key) || RESERVED_PATTERN.test(key)) return NameCheck.RESERVED;
+  // spelled with digits for letters too: "Y0u" reads as the list's own "You"
+  if (RESERVED_NAMES.has(key) || RESERVED_NAMES.has(leet(key)) || RESERVED_PATTERN.test(key)) return NameCheck.RESERVED;
   if (isBlocked(name)) return NameCheck.WORD;
   return NameCheck.OK;
 }

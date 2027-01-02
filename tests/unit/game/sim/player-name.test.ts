@@ -8,6 +8,19 @@ describe('player names', () => {
     expect(normalName('A\u030asa')).toBe('\u00c5sa'); // an A and a ring above, made one letter
   });
 
+  it('makes a phone’s curly apostrophe and other hyphens the plain ones, so they pass', () => {
+    expect(normalName('O\u2019Brien')).toBe("O'Brien");
+    expect(normalName('Anna\u2011Lena')).toBe('Anna-Lena');
+    expect(normalName('Anna\u2013Lena')).toBe('Anna-Lena');
+    for (const name of ['O\u2019Brien', 'D\u2018Angelo', 'Anna\u2011Lena', 'Anna\u2010Lena'])
+      expect(checkName(name), name).toBe(NameCheck.OK);
+  });
+
+  it('refuses a name with no letter, which reads as another value in a top ten', () => {
+    for (const name of ['10', '--', "''", '- -', '2024']) expect(checkName(name), name).toBe(NameCheck.NO_LETTER);
+    expect(checkName('R2')).toBe(NameCheck.OK);
+  });
+
   it('takes letters of any script, digits, spaces, hyphens and apostrophes', () => {
     for (const name of ['Mikael', 'Åsa-Britt', "O'Brien", 'Zoë 2', 'Łukasz', 'Юлия', '李小龍', 'ab'])
       expect(checkName(name), name).toBe(NameCheck.OK);
@@ -65,7 +78,7 @@ describe('player names', () => {
     expect(checkName('Mik\u0430\u0435l')).toBe(NameCheck.SCRIPTS); // a Cyrillic а and е
     for (const name of ['Юлия', '李小龍', 'ひなた', 'アキラー', 'Zoë'])
       expect(checkName(name), name).toBe(NameCheck.OK);
-    for (const name of ['You', 'du', 'Player 3', 'spelare 12', 'PLAYER 1'])
+    for (const name of ['You', 'du', 'Y0u', 'Player 3', 'spelare 12', 'PLAYER 1'])
       expect(checkName(name), name).toBe(NameCheck.RESERVED);
     expect(checkName('Player One')).toBe(NameCheck.OK);
   });
