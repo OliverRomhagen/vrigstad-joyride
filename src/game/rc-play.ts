@@ -12,7 +12,7 @@
 import { type Commands, refuse, UsageError } from './commands';
 import { deliveryRecordId } from './delivery-run';
 import type { RcLab } from './rc-lab';
-import { believableTime, type RecordsStore } from './records-store';
+import { believableTime, RecordOrder, type RecordsStore } from './records-store';
 import { recordIdOf } from './ring-run';
 import { KIOSK_ROUND } from './sim/delivery';
 import { RC_STAND_SPOT } from './sim/gateways';
@@ -181,7 +181,7 @@ export interface RcPlayDeps {
     | 'openWorkshop'
   >;
   builds: Pick<ToyBuildsStore, 'list' | 'byId'>;
-  records: Pick<RecordsStore, 'best'>;
+  records: Pick<RecordsStore, 'standings'>;
   game: { readonly started: boolean; readonly ride: Rideable | null };
   offFirst(): string; // what to say while you ride: out of the car, or off the horse (Actions.offFirst)
   /** stands you at (x, z) facing h, the camera behind you, off any roof */
@@ -505,14 +505,16 @@ export class RcPlay {
   }
 
   private challengeOption(kind: ToyKind): SetupOption {
+    // the best of the top ten, the room's in a room, with who made it; the whole list is on the finish panel
     const c = CHALLENGE_OF[kind],
-      best = believableTime(this.g.records.best(c.recordId), c.parS);
+      [best] = this.g.records.standings(c.recordId, RecordOrder.LOWER, s => believableTime(s, c.parS) !== null),
+      by = best?.who ? ` (${best.who})` : '';
     return {
       id: c.id,
       label: c.name,
       lang: SV, // Runt Torget, Lillebrors budfirma
       hint: CHALLENGE_LINE[kind],
-      detail: `${best !== null ? `Best ${secs(best)}` : 'No time yet'} · par ${secs(c.parS)}`,
+      detail: `${best ? `Best ${secs(best.value)}${by}` : 'No time yet'} · par ${secs(c.parS)}`,
       sketch: this.sketchOf(kind, c.id),
       shownWhen: { field: RcField.TOY, is: [kind] },
     };

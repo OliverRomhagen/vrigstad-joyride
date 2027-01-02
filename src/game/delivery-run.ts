@@ -1,8 +1,9 @@
 // The RC helicopter's delivery round run: while it is on (the helicopter steered and whole, its challenge
 // picked at Lillebror's), a parcel waits by him to be taken; the round's rules are in sim/delivery.ts. Its time is kept
 // as a record (records-store.ts) beside the round's par, as a course's is (ring-run.ts). A crash, the remote put down or
-// the challenge left ends a round. Each player flies it alone: nothing of it goes to a room. No three.js, no DOM.
-import { believableTime, RecordOrder, type RecordsStore } from './records-store';
+// the challenge left ends a round. Each player flies it alone: nothing of it goes to a room, only the top ten it made
+// (records-store.ts). No three.js, no DOM.
+import { believableTime, isShownRecord, RecordOrder, type RecordsStore, type Standing } from './records-store';
 import {
   DeliveryEvent,
   type DeliveryRound,
@@ -27,13 +28,16 @@ export interface RoundResult {
   bestBeforeS: number | null;
   isRecord: boolean;
   kept: boolean;
+  /** the round's top ten after this round, as a course's run has it (RunResult.standings) */
+  standings: readonly Standing[];
+  latestAt: number | null;
 }
 
 export interface DeliveryRunDeps {
   /** whether the round is on, the helicopter, and a count of the picks, as a course's runner has; after the toys' step */
   carrier: { readonly on: boolean; readonly at: ParcelCarrier; readonly pick?: number };
   world: DeliveryWorld;
-  records: Pick<RecordsStore, 'offer' | 'best'>;
+  records: Pick<RecordsStore, 'offer' | 'standings' | 'changes'>;
   /** each event of a round as it happens, `drop` the drop it was at (0-based) */
   heard?(event: RoundEvent, drop: number): void;
 }
@@ -47,12 +51,13 @@ export class DeliveryRun {
   private pickSeen: number | undefined; // the carrier's pick this round is for
   private resultNow: RoundResult | null = null;
   private rounds = 0;
+  private bestChanges = Number.NaN; // the records' changes the best shown was last read for
 
   constructor(
     private readonly g: DeliveryRunDeps,
     readonly round: DeliveryRound,
   ) {
-    this.state.bestS = believableTime(g.records.best(deliveryRecordId(round)), round.parTimeS);
+    this.readBest();
   }
 
   /** Whether the round is on: the HUD, the parcel and the next drop's mark show. */
@@ -68,6 +73,7 @@ export class DeliveryRun {
   /** One fixed step, after the toys'. */
   step(dt: number) {
     const { carrier } = this.g;
+    this.readBest();
     if (!carrier.on) {
       if (this.isOn) this.end();
       return;
@@ -106,23 +112,39 @@ export class DeliveryRun {
     };
   }
 
+  // the best shown, read again whenever the records change, as a course's is (RingRun)
+  private readBest() {
+    const { records } = this.g;
+    if (records.changes === this.bestChanges) return;
+    this.bestChanges = records.changes;
+    this.state.bestS =
+      records.standings(
+        deliveryRecordId(this.round),
+        RecordOrder.LOWER,
+        t => believableTime(t, this.round.parTimeS) !== null,
+      )[0]?.value ?? null;
+  }
+
   private finish(bestBefore: number | null) {
     const s = this.state,
-      outcome = this.g.records.offer(
-        deliveryRecordId(this.round),
-        s.clockS,
-        RecordOrder.LOWER,
-        b => believableTime(b, this.round.parTimeS) !== null,
-      );
-    s.bestS = believableTime(outcome.best, this.round.parTimeS) ?? s.clockS;
+      id = deliveryRecordId(this.round),
+      couldBe = (b: number) => believableTime(b, this.round.parTimeS) !== null,
+      outcome = this.g.records.offer(id, s.clockS, RecordOrder.LOWER, couldBe);
+    const standings = this.g.records.standings(id, RecordOrder.LOWER, couldBe),
+      // a record is the first place of the top ten shown, the room's in a room, which bestBefore was the best of
+      isRecord = isShownRecord(standings, outcome);
+    s.bestS = standings[0]?.value ?? s.clockS;
+    this.bestChanges = this.g.records.changes; // read as of this round: a time the check leaves out still shows
     this.resultNow = {
       totalS: s.clockS,
       broken: s.broken,
       parS: this.round.parTimeS,
       bestS: s.bestS,
       bestBeforeS: bestBefore,
-      isRecord: outcome.isRecord,
+      isRecord,
       kept: outcome.kept,
+      standings,
+      latestAt: outcome.at ?? null,
     };
     this.rounds++;
     restartDelivery(s);

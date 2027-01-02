@@ -1,10 +1,11 @@
 // The donut challenge's page side (lab donuts): steps the rules (sim/donuts.ts) with the car you drive, shows the score
-// big over the road while the combo lives, with a pop for each turn and switch, and keeps your best. Page code: it uses the DOM.
+// big over the road while the combo lives, with a pop for each turn and switch, and keeps your top ten, shown under the
+// hint on the car park (in a multiplayer room, the room's). Page code: it uses the DOM.
 import { TURBO_S } from './cars';
-import { RecordOrder, type RecordsStore } from './records-store';
+import { couldBeDonuts, DONUT_RECORD_ID } from './record-ids';
+import { isShownRecord, RecordOrder, type RecordsStore, standingLines } from './records-store';
 import { DONUT, type DonutCar, DonutEnd, newDonutRun, onDonutLot, stepDonuts } from './sim/donuts';
 
-const BEST_ID = 'donuts.score';
 const ENDED: Record<DonutEnd, string> = {
   [DonutEnd.FIRE_OUT]: 'The fire went out',
   [DonutEnd.OFF_LOT]: 'You left the car park',
@@ -18,7 +19,7 @@ export interface DonutLabDeps {
   /** the car park's outline, flat x, z pairs */
   lot: readonly number[];
   car(): (DonutCar & { x: number; z: number }) | null;
-  records: Pick<RecordsStore, 'best' | 'offer'>;
+  records: Pick<RecordsStore, 'offer' | 'standings' | 'changes'>;
 }
 
 /** the multiplier from which its badge turns hot, then red */
@@ -31,6 +32,8 @@ export class DonutLab {
   onLot = false;
   private readonly root: HTMLElement;
   private readonly hint: HTMLElement;
+  private readonly hintLine: HTMLElement;
+  private readonly topTen: HTMLOListElement;
   private readonly live: HTMLElement;
   private readonly score: HTMLElement;
   private readonly mult: HTMLElement;
@@ -41,7 +44,8 @@ export class DonutLab {
   private shownScore = -1;
   private shownMult = 0;
   private isShownFading = false;
-  private shownBest = -1;
+  private shownChanges = -1; // the records' changes the hint was last written for
+  private latestAt: number | null = null; // your last score's date, marked in the top ten
   private flameShown = -1;
 
   constructor(private readonly g: DonutLabDeps) {
@@ -51,6 +55,9 @@ export class DonutLab {
     this.root = el(g.stage, '');
     this.root.id = 'donuts';
     this.hint = el(this.root, 'hint plate');
+    this.hintLine = el(this.hint, '');
+    this.topTen = this.hint.appendChild(doc.createElement('ol'));
+    this.topTen.className = 'top-ten';
     this.live = el(this.root, 'live');
     this.score = el(this.live, 'score');
     this.mult = el(this.live, 'mult');
@@ -86,7 +93,10 @@ export class DonutLab {
 
   private finish(why: DonutEnd) {
     const { score } = this.run,
-      { isRecord } = this.g.records.offer(BEST_ID, score, RecordOrder.HIGHER);
+      outcome = this.g.records.offer(DONUT_RECORD_ID, score, RecordOrder.HIGHER, couldBeDonuts),
+      // the first place of the top ten shown, the room's in a room
+      isRecord = isShownRecord(this.g.records.standings(DONUT_RECORD_ID, RecordOrder.HIGHER, couldBeDonuts), outcome);
+    this.latestAt = outcome.at ?? null;
     this.pop.replaceChildren();
     this.say(this.end, isRecord ? 'record' : 'lost', `${isRecord ? 'New best!' : ENDED[why]} ${score}`);
   }
@@ -99,6 +109,24 @@ export class DonutLab {
     into.replaceChildren(b);
   }
 
+  // the hint with the best, and under it the top ten once there are two scores to list; yours bold, the last gold and "(new)"
+  private drawTopTen(rows: ReturnType<DonutLabDeps['records']['standings']>) {
+    const best = rows[0];
+    this.hintLine.textContent = `Drift to start a donut combo${best ? ` · best ${best.value}${best.who === null ? '' : ` (${best.who})`}` : ''}`;
+    const doc = this.topTen.ownerDocument,
+      lines = rows.length > 1 ? standingLines(rows, String, this.latestAt) : [];
+    this.topTen.replaceChildren(
+      ...lines.map(l => {
+        const item = doc.createElement('li');
+        item.textContent = l.text;
+        item.classList.toggle('yours', l.isYours);
+        item.classList.toggle('latest', l.isLatest);
+        return item;
+      }),
+    );
+    this.topTen.hidden = !lines.length;
+  }
+
   /** `fire` is how much of the combo's time is left, 0–1. */
   private draw(onLot: boolean, fire: number) {
     const { run } = this;
@@ -109,10 +137,10 @@ export class DonutLab {
     if (!run.active) {
       this.hint.hidden = !onLot;
       if (!onLot) return;
-      const best = this.g.records.best(BEST_ID) ?? 0;
-      if (best !== this.shownBest) {
-        this.shownBest = best;
-        this.hint.textContent = `Drift to start a donut combo${best ? ` · best ${best}` : ''}`;
+      const { records } = this.g;
+      if (records.changes !== this.shownChanges) {
+        this.shownChanges = records.changes;
+        this.drawTopTen(records.standings(DONUT_RECORD_ID, RecordOrder.HIGHER, couldBeDonuts));
       }
       return;
     }

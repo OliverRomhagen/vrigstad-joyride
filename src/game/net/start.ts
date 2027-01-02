@@ -5,8 +5,10 @@
 import type { Car } from '#game/cars';
 import type { Commands } from '#game/commands';
 import type { MenuTab } from '#game/menu-tab';
+import type { RecordsStore } from '#game/records-store';
 import { RemotePlayers, type RemotePlayersDeps } from '#game/render/remote-players';
 import type { AmmoId } from '#game/sim/ammo';
+import { checkName, NameCheck } from '#game/sim/player-name';
 import type { GameState } from '#game/state';
 import { JOIN_NOTICE_ID, joinLine, NetParam } from './connector-names';
 import { type BeforeJoin, connect } from './connectors';
@@ -26,6 +28,12 @@ const STOPPED_MS = 1000;
 // body of its own, freed when it is painted over (carGeo in render/models.ts), so memory no longer grows without it.
 // Whether to keep it is #1848
 const MAX_PAINTS = 32;
+/**
+ * What a toast says when the room's host shows the player by another name than their own: `isClash` when another has
+ * it, else theirs was refused or they have none.
+ */
+const youAreLine = (shown: string, isClash: boolean) =>
+  isClash ? `Someone here has your name, so you're ${shown}.` : `In this room you're ${shown}.`;
 const START_POLL_MS = 100; // how often joining checks whether the player has pressed Start (ms)
 
 /**
@@ -102,6 +110,8 @@ export interface MultiplayerDeps {
   remotes: RemotePlayersDeps;
   /** the RC toys, this player's and the others'; absent in a test's room without them */
   toys?: ToyRoom;
+  /** this player's top tens, which the room hears, and which show the room's while in it */
+  records: Pick<RecordsStore, 'tables' | 'others'>;
   /** the console's commands: the room's rules add `room` */
   commands: Pick<Commands, 'register'>;
   /** the vehicle id of a car's model, if it wears one */
@@ -185,6 +195,15 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     remotes,
     toys: g.toys,
     rules: g.toys ? rulesFromUrl(query) : undefined, // the rules of a room this player hosts: `?toy-hits=paint`
+    // the name set in the Friends tab, which the host shows as it is, or with a number when another player has it
+    names: {
+      own: () => g.friends.name,
+      named: (shown, isOwn) => {
+        g.friends.shownAs = isOwn ? '' : shown;
+        if (!isOwn && shown) tell(youAreLine(shown, checkName(g.friends.name) === NameCheck.OK), 5);
+      },
+    },
+    records: g.records,
     // every car is drawn between its last two steps: the one this player drives, and the others', which the session
     // moves on the steps (stepCars)
     drawnAt: g.drawnAt,
@@ -236,6 +255,7 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     },
   });
   if (g.toys) registerRoomCommands(g.commands, session); // the room's only rule so far is the rc toys'
+  g.records.others = session.roomRecords; // every top ten shown mixes in the room's
   const closePanel = showInvitePanel(
     {
       friends: g.friends,
@@ -283,6 +303,7 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
   function stop(err: unknown) {
     running = false;
     clearInterval(backup);
+    g.records.others = null; // alone: your own top tens again
     console.warn('Lab: multiplayer stopped', err);
     try {
       session.leave();

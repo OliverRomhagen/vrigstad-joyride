@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DeliveryRun, deliveryRecordId, RoundEvent } from '#game/delivery-run';
 import type { MacroStorage } from '#game/macros';
-import { RECORDS_KEY, RecordsStore } from '#game/records-store';
+import { RECORDS_KEY, RecordOrder, RecordsStore } from '#game/records-store';
 import { type DeliveryRound, type DeliveryWorld, HANG_M, type ParcelCarrier } from '#game/sim/delivery';
 
 const DT = 1 / 60;
@@ -65,6 +65,22 @@ describe('a delivery round run', () => {
     expect(heard).toEqual([RoundEvent.STARTED, RoundEvent.ENDED]);
     expect(run.flying).toBe(true); // on again, for the new pick
     expect(run.state).toMatchObject({ started: false, carrying: false, next: 0, clockS: 0 });
+  });
+
+  it('shows the room’s best once in a room, and your own again when you leave it, as a course does', () => {
+    const records = new RecordsStore(() => memory()),
+      carrier = { on: false, at: { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 } },
+      run = new DeliveryRun({ carrier, world, records }, round),
+      id = deliveryRecordId(round);
+    records.offer(id, 60, RecordOrder.LOWER);
+    run.step(DT);
+    expect(run.state.bestS).toBe(60);
+    records.others = { changes: 0, entries: (of: string) => (of === id ? [{ value: 50, who: 'Ada' }] : []) };
+    run.step(DT);
+    expect(run.state.bestS).toBe(50);
+    records.others = null;
+    run.step(DT);
+    expect(run.state.bestS).toBe(60);
   });
 
   it('offers a finished round to the records, past a saved best no round could fly', () => {

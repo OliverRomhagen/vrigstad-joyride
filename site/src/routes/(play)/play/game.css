@@ -180,6 +180,17 @@ body { isolation: isolate; }
 #ring-finish .title { font: 600 15px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--gold); }
 #ring-finish .total { display: block; font: 600 40px/1.1 var(--display); }
 #ring-finish small { display: block; margin-top: 4px; font-size: 12px; opacity: .8; }
+/* the top ten (records-store.ts standings): two columns of five where there's room, one on a phone held upright, no
+   wider than the screen; a line too long for its column is cut with an ellipsis. Yours bold; the run just made gold,
+   and "(new)" in its text */
+#ring-finish .top-ten, #donuts .top-ten { box-sizing: border-box; width: min(26rem, calc(100vw - 32px)); margin: 6px auto 0; padding: 0; list-style: none; columns: 2; column-gap: 16px;
+  text-align: left; font: 500 12px/1.4 var(--body); font-variant-numeric: tabular-nums; }
+#ring-finish .top-ten li, #donuts .top-ten li { break-inside: avoid; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; opacity: .8; }
+#ring-finish .top-ten .yours, #donuts .top-ten .yours { font-weight: 700; opacity: 1; }
+#ring-finish .top-ten .latest, #donuts .top-ten .latest { color: var(--gold); }
+@media (max-width: 480px) {
+  #ring-finish .top-ten, #donuts .top-ten { columns: 1; }
+}
 @media (prefers-reduced-motion: no-preference) {
   #ring-finish:not([hidden]) { animation: ring-finish .35s ease-out; }
   @keyframes ring-finish { from { opacity: 0; translate: -50% -8px; } }

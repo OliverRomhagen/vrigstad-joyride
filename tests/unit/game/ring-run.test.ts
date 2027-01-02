@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { type Car, newCar } from '#game/cars';
 import type { MacroStorage } from '#game/macros';
 import { RcLab } from '#game/rc-lab';
-import { RECORDS_KEY, RecordsStore } from '#game/records-store';
+import { RECORDS_KEY, RecordOrder, RecordsStore } from '#game/records-store';
 import { finishLines, spokenTime, stopwatchText } from '#game/ring-course-hud';
 import { RingRun, RunEvent, recordIdOf } from '#game/ring-run';
 import { RC_STAND_SPOT } from '#game/sim/gateways';
@@ -272,7 +272,10 @@ describe('ring course run with the RC plane', () => {
       first = setup(storage);
     flyAlong(first.step, takeOff(first), courseWaypoints());
     const best = first.run.result?.totalS ?? Number.NaN;
-    expect(JSON.parse(storage.data.get(RECORDS_KEY) ?? '{}').records[recordIdOf(TORGET_RINGS)]).toBeCloseTo(best, 6);
+    expect(JSON.parse(storage.data.get(RECORDS_KEY) ?? '{}').records[recordIdOf(TORGET_RINGS)][0].value).toBeCloseTo(
+      best,
+      6,
+    );
     // the next visit: a new page reads the best back
     const again = setup(storage);
     expect(again.run.state.bestS).toBeCloseTo(best, 6);
@@ -286,6 +289,10 @@ describe('ring course run with the RC plane', () => {
     expect(again.run.result?.bestS).toBeCloseTo(best, 6);
     expect(again.run.result?.bestBeforeS).toBeCloseTo(best, 6);
     expect(again.run.state.bestS).toBeCloseTo(best, 6);
+    // both runs in the course's top ten, the best first, the slower one marked as the run just made
+    const { standings, latestAt } = again.run.result!;
+    expect(standings.map(s => s.value)).toEqual([best, again.run.result?.totalS]);
+    expect(latestAt).toBe(standings[1]?.at);
   });
 
   it('reads a saved best that no run could have made as none', () => {
@@ -294,6 +301,40 @@ describe('ring course run with the RC plane', () => {
       storage.setItem(RECORDS_KEY, JSON.stringify({ v: 1, records: { [recordIdOf(TORGET_RINGS)]: bad } }));
       expect(setup(storage).run.state.bestS).toBeNull();
     }
+  });
+
+  it('shows the best that could be a run’s, past a first entry no run could have made', () => {
+    const storage = memory(),
+      id = recordIdOf(TORGET_RINGS);
+    storage.setItem(
+      RECORDS_KEY,
+      JSON.stringify({
+        v: 2,
+        records: {
+          [id]: [
+            { value: 1, at: 1 },
+            { value: 50, at: 2 },
+          ],
+        },
+      }),
+    );
+    expect(setup(storage).run.state.bestS).toBe(50);
+  });
+
+  it('shows the room’s best once in a room, and your own again when you leave it, with no run between', () => {
+    const records = new RecordsStore(() => memory()),
+      run = new RingRun({ runner: { on: false, at: { x: 0, y: 0, z: 0 } }, groundAt: () => 0, records }, TORGET_RINGS),
+      id = recordIdOf(TORGET_RINGS);
+    records.offer(id, 60, RecordOrder.LOWER);
+    run.step(DT);
+    expect(run.state.bestS).toBe(60);
+    const others = { changes: 0, entries: (of: string) => (of === id ? [{ value: 50, who: 'Ada' }] : []) };
+    records.others = others; // a room joined, after the run was made at load
+    run.step(DT);
+    expect(run.state.bestS).toBe(50);
+    records.others = null;
+    run.step(DT);
+    expect(run.state.bestS).toBe(60);
   });
 
   it('keeps the course within the plane’s remote range of its stand', () => {
@@ -323,7 +364,7 @@ describe('ring course HUD text', () => {
   });
 
   it('says a finish against the best and the par', () => {
-    const base = { clockS: 40, penaltyS: 0, missed: 0, parS: 45, kept: true, lapsS: [] };
+    const base = { clockS: 40, penaltyS: 0, missed: 0, parS: 45, kept: true, lapsS: [], standings: [], latestAt: null };
     expect(finishLines({ ...base, totalS: 40, bestS: 40, bestBeforeS: null, isRecord: true })).toMatchObject({
       total: '0:40.0',
       missed: 'No ring missed',
@@ -348,5 +389,31 @@ describe('ring course HUD text', () => {
     );
     expect(said.total).toBe('50.0 seconds');
     expect(said.par).toBe('5.0 seconds over par (45.0 seconds)');
+    expect([said.top, said.place]).toEqual([[], '']); // no list of one, nor of none
+  });
+
+  it('lists the top ten on the finish, the room’s with its names, and says the run’s place', () => {
+    const lines = finishLines({
+      clockS: 50,
+      penaltyS: 0,
+      missed: 0,
+      parS: 45,
+      kept: true,
+      lapsS: [],
+      totalS: 50,
+      bestS: 40,
+      bestBeforeS: 40,
+      isRecord: false,
+      standings: [
+        { value: 40, who: 'Ada', at: null },
+        { value: 50, who: null, at: 7 },
+      ],
+      latestAt: 7,
+    });
+    expect(lines.top).toEqual([
+      { text: '1. 0:40.0 · Ada', isYours: false, isLatest: false },
+      { text: '2. 0:50.0 · You (new)', isYours: true, isLatest: true },
+    ]);
+    expect(lines.place).toBe('2nd in the top ten');
   });
 });

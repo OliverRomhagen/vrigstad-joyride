@@ -5,17 +5,21 @@
 // (#2577). It shows the state and calls the steps, which are in ../net/friends.svelte.ts, ../net/invite-swap.svelte.ts
 // and ../net/room-link.svelte.ts.
 // The menu takes every key while it is open, so typing a code never drives the car. Once the RC toys are in, the room's rules
-// show here too, which its host sets (../net/room-rules.ts).
+// show here too, which its host sets (../net/room-rules.ts). So does the player's name (#3001), kept between visits,
+// which the room's host shows with their results in a top ten: warned of as it's typed when it breaks a rule
+// (../sim/player-name.ts), and saved when it's left or Enter is pressed.
 import Copy from '@lucide/svelte/icons/copy';
 import Globe from '@lucide/svelte/icons/globe';
 import LogOut from '@lucide/svelte/icons/log-out';
 import Share2 from '@lucide/svelte/icons/share-2';
 import { tick, untrack } from 'svelte';
+import type { Attachment } from 'svelte/attachments';
 import { Connector } from '#game/net/connector-names';
 import { type Friends, NetPhase } from '#game/net/friends.svelte';
 import type { InviteSwap } from '#game/net/invite-swap.svelte';
 import type { RoomLinkShare } from '#game/net/room-link.svelte';
 import { ToyHits } from '#game/net/room-rules';
+import { checkName, NAME_CHECK_LINE, NAME_MAX, NameCheck } from '#game/sim/player-name';
 import Switch from './Switch.svelte';
 
 const { friends }: { friends: Friends } = $props();
@@ -25,6 +29,27 @@ let linkBox: HTMLInputElement | undefined = $state();
 let roomHeading: HTMLElement | undefined = $state();
 let inviting: HTMLElement | undefined = $state();
 let rulesBox: HTMLElement | undefined = $state();
+
+// the name as typed: saved once it passes the rules, or is emptied
+let draft = $state(untrack(() => friends.name));
+let nameSaid = $state('');
+const nameCheck = $derived(checkName(draft));
+let nameLeft = $state(false); // the field was left since the last key: a name too short is warned of only then
+const nameWarning = $derived(nameCheck === NameCheck.TOO_SHORT && !nameLeft ? '' : NAME_CHECK_LINE[nameCheck]);
+
+// The menu opened again, the field shown after it was hidden: it goes back to the saved name, with no warning. Not
+// while it has the focus, as a phone's keyboard coming up can scroll it out of view and back
+const backToSaved: Attachment<HTMLInputElement> = input => {
+  const seen = new IntersectionObserver(([e]) => {
+    if (!e?.isIntersecting || document.activeElement === input) return;
+    draft = friends.name;
+    nameSaid = '';
+    nameLeft = false;
+  });
+  seen.observe(input);
+  return () => seen.disconnect();
+};
+const shownAs = $derived(friends.shownAs);
 
 // typed here, so the static analysis sees what the markup reads of them
 const swap: InviteSwap | null = $derived(friends.swap);
@@ -85,6 +110,13 @@ function copyCode() {
   swap?.copy();
 }
 
+function saveName() {
+  if (nameCheck !== NameCheck.OK && nameCheck !== NameCheck.EMPTY) return; // the warning says why
+  const kept = friends.setName(draft);
+  draft = friends.name;
+  nameSaid = kept ? 'Saved.' : 'Kept for this visit: this browser keeps no data.';
+}
+
 function copyLink() {
   linkBox?.select();
   link?.copy();
@@ -110,6 +142,36 @@ function copyLink() {
     </p>
   {/if}
 </section>
+
+{#if friends.profile}
+  <div>
+    <section aria-labelledby="friends-name">
+      <h3 id="friends-name">Your name</h3>
+      <input
+        id="mp-name"
+        aria-labelledby="friends-name"
+        aria-describedby="mp-name-said mp-name-help"
+        autocomplete="nickname"
+        spellcheck="false"
+        enterkeyhint="done"
+        maxlength={NAME_MAX * 2}
+        bind:value={draft}
+        aria-invalid={!!nameWarning}
+        oninput={() => {
+          nameSaid = '';
+          nameLeft = false;
+        }}
+        onblur={() => (nameLeft = true)}
+        onchange={saveName}
+        {@attach backToSaved}
+      >
+      <p id="mp-name-said" role="status" class={{ error: !!nameWarning }}>{nameWarning || nameSaid}</p>
+      <p id="mp-name-help" class="notice">
+        Shown with your results in the room's top tens.{shownAs ? ` In this room you're ${shownAs}.` : ''}
+      </p>
+    </section>
+  </div>
+{/if}
 
 <div bind:this={inviting}>
   {#if ready && link}
@@ -316,6 +378,10 @@ textarea:focus-visible,
 input:focus-visible {
   outline: 2px solid var(--gold);
   outline-offset: 1px;
+}
+/* a name is read, not copied as a code is: the body's font */
+#mp-name {
+  font: 14px / 20px var(--body);
 }
 /* focused only when multiplayer stops under a button, to keep the place; nothing to press, so no ring after a click
    or a tap, but the buttons' ring after a key, which shows where the focus went */

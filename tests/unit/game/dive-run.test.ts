@@ -33,7 +33,7 @@ describe('DiveRun', () => {
     expect(said[0]).toBe('Dive 5: 1 somersault, 6° off · new best');
     expect(records.best('dive.top')).toBe(5);
     dives.finish(result({ score: 3.5, halfSomersaults: 1, halfTwists: 3, offDeg: 0 }), 3);
-    expect(said[1]).toBe('Dive 3.5: ½ somersault, 1½ twists, 0° off · best 5');
+    expect(said[1]).toBe('Dive 3.5: ½ somersault, 1½ twists, 0° off · best 5 · 2nd in the top ten');
   });
 
   it('keeps the bests after a reload, each platform its own', () => {
@@ -44,6 +44,22 @@ describe('DiveRun', () => {
     expect(again.said[0]).toBe('Dive 2: a plain drop, 6° off · new best');
     expect(again.records.best('dive.top')).toBe(6);
     expect(again.records.best('dive.low')).toBe(2);
+  });
+
+  it('says a best among other players’ dives as the room’s, and gives the best with who made it', () => {
+    const { said, records, dives } = run();
+    records.others = { changes: 0, entries: () => [{ value: 4, who: 'Ada' }] };
+    dives.finish(result({}), 3);
+    expect(said[0]).toBe('Dive 5: 1 somersault, 6° off · room best');
+    records.others = {
+      changes: 1,
+      entries: () => [
+        { value: 8, who: 'Ada' },
+        { value: 99, who: 'Bo' },
+      ],
+    }; // 99 no dive scores
+    dives.finish(result({ score: 3 }), 3);
+    expect(said[1]).toBe('Dive 3: 1 somersault, 6° off · best 8 (Ada) · 3rd in the top ten');
   });
 
   it('says a magplask with the beach groaning in Swedish', () => {

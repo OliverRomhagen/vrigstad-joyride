@@ -86,7 +86,7 @@ function setUp(started = true, more: readonly OwnBuild[] = [], peers: number | n
       commands,
       rc: rc as never, // the stand-in has only what rc play uses
       builds: { list: () => own, byId: id => own.find(b => b.id === id) },
-      records: { best: id => (id === 'rings.torget-trial' ? 48.5 : null) },
+      records: { standings: id => (id === 'rings.torget-trial' ? [{ value: 48.5, who: null, at: null }] : []) },
       game: { started, ride: null },
       offFirst: () => 'Get out of the car first.',
       standAt: (x, z, h) => {
