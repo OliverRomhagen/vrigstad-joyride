@@ -27,7 +27,7 @@ The motocross has no driver's seat to look from, so V does nothing on it. Space 
 
 ## Drifting
 
-Hold Space, or Brake on a phone, and steer at speed, and the back of the car comes round. Keep the slide going until sparks show under the car, then let go for a boost. The longer the slide, the longer the boost.
+Hold Space, or Brake on a phone, and steer at speed, and the back of the car comes round. Left alone, it swings wide and dies out, so hold it: steer the other way a little (on a keyboard, short taps of the other arrow) to keep the slide going until sparks show under the car, then let go of Space for a boost. The longer the slide, the longer the boost.
 
 ## Crashes
 

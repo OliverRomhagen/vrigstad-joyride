@@ -5,6 +5,7 @@ import type { LampState } from '#game/car-lamps';
 import { NO_FLAT } from '#game/cars';
 import { type CarParts, noParts, PART_SLOTS, type PartSlot } from '#game/sim/car-part-types';
 import { STEP_S } from '#game/sim/fixed-step';
+import { drawnSlideShare, frontAxleAngle } from '#game/sim/handling';
 import type { LoadCounter } from '#game/sim/loader';
 import { DECALS, type Decal } from '#game/sim/paint-jobs';
 import { paintLook } from '#game/sim/parts/finish';
@@ -38,7 +39,10 @@ type Car = {
   parts?: CarParts;
   v?: number;
   yr?: number;
-}; // v, yr: speed and yaw rate; flat: the burst tyre, as on the sim's Car
+  slip?: number;
+  drift?: number;
+}; // as on the sim's Car. v, yr: speed and yaw rate; slip, drift: the nose off the way it goes, a held slide's side;
+// flat: the burst tyre
 type Definition = NonNullable<ReturnType<typeof vehicleDefinition>>;
 // y: the pivot's height with the tyre whole; lift: how far its spring has it from there (m, up; liftWheels); steered:
 // inside the model's steering node, which turns it
@@ -493,9 +497,17 @@ export class VehicleVisuals {
     dh = Math.atan2(Math.sin(dh), Math.cos(dh));
     const advance = dx * Math.sin(at.h) - dz * Math.cos(at.h);
     // Body yaw is -heading for a -Z-forward model; signed travel also handles reversing.
+    // the rear's sideways move counts only in a slide, and from walking pace up (drawnSlideShare)
+    const slideShare = drawnSlideShare(car.v ?? 0, car.slip ?? 0, car.drift ?? 0);
     const steering =
       Math.abs(advance) > 0.001 && distance < 20
-        ? -Math.max(-0.6, Math.min(0.6, Math.atan((view.definition.wheelbase * dh) / advance)))
+        ? -Math.max(
+            -0.6,
+            Math.min(
+              0.6,
+              frontAxleAngle(dx, dz, at.h, dh, view.definition.wheelbase, view.definition.rearAxle, slideShare),
+            ),
+          )
         : 0;
     view.steer = steering;
     const steer = view.steering;

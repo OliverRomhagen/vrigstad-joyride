@@ -50,17 +50,24 @@ export function registerCarTunables(t: Tunables): void {
       unit: '×',
       min: 0.5,
       max: 4,
-      help: 'how much faster the nose turns in a drift, on drive(); the car you drive uses physics.drive.drift-yaw',
+      help: 'how much faster the nose turns in a drift, on drive(); the car you drive opens a slide at physics.drive.drift-oversteer instead',
     },
     DRIFT_MAX_SLIP: {
       name: 'drift-max-slip',
       unit: 'rad',
-      min: 0.1,
+      // no narrower than a held slide's least wall (SLIDE_LEAST_WALL_RAD, rapier-drive.ts), as it caps that wall
+      min: 0.15,
       max: 1.5,
       help: 'the most the nose points off the line',
     },
     DRIFT_DRAG: { name: 'drift-drag', unit: 'm/s²', min: 0, max: 20, help: 'speed lost to sideways scrub' },
-    DRIFT_THR: { name: 'drift-throttle', unit: 'share', min: 0, max: 1, help: 'of the acceleration left in a slide' },
+    DRIFT_THR: {
+      name: 'drift-throttle',
+      unit: 'share',
+      min: 0,
+      max: 1,
+      help: 'of the acceleration left in a slide on drive(); the car you drive uses physics.drive.drift-throttle',
+    },
     BRAKE_MS2: {
       name: 'brake',
       unit: 'm/s²',
@@ -110,7 +117,7 @@ export function registerCarTunables(t: Tunables): void {
       unit: 'share',
       min: 0,
       max: 1,
-      help: 'of the grip that counter-steer turns the nose back, on drive(); the car you drive uses physics.drive.drift-counter-steer',
+      help: 'of the grip that counter-steer turns the nose back, on drive(); the car you drive closes a slide by physics.drive.drift-steer-rate',
     },
     TURBO_ACC: { name: 'turbo-acceleration', unit: 'm/s²', min: 0, max: 60, help: 'the mini-turbo push' },
     TURBO_TOP: { name: 'turbo-top-speed', unit: '×', min: 1, max: 3, help: 'top speed while the mini-turbo lasts' },
@@ -519,7 +526,8 @@ const DRIFT: Record<'maxSlipRad' | 'yaw', TunableSpec & { name: string }> = {
   maxSlipRad: {
     name: 'drift-max-slip',
     unit: 'rad',
-    min: 0.1,
+    // no narrower than a held slide's least wall (SLIDE_LEAST_WALL_RAD, rapier-drive.ts), as it caps that wall
+    min: 0.15,
     max: 1.5,
     help: 'the most the nose points off the line',
   },

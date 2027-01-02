@@ -36,6 +36,8 @@ function room(link: Partial<Link> = {}, warn: (line: string) => void = () => {})
         x: 0,
         driven: null as Car | null,
         on: null as Car | null,
+        v: 0, // m/s, and the line of travel (rad), as this player sends them
+        vh: Math.PI / 2,
         playing: true,
         skewMs,
         lost: 0,
@@ -50,8 +52,8 @@ function room(link: Partial<Link> = {}, warn: (line: string) => void = () => {})
         x: p.driven?.x ?? p.x,
         z: p.driven?.z ?? 0,
         h: p.driven?.h ?? 0,
-        vh: Math.PI / 2,
-        v: 0,
+        vh: p.vh,
+        v: p.v,
         y: 0,
         phase: 0,
         hidden: false,
@@ -494,6 +496,25 @@ describe('Session over the loopback connector', () => {
     expect(b.cars[1].mode).toBe('remote'); // a's, as before
     expect(a.cars[0].mode).toBe('remote');
     expect(Math.abs(a.cars[0].x - b.cars[0].x)).toBeLessThan(1);
+  });
+
+  it('stops the car of a host gone silent mid-slide where it stands, still theirs, so it neither squeals nor slides', () => {
+    const { join, run } = room(),
+      a = join('a'),
+      b = join('b');
+    run(500);
+    a.getIn(a.cars[1]);
+    Object.assign(a.p, { v: 12, vh: 0.5 }); // the nose half a radian off the way it goes
+    run(1000);
+    expect(b.cars[1]).toMatchObject({ mode: 'remote', v: 12 });
+    expect(b.cars[1].slip).toBeCloseTo(-0.5, 2);
+    a.p.playing = false; // their phone locked: nothing sent, and nothing said of leaving
+    run(SILENT_MS + 500);
+    expect(b.seen.has('a')).toBe(false);
+    expect(b.cars[1]).toMatchObject({ mode: 'remote', v: 0, slip: 0 });
+    a.p.playing = true;
+    run(1000);
+    expect(b.cars[1]).toMatchObject({ mode: 'remote', v: 12 }); // theirs again, as they come back
   });
 
   it('moves the car a player drives, and leaves it where they got out to the centimetre, whatever was lost', () => {

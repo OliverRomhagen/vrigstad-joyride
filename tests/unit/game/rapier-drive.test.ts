@@ -1,12 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { type Car, DRIVING, NO_FLAT, RAM_MS, REVERSE_TOP_MS, WATER_TOP_MS, WHEEL } from '#game/cars';
+import { type Car, DRIVING, NO_FLAT, RAM_MS, REVERSE_TOP_MS, TURBO_AT, TURBO_S, WATER_TOP_MS, WHEEL } from '#game/cars';
 import { DMG_MAX } from '#game/health';
-import { type DriveHost, makeRapierDrive, type RapierDeps } from '#game/rapier-drive';
+import {
+  type DriveHost,
+  donutShare,
+  makeRapierDrive,
+  type RapierDeps,
+  SLIDE_LEAST_WALL_RAD,
+  slideChargeBand,
+  tightPullShare,
+} from '#game/rapier-drive';
 import { PART_SLOTS } from '#game/sim/car-part-types';
+import { registerCarTunables } from '#game/sim/car-tunables';
 import { STEP_S } from '#game/sim/fixed-step';
-import { limitYawRate, yawRate } from '#game/sim/handling';
+import { drawnSlideShare, frontAxleAngle, limitYawRate, yawRate } from '#game/sim/handling';
 import { newSegmentHit, PhysicsWorld, type PhysicsWorldOptions, type Rapier } from '#game/sim/physics-world';
-import { RAPIER_DRIVE } from '#game/sim/rapier-drive-tunables';
+import { RAPIER_DRIVE, registerRapierDriveTunables } from '#game/sim/rapier-drive-tunables';
+import { Tunables } from '#game/sim/tunables';
 import { noMods } from '#game/sim/upgrades';
 import { Surface } from '#world/data';
 import { Decks } from '#world/decks';
@@ -245,6 +255,34 @@ describe('rapier drive', () => {
       expect(minUp).toBeGreaterThan(0.9);
       expect(maxSlip).toBeLessThan(1);
     }
+  });
+
+  it('a hard swerve at 35 m/s leans it a few degrees, nowhere near tipping it', () => {
+    const rig = makeRig(wide),
+      c = car();
+    c.T.max = 50; // past the test car's 38, as the fastest car types and the turbo go
+    c.v = 35;
+    run(rig, c, 0.5, 0, 0.5);
+    let minUp = 1;
+    for (let i = 0; i < 120; i++) {
+      tick(rig, c, 0.3, i < 24 ? 1 : i < 72 ? -1 : 1, false);
+      minUp = Math.min(minUp, upright(rig, c));
+    }
+    expect(minUp).toBeGreaterThan(Math.cos((8 * Math.PI) / 180)); // about 3° at roll influence 0.6
+  });
+
+  it('braking hard from 28 m/s dips its nose a little, not as if it would go over it', () => {
+    const rig = makeRig(wide),
+      c = car();
+    c.v = 28;
+    run(rig, c, 0.5, 0, 0.5);
+    let most = 0;
+    for (let i = 0; i < 120; i++) {
+      tick(rig, c, 0, 0, true);
+      most = Math.max(most, Math.abs(rig.drive.tiltOf(c)?.pitch ?? 0));
+    }
+    expect(most).toBeGreaterThan(0.01); // a dip to see: about 1.2° at roll influence 0.6, 0.6° at 0.35
+    expect(most).toBeLessThan(0.035); // and under 2°
   });
 
   it('braking straight from 15 m/s stops the car without rolling it back', () => {
@@ -882,7 +920,7 @@ describe('rapier drive', () => {
     expect(rig.drive.wheelLifts(car())).toBeNull(); // not this body's car
   });
 
-  it('its anti-roll bar leans it less in a turn, and its lean is gone soon after, rather than floating behind it', () => {
+  it('its anti-roll bar leans it less in a turn, it leans as set enough to see, and its lean is gone soon after', () => {
     const bar = RAPIER_DRIVE.ANTI_ROLL,
       leans = (k: number) => {
         RAPIER_DRIVE.ANTI_ROLL = k;
@@ -901,11 +939,15 @@ describe('rapier drive', () => {
       };
     try {
       const without = leans(0),
-        withBar = leans(5);
+        withBar = leans(5),
+        asSet = leans(bar);
       expect(withBar.lean).toBeLessThan(0.85 * without.lean);
-      // a lean to see (about 1.4°), and under a third of it half a second after the turn: at the old damping of 10, half was
-      expect(withBar.lean).toBeGreaterThan(0.015);
-      expect(withBar.after).toBeLessThan(0.3 * withBar.lean);
+      expect(withBar.lean).toBeGreaterThan(0.015); // a lean to see
+      // as set, a lean a player sees in a bend: at 5, with the old roll influence of 0.35, it leaned 1.3° and felt stiff
+      expect(asSet.lean).toBeGreaterThan(0.04);
+      // and settling soon after, under 45% of it half a second after the turn, not floating behind it: at the old damping
+      // of 10, half was; at the grip cap's 26 some of what is left is the car still turning as the steering centres
+      expect(asSet.after).toBeLessThan(0.45 * asSet.lean);
     } finally {
       RAPIER_DRIVE.ANTI_ROLL = bar;
     }
@@ -937,7 +979,8 @@ describe('rapier drive', () => {
     const rig = makeRig(wide),
       c = car();
     for (let i = 0; i < 600 && c.v < 10; i++) tick(rig, c, 1, 0, false); // to about 10 m/s, as the smoke test slides
-    for (let i = 0; i < 2 * 60; i++) tick(rig, c, 1, 1, true); // Space with full steer: a slide
+    // Space with full steer swings it out, and a steady countersteer holds it off its wall, where it would wash out
+    for (let i = 0; i < 2 * 60; i++) tick(rig, c, 1, i < 30 ? 1 : -0.28, true);
     expect(c.drift).toBe(1);
     expect(c.charge).toBeGreaterThan(1);
     expect(c.v).toBeGreaterThan(8); // at full throttle a slide all but holds its speed, as in drive()
@@ -953,14 +996,24 @@ describe('rapier drive', () => {
   // Drives into a slide at `speed` (m/s), then holds Space, `lock` and full throttle for `seconds`, logging each step's
   // turn (rad/s, as the heading grows), slip (rad, between the nose and the way it went over the step, not c.slip,
   // which is capped), speed along the way (m/s) and place.
-  function slide(speed: number, seconds: number, lock: (i: number) => number) {
+  function slide(speed: number, seconds: number, lock: (i: number) => number, thr = 1) {
     const rig = makeRig(wide),
       c = car();
     for (let i = 0; i < 3000 && c.v < speed; i++) tick(rig, c, 1, 0, false);
-    const steps: { yaw: number; slip: number; speed: number; x: number; z: number; up: number }[] = [];
+    const steps: {
+      yaw: number;
+      slip: number;
+      speed: number;
+      way: number;
+      x: number;
+      z: number;
+      up: number;
+      drift: number;
+      boost: number;
+    }[] = [];
     for (let i = 0; i < seconds * 60; i++) {
       const { x, z, h } = c;
-      tick(rig, c, 1, lock(i), true);
+      tick(rig, c, thr, lock(i), true);
       rig.drive.readBack();
       const dx = c.x - x,
         dz = c.z - z;
@@ -968,71 +1021,414 @@ describe('rapier drive', () => {
         yaw: Math.atan2(Math.sin(c.h - h), Math.cos(c.h - h)) / STEP_S,
         slip: Math.atan2(Math.sin(c.h - Math.atan2(dx, -dz)), Math.cos(c.h - Math.atan2(dx, -dz))),
         speed: Math.hypot(dx, dz) / STEP_S,
+        way: Math.atan2(dx, -dz),
         x: c.x,
         z: c.z,
         up: upright(rig, c),
+        drift: c.drift ?? 0,
+        boost: c.boost ?? 0,
       });
     }
     return { rig, c, steps };
   }
   const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
-  it('holds a donut at its own drift yaw: about 195°/s round a circle of about 6 m, the nose a radian in', () => {
-    const { steps } = slide(10, 6, () => 1),
-      last = steps.slice(-180);
-    const yaw = mean(last.map(s => s.yaw));
-    expect(yaw).toBeGreaterThan((175 * Math.PI) / 180); // RAPIER_DRIVE.DRIFT_YAW 2.4: about 195°/s at 10 m/s
-    expect(yaw).toBeLessThan((215 * Math.PI) / 180);
-    expect(last.every(s => s.yaw > 0)).toBe(true); // one way round, never back
-    expect(steps.every(s => Math.abs(s.slip) < DRIVING.DRIFT_MAX_SLIP + 0.1)).toBe(true); // never past the cap: no spin-out
-    expect(mean(last.map(s => Math.abs(s.slip)))).toBeGreaterThan(0.85);
-    expect(mean(last.map(s => s.speed))).toBeGreaterThan(9); // the throttle holds its speed, as drive()'s slide does
-    expect(mean(last.map(s => s.speed))).toBeLessThan(10.5);
-    const xs = last.map(s => s.x),
-      zs = last.map(s => s.z);
-    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(9);
-    expect(Math.max(...zs) - Math.min(...zs)).toBeLessThan(9);
-    expect(Math.min(...steps.map(s => s.up))).toBeGreaterThan(0.9); // on its wheels
+  // The wall a held slide may open to at `speed` (m/s) on asphalt: as wide as pulls tightPullShare times as hard as
+  // gripping may, opened toward a donut's at donut speeds
+  const wallAt = (speed: number) => {
+    const corner = Math.min(
+      RAPIER_DRIVE.DRIFT_SLIP_RAD,
+      (RAPIER_DRIVE.LAT_MAX_MS2 * tightPullShare(speed) - RAPIER_DRIVE.DRIFT_SLIDING_TYRES_MS2) /
+        (speed * RAPIER_DRIVE.DRIFT_LINE_GRIP),
+    );
+    return corner + (Math.max(corner, RAPIER_DRIVE.DRIFT_DONUT_SLIP_RAD) - corner) * donutShare(speed);
+  };
+  // A tap of full lock to start a slide, then the wheel left alone
+  const tapThenLetGo = (i: number) => (i < 6 ? 1 : 0);
+
+  it('left alone, a held slide comes round to its wall and washes out there, with no turbo', () => {
+    const { rig, c, steps } = slide(10, 6, tapThenLetGo);
+    const reach = steps.findIndex(s => Math.abs(Math.abs(s.slip) - wallAt(s.speed)) < 0.05),
+      end = steps.findIndex(s => s.speed < DRIVING.DRIFT_KEEP_V);
+    // the rear opens slowly, to be caught rather than swung round: within 0.05 rad of its wall at 2.8 s (nine tenths of
+    // it at 2.3 s; 0.8 s at drift-oversteer 1.2), and it dies there, under DRIVING.DRIFT_KEEP_V at 4.4 s, though at 10 m/s
+    // its wall is a donut's: only a donut steered into at full throttle keeps its speed there
+    expect(reach * STEP_S).toBeGreaterThan(2);
+    expect(reach * STEP_S).toBeLessThan(3.5);
+    expect(steps.every(s => Math.abs(s.slip) < DRIVING.DRIFT_MAX_SLIP)).toBe(true); // never past the line's cap
+    // its turn never past the pull a slide may add, over the speed
+    expect(steps.every(s => Math.abs(s.yaw) < RAPIER_DRIVE.DRIFT_ASSIST_MS2 / Math.max(1, s.speed) + 0.05)).toBe(true);
+    // washed out: under DRIVING.DRIFT_KEEP_V the slide ends, and no turbo fires
+    expect(end).toBeGreaterThan(0);
+    expect(end * STEP_S).toBeLessThan(5);
+    expect(c.drift).toBe(0);
+    expect(c.boost).toBe(0);
+    expect(Math.min(...steps.map(s => s.up))).toBeGreaterThan(0.9);
+    rig.drive.readBack();
   });
 
-  it('steering in a donut tightens or widens it, as in drive()', () => {
-    const yawOf = (lock: number) =>
-      mean(
-        slide(10, 5, i => (i < 60 ? 1 : lock))
-          .steps.slice(-120)
-          .map(s => s.yaw),
-      );
-    const full = yawOf(1),
-      centred = yawOf(0),
-      counter = yawOf(-1);
-    expect(centred / full).toBeGreaterThan(0.5); // drive(): 0.6 of full lock
-    expect(centred / full).toBeLessThan(0.75);
-    expect(counter).toBeLessThan(0); // countersteered, the nose turns back toward the line (drive()'s keeps 0.2 of full)
-  });
-
-  it('countersteered with Space held, a slide closes and is caught, turbo and all, and no slide starts the other way', () => {
-    // a second and a half at full lock opens the slide and charges a turbo, then a full countersteer, Space still held
-    const { rig, c } = slide(15, 1.5, () => 1);
+  it('a slide at its wall is washed out only on the ground: in the air it keeps its speed', () => {
+    const { rig, c } = slide(10, 2.8, tapThenLetGo); // at its wall from about 2.3 s
     expect(c.drift).toBe(1);
-    expect(Math.abs(c.slip)).toBeGreaterThan(0.4); // it was sliding
-    let endedAt = -1;
-    for (let i = 0; i < 60 && endedAt < 0; i++) {
-      tick(rig, c, 1, -1, true);
+    // the ground taken away: the car falls, with nothing under its tyres to slow it
+    const fixed: Parameters<typeof rig.host.world.removeRigidBody>[0][] = [];
+    rig.host.world.forEachRigidBody(b => {
+      if (b.isFixed()) fixed.push(b);
+    });
+    for (const b of fixed) rig.host.world.removeRigidBody(b);
+    const v0 = c.v;
+    for (let i = 0; i < 15; i++) {
+      tick(rig, c, 1, 0, true);
       rig.drive.readBack();
-      if (c.drift === 0) endedAt = i * STEP_S;
     }
-    expect(endedAt).toBeGreaterThan(0);
-    expect(endedAt).toBeLessThan(0.7); // measured about 0.5 s; before, the nose kept swinging the slide's way
-    expect(c.v).toBeGreaterThan(DRIVING.DRIFT_KEEP_V); // caught, not run out of speed
-    expect(Math.abs(c.slip)).toBeLessThan(RAPIER_DRIVE.DRIFT_CATCH_SLIP_RAD + 0.05);
-    expect(c.boost).toBeGreaterThan(0); // the charge fires, as letting go of Space fires it
-    for (let i = 0; i < 30; i++) tick(rig, c, 1, -1, true);
+    expect(c.drift).toBe(1);
+    // its speed, not c.v, whose sign turns over as the nose spins past sideways in the air. At its wall on the ground it
+    // would lose DRIFT_WALL_DRAG, 0.75 m/s in 0.25 s
+    expect(v0 - Math.abs(c.v)).toBeLessThan(0.2);
+  });
+
+  it('steered fully into, a slide meets its wall within 0.45 s: a donut’s at 10 m/s, narrower at 20, narrowest at 25', () => {
+    for (const speed of [10, 20, 25]) {
+      const { steps } = slide(speed, 1, () => 1),
+        reach = steps.findIndex(s => Math.abs(s.slip) > wallAt(s.speed) - 0.05);
+      expect(reach).toBeGreaterThan(0);
+      // measured 0.42 s at 10 m/s, out to a donut's 1 rad, and 0.38 at 20; 0.30 s at both to the old, narrower wall
+      expect(reach * STEP_S).toBeLessThan(0.45);
+      // no wider than its wall a metre a second slower: at 20 m/s about 0.5 rad, a share past gripping's pull, and at
+      // 25 about 0.3, so a fast slide corners no tighter than gripping (#2861)
+      if (speed > 10)
+        expect(Math.max(...steps.filter(s => s.speed > speed - 1).map(s => Math.abs(s.slip)))).toBeLessThan(
+          wallAt(speed - 1) + 0.02,
+        );
+    }
+    expect(wallAt(25)).toBeLessThan(0.32);
+  });
+
+  it('a held slide pulls the car round no harder than its share of gripping, from 8 to 25 m/s: past it from 22', () => {
+    for (const speed of [8, 10, 14, 20, 25])
+      for (const lock of [tapThenLetGo, () => 1]) {
+        const { steps } = slide(speed, 3, lock);
+        // each step's pull as a share of the most it may pull at its speed: tightPullShare times gripping's, on asphalt
+        // (groundGrip 1), all of it gripping's from 22 m/s, so Space takes no fast bend tighter than gripping
+        const pulls: number[] = [];
+        for (let i = 2; i < steps.length; i++) {
+          const s = steps[i],
+            p = steps[i - 1];
+          if (!s.drift) continue;
+          // the sideways pull: how fast the way it goes turns, times the speed
+          const turn = Math.atan2(Math.sin(s.way - p.way), Math.cos(s.way - p.way)) / STEP_S;
+          pulls.push((Math.abs(turn) * s.speed) / (RAPIER_DRIVE.LAT_MAX_MS2 * tightPullShare(s.speed)));
+        }
+        // held: measured at most 1.00 of it on average and 1.05 at its peak, at 25 m/s left alone. 1 m/s² of room, as the cap counts the sliding tyres' own pull as one number, measured at 6.7 to 7.6
+        expect(mean(pulls.slice(30))).toBeLessThan(1 + 1 / RAPIER_DRIVE.LAT_MAX_MS2);
+        // and at its peak, as the slide meets its wall, a little more
+        expect(Math.max(...pulls)).toBeLessThan(1.1);
+      }
+  });
+
+  it('a held slide stays within driving.drift-max-slip set low, at a donut’s speed and above, rather than chasing a wider angle and spinning', () => {
+    const most = DRIVING.DRIFT_MAX_SLIP;
+    DRIVING.DRIFT_MAX_SLIP = 0.6; // under physics.drive.drift-slip 0.9 and drift-donut-slip 1
+    try {
+      for (const speed of [10, 14]) {
+        const { c, steps } = slide(speed, 2, () => 1);
+        const turned = mean(steps.slice(60).map(s => Math.abs(s.yaw)));
+        expect(c.drift).toBe(1); // still the slide it started as
+        expect(Math.max(...steps.map(s => Math.abs(s.slip)))).toBeLessThan(0.6 + 0.02); // never past the cap
+        // aiming past the cap, the nose dragged the line round at 235°/s, and a donut at 258°/s, a spin on the spot
+        expect(turned).toBeLessThan((150 * Math.PI) / 180);
+        expect(Math.min(...steps.map(s => s.up))).toBeGreaterThan(0.9);
+      }
+    } finally {
+      DRIVING.DRIFT_MAX_SLIP = most;
+    }
+  });
+
+  it('anywhere, at a donut’s speed, full lock, full throttle and Space spin a donut round the same circle, charging', () => {
+    // measured: at 8 m/s it keeps 8.6 m/s round a circle 6.2 m across, and at 10 m/s 10.2 m/s round 7.4 m; a turn on,
+    // it passes within 0.05 m of where it was. Before #2864's playtest only the donut challenge's car could
+    for (const [speed, across] of [
+      [8, 7.5],
+      [10, 8.5],
+    ]) {
+      const { c, steps } = slide(speed, 8, () => 1),
+        held = steps.slice(60);
+      expect(steps.slice(30).every(s => s.drift === 1)).toBe(true); // never washed out
+      expect(Math.min(...held.map(s => Math.abs(s.slip)))).toBeGreaterThan(RAPIER_DRIVE.DRIFT_DONUT_SLIP_RAD - 0.05);
+      expect(Math.abs(c.v - speed)).toBeLessThan(1); // neither speeding up and widening, nor dying
+      expect(mean(held.map(s => s.yaw))).toBeGreaterThan((140 * Math.PI) / 180);
+      const last = steps.slice(-180),
+        xs = last.map(s => s.x),
+        zs = last.map(s => s.z);
+      expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(across);
+      expect(Math.max(...zs) - Math.min(...zs)).toBeLessThan(across);
+      // from where it is at 4 s, the nearest it passes once it has turned round again (300° to 420° on)
+      let turned = 0,
+        nearest = Number.POSITIVE_INFINITY;
+      const from = steps[240];
+      for (let i = 241; i < steps.length; i++) {
+        turned += Math.abs(
+          Math.atan2(Math.sin(steps[i].way - steps[i - 1].way), Math.cos(steps[i].way - steps[i - 1].way)),
+        );
+        if (turned > (300 * Math.PI) / 180 && turned < (420 * Math.PI) / 180)
+          nearest = Math.min(nearest, Math.hypot(steps[i].x - from.x, steps[i].z - from.z));
+      }
+      expect(nearest).toBeLessThan(1.5);
+      // held, at its wall, it still charges: the donut challenge counts on the turbo that carries a run past letting go
+      expect(c.charge).toBeGreaterThan(TURBO_AT[1]);
+    }
+  });
+
+  it('left alone at a donut’s speed, at full throttle, a slide still washes out by itself, and off the throttle too', () => {
+    for (const thr of [1, 0]) {
+      const { c, steps } = slide(8, 6, tapThenLetGo, thr),
+        end = steps.findIndex(s => !s.drift);
+      expect(end).toBeGreaterThan(0);
+      expect(end * STEP_S).toBeLessThan(5);
+      // with Space still held as it dies, no turbo fires, though it charged on its way out through the band off its wall
+      expect(c.boost).toBe(0);
+    }
+  });
+
+  // The way (m) a car goes from `speed` (m/s) at full lock until the way it goes has turned 90°: gripping, at a third of
+  // the throttle, as through a corner, or in a slide, at full throttle with Space
+  function cornerWay(speed: number, sliding: boolean) {
+    const rig = makeRig(wide),
+      c = car();
+    for (let i = 0; i < 3000 && c.v < speed; i++) tick(rig, c, 1, 0, false);
     rig.drive.readBack();
-    expect(c.drift).toBe(0); // Space held on doesn't start a slide the way it is now steered
-    for (let i = 0; i < 5; i++) tick(rig, c, 1, 0, false);
-    for (let i = 0; i < 5; i++) tick(rig, c, 1, -1, true);
+    let way = 0,
+      turned = 0,
+      last = Number.NaN;
+    for (let i = 0; i < 6 * 60 && turned < Math.PI / 2; i++) {
+      const { x, z } = c;
+      tick(rig, c, sliding ? 1 : 0.35, 1, sliding);
+      rig.drive.readBack();
+      const dx = c.x - x,
+        dz = c.z - z,
+        dir = Math.atan2(dx, -dz);
+      way += Math.hypot(dx, dz);
+      if (!Number.isNaN(last)) turned += Math.atan2(Math.sin(dir - last), Math.cos(dir - last));
+      last = dir;
+    }
+    return way;
+  }
+
+  it('a slide takes a tight corner in clearly less way than gripping at town speeds', () => {
+    // measured, sliding against gripping: 6.3 against 8.7 m at 30 km/h, 8.7 against 10.9 at 40, 11.6 against 13.1 at
+    // 50 and 15.4 against 17.5 at 60. Before #2864's playtest a slide pulled no harder than gripping, and gained nothing
+    // from about 45 km/h. From 79 km/h it pulls no harder than gripping again (above), and gains only the speed it scrubs
+    for (const [kmh, share] of [
+      [30, 0.8],
+      [40, 0.85],
+      [50, 0.92],
+      [60, 0.92],
+    ]) {
+      const v = kmh / 3.6;
+      expect(cornerWay(v, true)).toBeLessThan(share * cornerWay(v, false));
+    }
+  });
+
+  it('swings out quickly at town speeds: half a radian of slide within a third of a second at 8 to 12 m/s', () => {
+    for (const speed of [8, 12]) {
+      const at = slide(speed, 1, () => 1).steps.findIndex(s => Math.abs(s.slip) > 0.5);
+      expect(at).toBeGreaterThan(0);
+      expect(at * STEP_S).toBeLessThan(0.33); // about 0.15 and 0.25 s; 0.33 and 0.43 s at the old DRIFT_ASSIST_MS2 35
+    }
+  });
+
+  it('a steady countersteer holds half a radian, charging an orange spark, and letting go fires the long turbo', () => {
+    // swung out toward its wall in half a second, then countersteered: the angle eases down over two or three seconds to
+    // where the car's own countersteer meets the oversteer the steering leaves, (drift-oversteer + drift-steer-rate ×
+    // steer) / drift-self-catch, as holdSlide holds the two: about 0.43 to 0.49 rad at −0.18 as tuned, as the slide
+    // powers on from a donut's speed, where its wall is wider and the car's own countersteer weaker
+    const steer = -0.18,
+      { rig, c, steps } = slide(10, 6, i => (i < 30 ? 1 : steer)),
+      { DRIFT_OVERSTEER: oversteer, DRIFT_STEER_RATE: steerRate, DRIFT_SELF_CATCH: selfCatch } = RAPIER_DRIVE,
+      expectedAt = (speed: number) =>
+        (oversteer + Math.max(steerRate, oversteer + 0.5) * steer) /
+        Math.min(selfCatch, (0.9 * oversteer) / wallAt(speed));
+    for (const s of steps.slice(180)) {
+      const expected = expectedAt(s.speed);
+      expect(expected).toBeGreaterThan(0.3); // a slide to hold, well off its wall and off straight
+      expect(expected).toBeLessThan(0.8 * wallAt(s.speed));
+      // measured at most 0.076 off, as the angle lags the wall narrowing past a donut's speed
+      expect(Math.abs(s.slip - expected)).toBeLessThan(0.085);
+    }
+    expect(c.drift).toBe(1);
+    expect(c.charge).toBeGreaterThan(TURBO_AT[1]);
+    tick(rig, c, 1, steer, false); // Space let go
+    tick(rig, c, 1, steer, false);
+    expect(c.drift).toBe(0);
+    expect(c.boost).toBeGreaterThan(TURBO_S[1] - 0.1);
+  });
+
+  it('a slide held off its wall at full throttle powers on, where the share drive() gives only held it', () => {
+    // countersteered as above: at physics.drive.drift-throttle 0.55 it gained from 9.8 to 16.4 m/s over five seconds; at
+    // drive()'s 0.35 it only held about 8.8, too weak to power round a roundabout
+    const { steps, c } = slide(10, 6, i => (i < 30 ? 1 : -0.18)),
+      speed = (from: number, to: number) => mean(steps.slice(from, to).map(s => s.speed));
+    expect(c.drift).toBe(1); // still a slide, held off its wall
+    expect(speed(340, 360)).toBeGreaterThan(speed(50, 70) + 3);
+  });
+
+  it('on a keyboard, a countersteer tapped 50 ms in every 200 holds a slide, and it keeps charging', () => {
+    const rig = makeRig(wide),
+      c = car();
+    c.T.handling.steerResponseS = 0.13; // the Volvo's: a key is eased in, not snapped to full
+    for (let i = 0; i < 3000 && c.v < 10; i++) tick(rig, c, 1, 0, false);
     rig.drive.readBack();
-    expect(c.drift).toBe(-1); // let go and pressed again, it does
+    const opens: number[] = [];
+    for (let i = 0; i < 5 * 60; i++) {
+      // half a second of the key into the slide, then the countersteer key tapped: 3 steps down, 9 up
+      tick(rig, c, 1, i < 30 ? 1 : (i - 30) % 12 < 3 ? -1 : 0, true);
+      rig.drive.readBack();
+      expect(c.drift).toBe(1); // a slide throughout
+      if (i >= 90) opens.push(c.slip * c.drift);
+    }
+    // measured 0.22 to 0.68 rad, about 0.37 on average: held off its wall (a donut's 1 rad at 10 m/s) and off straight
+    expect(Math.min(...opens)).toBeGreaterThan(0.1);
+    expect(Math.max(...opens)).toBeLessThan(0.75);
+    expect(c.charge).toBeGreaterThan(TURBO_AT[1]); // charged past an orange spark
+  });
+
+  it('a full countersteer closes a slide within half a second, never past straight, and keeps it a slide with no turbo', () => {
+    const { rig, c, steps } = slide(10, 2, i => (i < 40 ? 1 : -1)),
+      after = steps.slice(40),
+      closed = after.findIndex(s => Math.abs(s.slip) < 0.05);
+    expect(steps[39].slip).toBeGreaterThan(0.7); // it was wide open
+    expect(closed).toBeGreaterThan(0);
+    expect(closed * STEP_S).toBeLessThan(0.55); // measured 0.50 s at 10 m/s, 0.35 at 15
+    expect(Math.min(...after.map(s => s.slip))).toBeGreaterThan(-0.02); // never over into a slide the other way
+    expect(after.every(s => s.drift === 1 && s.boost === 0)).toBe(true); // still sliding, and no turbo yet
+    tick(rig, c, 1, -1, false); // Space let go: the slide ends
+    tick(rig, c, 1, -1, false);
+    rig.drive.readBack();
+    expect(c.drift).toBe(0);
+    for (let i = 0; i < 5; i++) tick(rig, c, 1, -1, true); // pressed again with the steer held the other way
+    rig.drive.readBack();
+    expect(c.drift).toBe(-1);
+  });
+
+  it('a limping car slid at its wall over the speed it is held to is braked down to it, not stopped short in a step', () => {
+    const rig = makeRig(wide),
+      c = car();
+    for (let i = 0; i < 3000 && c.v < 20; i++) tick(rig, c, 1, 0, false);
+    rig.drive.readBack();
+    c.dmg = DMG_MAX - 1; // held to just under half its top of 38 m/s, about 18
+    let last = Number.NaN,
+      most = 0;
+    for (let i = 0; i < 90; i++) {
+      const { x, z } = c;
+      tick(rig, c, 1, 1, true);
+      rig.drive.readBack();
+      const speed = Math.hypot(c.x - x, c.z - z) / STEP_S;
+      if (!Number.isNaN(last)) most = Math.max(most, (last - speed) / STEP_S);
+      last = speed;
+    }
+    // the overspeed brake, and what the sliding tyres scrub: measured 19 m/s², where it lost 1.7 m/s in one step, 103
+    // m/s², as it met its wall
+    expect(most).toBeLessThan(RAPIER_DRIVE.OVERSPEED_BRAKE_MS2 + 12);
+  });
+
+  it('a full countersteer still closes a slide with drift-oversteer at its most and drift-steer-rate at its least', () => {
+    const oversteer = RAPIER_DRIVE.DRIFT_OVERSTEER,
+      steerRate = RAPIER_DRIVE.DRIFT_STEER_RATE;
+    RAPIER_DRIVE.DRIFT_OVERSTEER = 3;
+    RAPIER_DRIVE.DRIFT_STEER_RATE = 0.5; // held at drift-oversteer + 0.5
+    try {
+      const { steps } = slide(10, 2.5, i => (i < 20 ? 1 : -1)),
+        closed = steps.slice(20).findIndex(s => Math.abs(s.slip) < 0.05);
+      expect(closed).toBeGreaterThan(0); // it opened the slide wider before
+      expect(closed * STEP_S).toBeLessThan(1.5);
+    } finally {
+      RAPIER_DRIVE.DRIFT_OVERSTEER = oversteer;
+      RAPIER_DRIVE.DRIFT_STEER_RATE = steerRate;
+    }
+  });
+
+  it('on grass and gravel at speed, a slide held off its narrower wall still charges a turbo', () => {
+    for (const [sf, mu] of [
+      [Surface.GRASS, 0.57],
+      [Surface.GRAVEL, 0.67],
+    ] as const) {
+      const rig = makeRig(onSurface(sf)),
+        c = car();
+      for (let i = 0; i < 3000 && c.v < 12; i++) tick(rig, c, 1, 0, false);
+      rig.drive.readBack();
+      // its wall at this speed, on this ground (sim/tyre.ts's SURFACE_MU), as slideWidest has it: about 0.36 rad on grass
+      // at 12 m/s, 0.42 on gravel. A band measured in radians, 0.15 to 0.05 short of the wall, left little room to charge
+      const wall = () =>
+        Math.min(
+          RAPIER_DRIVE.DRIFT_SLIP_RAD,
+          ((RAPIER_DRIVE.LAT_MAX_MS2 - RAPIER_DRIVE.DRIFT_SLIDING_TYRES_MS2) * mu) /
+            (c.v * RAPIER_DRIVE.DRIFT_LINE_GRIP),
+        );
+      // held between three fifths and four fifths of it by a countersteer pressed and let go, as a key would be
+      let countering = false;
+      for (let i = 0; i < 2 * 60; i++) {
+        const open = c.slip * c.drift;
+        if (open > 0.8 * wall()) countering = true;
+        else if (open < 0.6 * wall()) countering = false;
+        tick(rig, c, 1, i < 6 ? 1 : countering ? -1 : 0, true);
+        rig.drive.readBack();
+      }
+      expect(c.drift).toBe(1);
+      expect(c.charge).toBeGreaterThan(TURBO_AT[0]); // past the first spark: measured 1.55 s on grass, 1.9 on gravel
+    }
+  });
+
+  it('with physics.drive.drift-self-catch at its most, a slide left alone still meets its wall', () => {
+    const selfCatch = RAPIER_DRIVE.DRIFT_SELF_CATCH;
+    RAPIER_DRIVE.DRIFT_SELF_CATCH = 3;
+    try {
+      const { steps } = slide(10, 4, tapThenLetGo),
+        reach = steps.findIndex(s => Math.abs(Math.abs(s.slip) - wallAt(s.speed)) < 0.05);
+      expect(reach).toBeGreaterThan(0); // measured 3.1 s
+    } finally {
+      RAPIER_DRIVE.DRIFT_SELF_CATCH = selfCatch;
+    }
+  });
+
+  it('with physics.drive.drift-oversteer at its least, a slide left alone still meets its wall and washes out', () => {
+    const t = new Tunables();
+    registerRapierDriveTunables(t);
+    const oversteer = RAPIER_DRIVE.DRIFT_OVERSTEER;
+    RAPIER_DRIVE.DRIFT_OVERSTEER = t.entry('physics.drive.drift-oversteer')?.min ?? 0;
+    try {
+      const { c, steps } = slide(10, 12, tapThenLetGo),
+        reach = steps.findIndex(s => Math.abs(Math.abs(s.slip) - wallAt(s.speed)) < 0.05),
+        end = steps.findIndex(s => s.speed < DRIVING.DRIFT_KEEP_V);
+      // measured: at its wall at 6.1 s, washed out by 6.8 (2.8 and 4.4 at the default 0.8)
+      expect(reach).toBeGreaterThan(0);
+      expect(end).toBeGreaterThan(reach);
+      expect(end * STEP_S).toBeLessThan(8);
+      expect(c.drift).toBe(0);
+      expect(c.boost).toBe(0);
+    } finally {
+      RAPIER_DRIVE.DRIFT_OVERSTEER = oversteer;
+    }
+  });
+
+  it('with physics.drive.drift-wall-drag at its least, a slide left alone still washes out at its wall', () => {
+    const t = new Tunables();
+    registerRapierDriveTunables(t);
+    const wallDrag = RAPIER_DRIVE.DRIFT_WALL_DRAG;
+    RAPIER_DRIVE.DRIFT_WALL_DRAG = t.entry('physics.drive.drift-wall-drag')?.min ?? 0;
+    try {
+      const { c, steps } = slide(10, 12, tapThenLetGo),
+        reach = steps.findIndex(s => Math.abs(Math.abs(s.slip) - wallAt(s.speed)) < 0.05),
+        end = steps.findIndex(s => s.speed < DRIVING.DRIFT_KEEP_V);
+      // measured: at its wall at 2.8 s, washed out by 7.1 (4.4 at the default 3; 18.2 at a floor of 0.5, too long to
+      // read as washing out)
+      expect(reach).toBeGreaterThan(0);
+      expect(end).toBeGreaterThan(reach);
+      expect(end * STEP_S).toBeLessThan(8);
+      expect(c.drift).toBe(0);
+      expect(c.boost).toBe(0);
+    } finally {
+      RAPIER_DRIVE.DRIFT_WALL_DRAG = wallDrag;
+    }
   });
 
   it('a slide that runs out of speed with Space held starts again once the car is back up to speed, as in drive()', () => {
@@ -1051,8 +1447,8 @@ describe('rapier drive', () => {
     expect(again).toBe(true);
   });
 
-  it('a slide swung into the other way as it starts is not caught, as it has not opened yet', () => {
-    // Space and right for a sixth of a second, then left: the slip is still under the catch angle
+  it('a slide swung into the other way as it starts stays the slide it started as', () => {
+    // Space and right for a sixth of a second, then left: it narrows, and stays a slide to the right
     const { c } = slide(15, 1, i => (i < 10 ? 1 : -1));
     expect(c.drift).toBe(1);
   });
@@ -1078,7 +1474,7 @@ describe('rapier drive', () => {
     expect(countered).toBeLessThan(0.8 * centred); // measured 0.40 s; before, the countersteer was the slower of the two
   });
 
-  it('a donut let go straightens out over a second and a half, not at once, still going forward', () => {
+  it('a wide slide let go straightens out over a second and a half, not at once, still going forward', () => {
     const { rig, c } = slide(10, 4, () => 1);
     let slip = 1,
       turned = 0,
@@ -1136,7 +1532,7 @@ describe('rapier drive', () => {
   });
 
   it('a turbo fired out of a donut pushes the car on while it straightens, rather than being spent in the slide', () => {
-    const { rig, c } = slide(10, 4, () => 1); // charged past an orange spark
+    const { rig, c } = slide(10, 4, i => (i < 30 ? 1 : -0.28)); // held off its wall, charged past an orange spark
     tick(rig, c, 1, 0, false); // Space let go: the turbo fires
     rig.drive.readBack();
     expect(c.boost).toBeGreaterThan(0);
@@ -1146,34 +1542,38 @@ describe('rapier drive', () => {
     expect(c.v).toBeGreaterThan(from + 8); // it fell to a crawl before
   });
 
-  it('slid sideways into a curb, it stays on its wheels, its push at the tyres raised toward its centre of mass', () => {
-    const heightfield: PhysicsWorldOptions['heightfield'] = {
-      nx: 41,
-      nz: 41,
-      sampleCoordX: i => -100 + i * 5,
-      sampleCoordZ: j => -100 + j * 5,
-      sampleHeight: () => 0,
-      heightAt: () => 0,
-    };
-    const curb = (x: number) => (x > 3 ? 0.15 : 0), // a 15 cm curb along x = 3, as the ground as drawn has one
-      w = new PhysicsWorld(R, { data: makeWorld({}), heightfield, groundAt: curb, props: [] }),
-      drive = makeRapierDrive(R, w, { ...wide, heightAt: curb }),
-      c = car();
-    c.x = 1.6;
-    c.vh = Math.PI / 2; // nose north, going east at 16 m/s
-    c.v = 16;
-    let least = 1;
-    for (let i = 0; i < 180; i++) {
-      drive.step(c, 0, 0, false, STEP_S);
-      w.follow([c], null, c, c);
-      w.step();
-      drive.readBack();
-      const q = drive.poseOf(c)?.rotation;
-      if (q) least = Math.min(least, 1 - 2 * (q.x * q.x + q.z * q.z));
-    }
-    expect(least).toBeGreaterThan(Math.cos((15 * Math.PI) / 180)); // it tipped 27° with the push at the ground
-    w.dispose();
-  });
+  // 22 m/s tips it most, 11° at roll influence 0.6; faster, it hops the curb
+  it.each([16, 22, 42])(
+    'slid sideways into a curb at %d m/s, it stays on its wheels, its push at the tyres raised toward its centre of mass',
+    speed => {
+      const heightfield: PhysicsWorldOptions['heightfield'] = {
+        nx: 41,
+        nz: 41,
+        sampleCoordX: i => -100 + i * 5,
+        sampleCoordZ: j => -100 + j * 5,
+        sampleHeight: () => 0,
+        heightAt: () => 0,
+      };
+      const curb = (x: number) => (x > 3 ? 0.15 : 0), // a 15 cm curb along x = 3, as the ground as drawn has one
+        w = new PhysicsWorld(R, { data: makeWorld({}), heightfield, groundAt: curb, props: [] }),
+        drive = makeRapierDrive(R, w, { ...wide, heightAt: curb }),
+        c = car();
+      c.x = 1.6;
+      c.vh = Math.PI / 2; // nose north, going east at 16 m/s
+      c.v = speed;
+      let least = 1;
+      for (let i = 0; i < 180; i++) {
+        drive.step(c, 0, 0, false, STEP_S);
+        w.follow([c], null, c, c);
+        w.step();
+        drive.readBack();
+        const q = drive.poseOf(c)?.rotation;
+        if (q) least = Math.min(least, 1 - 2 * (q.x * q.x + q.z * q.z));
+      }
+      expect(least).toBeGreaterThan(Math.cos((15 * Math.PI) / 180)); // it tipped 27° with the push at the ground
+      w.dispose();
+    },
+  );
 
   it('full throttle on a road settles at its top speed, as the throttle adds nothing past it', () => {
     const rig = makeRig(wide),
@@ -1200,19 +1600,49 @@ describe('rapier drive', () => {
   });
 
   it('a slide at 20 m/s runs wider but never past its slip cap', () => {
-    const { steps } = slide(20, 3, () => 1);
+    const { steps } = slide(20, 1.5, () => 1); // before it washes out at its wall
     expect(steps.every(s => Math.abs(s.slip) < DRIVING.DRIFT_MAX_SLIP + 0.1)).toBe(true);
     expect(steps.slice(30).every(s => s.yaw > 0)).toBe(true);
-    // wider: its turn held to what the assist can pull, 35 / v, about 1.75 rad/s at 20 m/s against 3.4 in a donut
-    expect(mean(steps.slice(-60).map(s => s.yaw))).toBeLessThan(1.9);
+    // wider: its angle held to what a slide may pull as it slows from 20 m/s, about 0.5 to 0.7 rad, which turns it
+    // about 2.1 rad/s
+    expect(mean(steps.slice(-60).map(s => s.yaw))).toBeLessThan(2.2);
+  });
+
+  it('its drawn front wheels point into a fast gripping turn, and against a held slide', () => {
+    // the angle vehicle-visuals.ts draws, from each step's move, for a right-hand turn at about 20 m/s: + into the bend
+    const drawn = (steer: number, space: boolean) => {
+      const rig = makeRig(wide),
+        c = car(),
+        L = c.T.handling.wheelbaseM,
+        r = c.T.handling.rearAxleM;
+      for (let i = 0; i < 3000 && c.v < 20; i++) {
+        tick(rig, c, 1, 0, false);
+        rig.drive.readBack();
+      }
+      const angles: number[] = [];
+      for (let i = 0; i < 90; i++) {
+        const x0 = c.x,
+          z0 = c.z,
+          h0 = c.h;
+        tick(rig, c, space ? 1 : 0.6, steer, space);
+        rig.drive.readBack();
+        const share = drawnSlideShare(c.v, c.slip, c.drift);
+        if (i > 20) angles.push(frontAxleAngle(c.x - x0, c.z - z0, c.h, c.h - h0, L, r, share));
+      }
+      return angles;
+    };
+    for (const steer of [0.5, 1]) {
+      expect(drawn(steer, false).every(a => a > 0)).toBe(true);
+      expect(mean(drawn(steer, true))).toBeLessThan(0);
+    }
   });
 
   describe("with Plåt-Pelle's parts and the car's damage, as in drive()", () => {
     // the sideways pull it holds at full lock from 15 m/s, its tyres at their limit (m/s²)
-    const cornering = (parts: Car['parts'], deps: RapierDeps = wide) => {
+    const cornering = (parts: Car['parts'], deps: RapierDeps = wide, fromMs = 15) => {
       const rig = makeRig(deps),
         c = { ...car(), parts } as Car;
-      for (let i = 0; i < 3000 && c.v < 15; i++) tick(rig, c, 1, 0, false);
+      for (let i = 0; i < 3000 && c.v < fromMs; i++) tick(rig, c, 1, 0, false);
       let h = c.h,
         pull = 0;
       for (let i = 0; i < 60; i++) {
@@ -1251,8 +1681,9 @@ describe('rapier drive', () => {
       expect(racing).toBeLessThan(sport * 0.92);
     });
 
-    it('corners harder on sport tyres', () => {
-      expect(cornering({ [PART_SLOTS.TYRES]: 'sport' })).toBeGreaterThan(cornering({}) * 1.1);
+    it('corners harder on sport tyres at speed', () => {
+      // at 20 m/s, where the grip cap holds the turn: at 15 the wheels' lock holds it first, on either tyre
+      expect(cornering({ [PART_SLOTS.TYRES]: 'sport' }, wide, 20)).toBeGreaterThan(cornering({}, wide, 20) * 1.1);
     });
 
     it("keeps more grip on Hagabanan's dirt on studded tyres", () => {
@@ -1283,7 +1714,7 @@ describe('rapier drive', () => {
       for (let i = 0; i < 3000 && c.v < 14; i++) tick(rig, c, 1, 0, false);
       let most = 0;
       for (let i = 0; i < 6 * 60; i++) {
-        tick(rig, c, 1, 1, true);
+        tick(rig, c, 1, i < 30 ? 1 : -0.45, true); // held off its wall, where it would wash out
         most = Math.max(most, c.v);
       }
       expect(most).toBeLessThan(0.47 * c.T.max + 0.5); // drive(): just under half its top, just before it's wrecked
@@ -1559,5 +1990,54 @@ describe('rapier drive', () => {
     expect(rig.drive.poseOf(c)).not.toBeNull();
     rig.drive.remove(c);
     expect(rig.drive.poseOf(c)).toBeNull();
+  });
+});
+
+describe('a held slide’s charge band', () => {
+  // the narrowest band a player can hold a charge in (rad): a few steps' swing of a held slide
+  const SLIDE_CHARGE_LEAST_BAND_RAD = 0.03;
+  // at every end of the ranges of the keys that set it, and from the narrowest wall up, the band stays open and wide
+  // enough to hold a slide in
+  it('stays open, wide enough to hold, at the ends of the tunables and at the narrowest wall', () => {
+    const t = new Tunables();
+    registerRapierDriveTunables(t);
+    const keys = ['drift-at-wall', 'drift-charge-share', 'drift-charge-slip'].map(k => `physics.drive.${k}`);
+    const ends = (key: string) => {
+      const e = t.entry(key);
+      if (!e) throw new Error(`no ${key}`);
+      return [e.min, e.max];
+    };
+    const [atWallKey, shareKey, slipKey] = keys;
+    try {
+      for (const atWall of ends(atWallKey))
+        for (const share of ends(shareKey))
+          for (const slip of ends(slipKey)) {
+            t.set(atWallKey, atWall);
+            t.set(shareKey, share);
+            t.set(slipKey, slip);
+            for (let wall = SLIDE_LEAST_WALL_RAD; wall <= 1.5; wall += 0.01) {
+              const { from, to } = slideChargeBand(wall);
+              const at = `at-wall ${atWall}, share ${share}, slip ${slip}, wall ${wall}`;
+              expect(to, at).toBeGreaterThan(from);
+              expect(to - from, at).toBeGreaterThanOrEqual(SLIDE_CHARGE_LEAST_BAND_RAD);
+            }
+          }
+    } finally {
+      t.reset();
+    }
+  });
+
+  // the sweep above starts at SLIDE_LEAST_WALL_RAD, which is the narrowest wall only while no slide's cap can be tuned
+  // under it: slideWidest gives way to a cap below the floor
+  it('lets no slide cap be tuned narrower than the least wall', () => {
+    const t = new Tunables();
+    registerCarTunables(t);
+    registerRapierDriveTunables(t);
+    const caps = t.keys().filter(k => k === 'physics.drive.drift-slip' || k.endsWith('.drift-max-slip'));
+    expect(caps).toContain('physics.drive.drift-slip');
+    expect(caps).toContain('driving.drift-max-slip');
+    // a car type's own cap (the bike's, vehicle-spec.ts), so the check doesn't drop them if the names change
+    expect(caps.some(k => k.startsWith('vehicle.'))).toBe(true);
+    for (const key of caps) expect(t.entry(key)?.min, key).toBeGreaterThanOrEqual(SLIDE_LEAST_WALL_RAD);
   });
 });

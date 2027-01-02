@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { approach, limitYawRate, rearPivotShift, yawRate } from '#game/sim/handling';
+import { approach, drawnSlideShare, frontAxleAngle, limitYawRate, rearPivotShift, yawRate } from '#game/sim/handling';
 
 describe('yawRate', () => {
   it('is the bicycle model: v / L · tan(lock)', () => {
@@ -60,5 +60,63 @@ describe('limitYawRate', () => {
   });
   it('does not cap a crawl: the cap is at least the cap value at 1 m/s', () => {
     expect(limitYawRate(1.3, 0, 12)).toBe(1.3);
+  });
+});
+
+describe('drawnSlideShare', () => {
+  it('counts all of a held slide from walking pace up, and none of a car shoved standing', () => {
+    expect(drawnSlideShare(10, 0.05, 1)).toBe(1);
+    expect(drawnSlideShare(-10, 0.05, -1)).toBe(1); // either side, backing up too
+    expect(drawnSlideShare(0, 0.5, 1)).toBe(0);
+    expect(drawnSlideShare(2, 0.5, 1)).toBeCloseTo(0.5, 10);
+  });
+  it("leaves out a gripping turn's slip, and counts a wide one with no slide held, as a flick's", () => {
+    expect(drawnSlideShare(20, 0.22, 0)).toBe(0);
+    expect(drawnSlideShare(20, -0.22, 0)).toBe(0);
+    expect(drawnSlideShare(20, 0.5, 0)).toBe(1);
+    expect(drawnSlideShare(20, -0.5, 0)).toBe(1);
+  });
+});
+
+describe('frontAxleAngle', () => {
+  const L = 2.8,
+    r = 1.35;
+  it("gripping, the rear axle rolls straight and it is the bicycle model's lock", () => {
+    const h0 = 0.4,
+      dh = 0.02, // a step's turn to the right
+      h1 = h0 + dh,
+      along = 0.25, // a step's travel of the rear axle, along the chord of its arc
+      m = h0 + dh / 2,
+      shift = rearPivotShift(h0, h1, r, { dx: 0, dz: 0 }),
+      dx = shift.dx + Math.sin(m) * along,
+      dz = shift.dz - Math.cos(m) * along;
+    expect(frontAxleAngle(dx, dz, h1, dh, L, r)).toBeCloseTo(Math.atan((L * dh) / along), 3);
+    expect(frontAxleAngle(dx, dz, h1, dh, L, r)).toBeGreaterThan(0); // turned the way it turns
+  });
+  it('in a slide to the right, the front points left of the nose, along the line it slides on', () => {
+    const slip = 0.5, // the nose half a radian right of the way it goes
+      vh = 1,
+      h = vh + slip,
+      dx = Math.sin(vh) * 0.25,
+      dz = -Math.cos(vh) * 0.25;
+    expect(frontAxleAngle(dx, dz, h, 0, L, r)).toBeCloseTo(-slip, 6);
+  });
+  it("backing up through a turn while gripping, it is the bicycle model's lock, its sign turned with the travel", () => {
+    const h0 = 0.4,
+      dh = -0.02,
+      h1 = h0 + dh,
+      along = -0.2, // backing up along the chord
+      m = h0 + dh / 2,
+      shift = rearPivotShift(h0, h1, r, { dx: 0, dz: 0 }),
+      dx = shift.dx + Math.sin(m) * along,
+      dz = shift.dz - Math.cos(m) * along;
+    expect(frontAxleAngle(dx, dz, h1, dh, L, r)).toBeCloseTo(Math.atan((L * dh) / along), 3);
+  });
+  it("with no share of the slide, a sideways shove leaves it at the bicycle model's lock: straight, not full lock", () => {
+    expect(frontAxleAngle(0.15, 0.002, 0, 0, L, r, 0)).toBeCloseTo(0, 10); // shoved east, its nose north
+    expect(Math.abs(frontAxleAngle(0.15, 0.002, 0, 0, L, r))).toBeGreaterThan(1); // all of it: past any lock
+  });
+  it('backing up straight, it points straight', () => {
+    expect(frontAxleAngle(0, 0.2, 0, 0, L, r)).toBeCloseTo(0, 10);
   });
 });

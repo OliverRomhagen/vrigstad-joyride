@@ -120,6 +120,21 @@ describe('SharedCars', () => {
     expect(guest.state.lost).toBe(0);
   });
 
+  it("gives another player's car the slip its snapshot shows, so it is drawn sliding, and none once they let go of it", () => {
+    const { host, guest, deliver } = pair();
+    guest.getIn(guest.cars[1]);
+    host.shared.show('b', guest.snap(10));
+    deliver();
+    // the nose half a radian off the way it goes: slip is h - vh, as drive() and the Rapier car keep it
+    host.shared.show('b', { ...guest.snap(10), h: 0.2, vh: 0.7, v: 12 });
+    expect(host.cars[1].slip).toBeCloseTo(-0.5, 10);
+    host.shared.show('b', { ...guest.snap(10), h: 3.1, vh: -3.1, v: 12 }); // either side of the turn's seam
+    expect(host.cars[1].slip).toBeCloseTo(6.2 - 2 * Math.PI, 10);
+    guest.getOut();
+    host.shared.show('b', guest.snap(10));
+    expect(host.cars[1]).toMatchObject({ mode: 'idle', slip: 0 });
+  });
+
   it('makes a car the host has never seen, such as one a guest took from traffic, when the guest asks for it', () => {
     const { host, guest, deliver } = pair();
     const traffic = newCar('volvo', 40, 5, 1, 'ai', VEHICLE_SPECS.volvo, look.color);

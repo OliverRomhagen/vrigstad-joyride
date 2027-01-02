@@ -58,6 +58,53 @@ export function rearPivotShift(hOld: number, hNew: number, rearAxleM: number, ou
   return out;
 }
 
+/**
+ * The angle (rad, + to the right, as heading grows) of the way a car's front axle moved, against its nose, from a move of
+ * its centre by (dx, dz) and a turn by dh that ends at heading h. Gripping, the rear axle rolls straight and this is the bicycle
+ * model's lock; sliding, the rear axle moves sideways too, and the front points along the slide's line, against the
+ * turn, as a drifting car's countersteered wheels do. Its sign follows `advance` backing up. Heading 0 faces −z; x east,
+ * z south. Unclamped: the caller caps it to the wheels' lock. `slideShare` (0–1) is how much of the rear's sideways move
+ * counts: 0 gives the bicycle model's lock however the car moved, so a car shoved sideways doesn't draw its wheels at lock.
+ */
+export function frontAxleAngle(
+  dx: number,
+  dz: number,
+  h: number,
+  dh: number,
+  wheelbaseM: number,
+  rearAxleM: number,
+  slideShare = 1,
+) {
+  const m = h - dh / 2, // the heading halfway through the turn, which a step's chord runs along
+    advance = dx * Math.sin(m) - dz * Math.cos(m),
+    rearSideways = (dx * Math.cos(m) + dz * Math.sin(m) - dh * rearAxleM) * slideShare;
+  return Math.atan((rearSideways + wheelbaseM * dh) / advance);
+}
+
+// below SLIDE_FROM_MS a car's drawn front wheels show only its turn, from SLIDE_FULL_MS also its slide (m/s)
+const SLIDE_FROM_MS = 1,
+  SLIDE_FULL_MS = 3;
+// a car not in a held slide counts as sliding from SLIDE_SLIP_FROM_RAD of slip, fully from SLIDE_SLIP_FULL_RAD: the
+// Rapier car's body points up to about 0.22 rad off its way in a fast gripping turn, where the rear's sideways move would
+// turn the drawn wheels out of the bend, and a flick's slide opens past that
+const SLIDE_SLIP_FROM_RAD = 0.25,
+  SLIDE_SLIP_FULL_RAD = 0.4;
+
+const ramp = (x: number, from: number, full: number) => Math.min(1, Math.max(0, (x - from) / (full - from)));
+
+/**
+ * How much of the rear's sideways move a car's drawn front wheels show (0–1, frontAxleAngle's `slideShare`), from its
+ * speed `v` (m/s), its slip (rad, the nose off the way it goes) and its held slide's side (0 when not sliding). From
+ * walking pace up, so a car shoved sideways standing keeps its wheels as they were; and only while it slides, held or
+ * wide enough, so a fast gripping turn draws its wheels into the bend.
+ */
+export function drawnSlideShare(v: number, slip: number, drift: number) {
+  return (
+    ramp(Math.abs(v), SLIDE_FROM_MS, SLIDE_FULL_MS) *
+    (drift ? 1 : ramp(Math.abs(slip), SLIDE_SLIP_FROM_RAD, SLIDE_SLIP_FULL_RAD))
+  );
+}
+
 /** below this speed (m/s) the cap is worked out as at this speed: it only keeps the division from blowing up near a stop */
 const MIN_CAP_SPEED_MS = 1;
 
