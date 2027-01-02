@@ -79,7 +79,7 @@ export const TRISS_PLAN: readonly (readonly [number, number])[] = [
 ];
 
 /** The stakes Janne Vegas, the pizzeria's gaming machine (#2999), plays for (kr a spin): INSATS steps through them between spins. */
-export const SLOT_STAKES_KR = [5, 10, 20] as const;
+export const SLOT_STAKES_KR = [5, 10, 20, 50, 100] as const;
 /** What goes into Janne Vegas's credit at a time (kr): the coin it takes from your wallet. */
 export const SLOT_COIN_KR = 10;
 /** How many spins the Janne Vegas vinstplan counts its wins in. */

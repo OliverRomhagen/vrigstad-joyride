@@ -10,8 +10,8 @@ import type { Input } from '#game/input';
 import { PanelId, PanelKind, type Panels } from '#game/panels.svelte';
 import type { Rnd } from '#world/random';
 
-/** The most credit the machine holds (kr): Allt puts in up to this. */
-const MAX_CREDIT_KR = 500;
+/** The most credit the machine holds (kr): Allt puts in up to this, ten spins at the highest stake. */
+const MAX_CREDIT_KR = 1000;
 
 /** The machine's coin buttons: what each puts in (kr), ALL being as much as the wallet and MAX_CREDIT_KR allow. */
 export const Coin = { ONE: SLOT_COIN_KR, FIVE: 5 * SLOT_COIN_KR, ALL: 0 } as const;

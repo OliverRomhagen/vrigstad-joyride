@@ -16,7 +16,8 @@ const COINS = [
   { coin: Coin.FIVE, label: `+${Coin.FIVE}`, aria: `Put in ${Coin.FIVE} riksdaler` },
   { coin: Coin.ALL, label: 'ALLT', aria: 'Put in all you can' },
 ] as const;
-const led = (kr: number) => String(Math.min(kr, 9999)).padStart(4, '0');
+// five red digits: the top prize at the top stake, 777 at 100 kr, is 10 000
+const led = (kr: number) => String(Math.min(kr, 99_999)).padStart(5, '0');
 // a press on the deck shouldn't take the focus from the machine, or Space would press that button again
 const keepFocus = (e: MouseEvent) => e.preventDefault();
 

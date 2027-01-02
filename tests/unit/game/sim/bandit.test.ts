@@ -98,7 +98,7 @@ describe('Janne Vegas vinstplan (economy.ts)', () => {
   });
 
   it('steps the stake round', () => {
-    expect(SLOT_STAKES_KR.map(nextSlotStake)).toEqual([10, 20, 5]);
+    expect(SLOT_STAKES_KR.map(nextSlotStake)).toEqual([10, 20, 50, 100, 5]);
   });
 });
 

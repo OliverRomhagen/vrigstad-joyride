@@ -1,6 +1,6 @@
 <script lang="ts">
 // FRUKT on Janne Vegas (../ui/bandit-play.svelte.ts): in the screen, the win table over three reels in a dark window
-// with the red win line, or Dubbla's one big card; on the deck, the three HÅLL buttons under the reels, SPELA, and
+// with the red win line, or Dubbla's two cards, the one you guess face down; on the deck, the three HÅLL buttons under the reels, SPELA, and
 // TA VINST and DUBBLA. The machine around it (credit, stake, coins, leaving) is SlotMachineScreen.svelte's. What is
 // printed on the machine is Swedish; what a screen reader hears is English.
 import Heart from '@lucide/svelte/icons/heart';
@@ -24,17 +24,19 @@ const PRINTED: Record<BanditSymbol, string> = {
 const at = (i: number) => REEL_STRIP[(i + REEL_STRIP.length) % REEL_STRIP.length];
 // the symbols a still reel shows: the one on the line and its neighbours above and below
 const window3 = (reel: number) => [-1, 0, 1].map(d => at(play.bandit.stops[reel] + d));
-const led = (kr: number) => String(Math.min(kr, 9999)).padStart(4, '0');
+// five red digits: the top prize at the top stake, 777 at 100 kr, is 10 000
+const led = (kr: number) => String(Math.min(kr, 99_999)).padStart(5, '0');
 const reels = Array.from({ length: REELS }, (_, i) => i);
 // a press on the deck shouldn't take the focus from the machine, or Space would press that button again
 const keepFocus = (e: MouseEvent) => e.preventDefault();
 
 const won = $derived(!play.spinning && (play.result?.times ?? 0) > 0 && play.bandit.winKr > 0);
+// Dubbla's two cards: yours face up on the left, and the one you guess face down on the right (next null) until it turns
 const card = $derived(
   play.doubling
-    ? { shown: play.doubling.ref, ref: null }
+    ? { ref: play.doubling.ref, next: null }
     : play.lastDouble
-      ? { shown: play.lastDouble.card, ref: play.lastDouble.ref }
+      ? { ref: play.lastDouble.ref, next: play.lastDouble.card }
       : null,
 );
 </script>
@@ -101,10 +103,12 @@ const card = $derived(
       <div class="double" aria-hidden="true">
         <p class="title">DUBBLA</p>
         <div class="cards">
-          {#if card.ref !== null}
-            <div class="card small"><span>{card.ref}</span><Heart size="1em" fill="currentColor" /></div>
+          <div class="card"><span>{card.ref}</span><Heart size="1em" fill="currentColor" /></div>
+          {#if card.next === null}
+            <div class="card back"></div>
+          {:else}
+            <div class="card turned"><span>{card.next}</span><Heart size="1em" fill="currentColor" /></div>
           {/if}
-          <div class="card"><span>{card.shown}</span><Heart size="1em" fill="currentColor" /></div>
         </div>
         <p class="ask">
           {#if play.doubling}
@@ -281,10 +285,23 @@ const card = $derived(
 }
 .reel {
   --cell: 56px;
+  position: relative;
   height: calc(3 * var(--cell));
   overflow: hidden;
   background: linear-gradient(#8e8a7e, #f0ece0 30%, #f0ece0 70%, #8e8a7e);
   border-radius: 3px;
+  /* sunk into the screen: the window's edge shades the drum */
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.45);
+}
+/* the drum curving away top and bottom, and a faint glare on the glass over it, above the symbols */
+.reel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(rgba(0, 0, 0, 0.32), transparent 24%, transparent 76%, rgba(0, 0, 0, 0.32)),
+    linear-gradient(170deg, rgba(255, 255, 255, 0.22), transparent 30%);
+  pointer-events: none;
 }
 @supports (height: 1cqh) {
   .reel {
@@ -292,9 +309,12 @@ const card = $derived(
   }
 }
 .reel.held {
-  box-shadow: 0 0 0 2px #ffd23a;
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.45),
+    0 0 0 2px #ffd23a;
 }
 .cell {
+  position: relative;
   display: grid;
   place-items: center;
   height: var(--cell);
@@ -306,8 +326,10 @@ const card = $derived(
   background: rgba(255, 210, 58, 0.35);
 }
 .symbol {
-  width: 70%;
-  height: 70%;
+  width: 86%;
+  height: 86%;
+  /* printed on the drum: a hair of shadow lifts each off it */
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.28));
 }
 .symbol .seven {
   font: 900 34px / 1 sans-serif;
@@ -371,11 +393,13 @@ const card = $derived(
   font-weight: 900;
   box-shadow: 0 2px 0 #9a968a;
 }
-.card.small {
-  width: 52px;
-  height: 72px;
-  font-size: 24px;
-  opacity: 0.7;
+.card.back {
+  /* the machine's red back, a lattice inside a white border, as a deck's */
+  background:
+    repeating-linear-gradient(45deg, transparent 0 5px, rgba(255, 255, 255, 0.16) 5px 7px),
+    repeating-linear-gradient(-45deg, transparent 0 5px, rgba(255, 255, 255, 0.16) 5px 7px), #a3161f;
+  border: 5px solid #f4f1e6;
+  box-sizing: border-box;
 }
 .card :global(svg) {
   font-size: 22px;
@@ -434,6 +458,42 @@ const card = $derived(
   .blink {
     animation: win-blink 0.5s steps(1, end) 4;
   }
+  /* a won line glints: two small stars twinkle over its symbols, off each other's beat */
+  .cell.lit::before,
+  .cell.lit::after {
+    content: "";
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    background: #fff7d0;
+    clip-path: polygon(50% 0, 58% 42%, 100% 50%, 58% 58%, 50% 100%, 42% 58%, 0 50%, 42% 42%);
+    opacity: 0;
+    animation: glint 1.2s ease-in-out infinite;
+    pointer-events: none;
+  }
+  .cell.lit::before {
+    top: 12%;
+    right: 14%;
+  }
+  .cell.lit::after {
+    bottom: 16%;
+    left: 12%;
+    width: 10px;
+    height: 10px;
+    animation-delay: 0.6s;
+  }
+  @keyframes glint {
+    40%,
+    60% {
+      opacity: 1;
+      transform: scale(1) rotate(20deg);
+    }
+    0%,
+    100% {
+      opacity: 0;
+      transform: scale(0.3) rotate(0deg);
+    }
+  }
   @keyframes win-blink {
     50% {
       background: transparent;
@@ -444,6 +504,15 @@ const card = $derived(
     transition: transform 160ms ease-out;
     @starting-style {
       transform: translateY(6px);
+    }
+  }
+  /* the guessed card turns over: in from edge on, quick, as a flick of the wrist */
+  .card.turned {
+    animation: turn-over 180ms ease-out;
+  }
+  @keyframes turn-over {
+    from {
+      transform: rotateY(90deg);
     }
   }
 }
