@@ -25,8 +25,9 @@ type SplatAt = readonly [w: number, h: number, d: number, x: number, y: number, 
 /**
  * Where a body shows what shots did to it. `splats`: where the paint's splats go, in the order they show as the paint
  * builds up, one more at every share of 1 / their count: flat squares just over the wing, the fuselage's sides and the
- * tail, a little bigger than a gun's 54 cm splat would leave on a toy this size, so they read at a distance. `soot`: its
- * marks by the nose, down the fuselage and on the tail boom, each a little wider than what it sits on. `flapAt`: the
+ * tail, 3 to 7 cm across, scaled to the toy as the guns' splats are drawn near a real paintball's size (shot-fx.ts's
+ * SPLAT_DRAWN_K). `soot`: its marks by the nose, down the fuselage and on the tail boom, each a little wider than what
+ * it sits on. `flapAt`: the
  * right aileron's hinge at the wing's trailing edge, which shot loose flaps, and `flap` the aileron itself.
  * `brokenLiftM`: m it is lifted broken, tipped on its side, so its lower wing tip rests on the ground rather than in it.
  */
@@ -42,12 +43,12 @@ interface BodyMarks {
 export const MARKS: Readonly<Record<string, BodyMarks>> = {
   trainer: {
     splats: [
-      [0.14, 0.006, 0.1, 0.3, 0.303, -0.1],
-      [0.012, 0.07, 0.12, -0.05, 0.2, 0.02],
-      [0.12, 0.006, 0.09, -0.36, 0.303, -0.15],
-      [0.012, 0.07, 0.1, 0.05, 0.2, -0.12],
-      [0.1, 0.006, 0.06, 0.12, 0.23, 0.46],
-      [0.11, 0.006, 0.1, -0.12, 0.303, -0.06],
+      [0.07, 0.006, 0.05, 0.3, 0.303, -0.1],
+      [0.012, 0.035, 0.06, -0.05, 0.2, 0.02],
+      [0.06, 0.006, 0.045, -0.36, 0.303, -0.15],
+      [0.012, 0.035, 0.05, 0.05, 0.2, -0.12],
+      [0.05, 0.006, 0.03, 0.12, 0.23, 0.46],
+      [0.055, 0.006, 0.05, -0.12, 0.303, -0.06],
     ],
     soot: [
       [0.104, 0.06, 0.05, 0, 0.2, -0.33, '#1a1714'],
@@ -61,12 +62,12 @@ export const MARKS: Readonly<Record<string, BodyMarks>> = {
   // low on its skid, under a longer, thinner wing, so its marks sit lower and it lies higher on a longer wing tip
   glider: {
     splats: [
-      [0.14, 0.006, 0.1, 0.35, 0.109, -0.07],
-      [0.012, 0.05, 0.12, -0.036, 0.055, 0.0],
-      [0.12, 0.006, 0.09, -0.42, 0.109, -0.1],
-      [0.012, 0.05, 0.1, 0.036, 0.055, -0.15],
-      [0.1, 0.006, 0.06, 0.1, 0.095, 0.52],
-      [0.11, 0.006, 0.1, -0.15, 0.109, -0.06],
+      [0.07, 0.006, 0.05, 0.35, 0.109, -0.07],
+      [0.012, 0.025, 0.06, -0.036, 0.055, 0],
+      [0.06, 0.006, 0.045, -0.42, 0.109, -0.1],
+      [0.012, 0.025, 0.05, 0.036, 0.055, -0.15],
+      [0.05, 0.006, 0.03, 0.1, 0.095, 0.52],
+      [0.055, 0.006, 0.05, -0.15, 0.109, -0.06],
     ],
     soot: [
       [0.08, 0.05, 0.05, 0, 0.055, -0.34, '#1a1714'],
