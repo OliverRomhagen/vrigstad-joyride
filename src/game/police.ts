@@ -8,6 +8,7 @@ import { command, int } from './command-args';
 import type { Commands } from './commands';
 import { RUN_OVER_MIN_MS, wrecked } from './health';
 import { EVADE_DIST_M, EVADE_S } from './sim/evade';
+import type { GameEvents } from './sim/events';
 import { RadioEvent, withRadio } from './sim/police-radio';
 import { advanceOnRoute, offRouteDistM, routeLength, steerPoint } from './sim/police-route';
 import { alertPoliceEyes, fillPoliceEye, newPoliceEyes, type PoliceEyes, stepPoliceEyes } from './sim/police-sight';
@@ -156,6 +157,7 @@ export interface WantedDeps {
   removeCar(c: PoliceCar): void;
   drive(c: PoliceCar, throttle: number, steer: number, brake: boolean, dt: number): void; // the shared driving model
   toast(msg: string): void;
+  events: Pick<GameEvents, 'emit'>; // a star raises `star-added` (sim/events.ts)
   drawStars(): void; // the HUD reads `stars` and redraws them
   showEvading(on: boolean): void; // the stars show that you're getting away
   caught(stars: number): void; // Gripen! with this many stars: back to Torget; the stars are already cleared
@@ -218,11 +220,13 @@ export class Wanted {
   }
 
   /**
-   * A star, with `msg` saying why; the radio answers it with the line for the stars reached, or for `radio` when given.
+   * A star, with `msg` saying why: it raises `star-added`, which the radio answers with the line for the stars reached,
+   * or for `radio` when given. At MAX_STARS no star is added, so nothing is raised: `msg` is still toasted at once.
    * `at` is where a witness's call said it happened: with `sight`, the police are sent there rather than to you.
    */
   addStar(msg?: string, radio?: RadioEvent, at?: Point) {
-    if (this.stars < MAX_STARS && ++this.stars === MAX_STARS) this.blockGap = BLOCK_FIRST_S;
+    const added = this.stars < MAX_STARS;
+    if (added && ++this.stars === MAX_STARS) this.blockGap = BLOCK_FIRST_S;
     this.evade = 0;
     this.callIn = true;
     this.toldAt = at !== undefined;
@@ -231,8 +235,13 @@ export class Wanted {
       this.told.z = at.z;
     }
     this.recall();
-    this.g.drawStars();
-    if (msg) this.say(msg, radio ?? starEvent(this.stars));
+    // the HUD's stars and the toast with the radio's line are the event's to show (wanted-reactions.ts)
+    const e = radio ?? starEvent(this.stars);
+    if (!added) {
+      if (msg) this.say(msg, e); // the call still comes in and the chase goes on, but a listener counting stars counts none
+      return;
+    }
+    this.g.events.emit('star-added', msg ? { stars: this.stars, why: msg, radio: e } : { stars: this.stars, radio: e }); // no `why: undefined`, which JSON would drop
   }
 
   /** Toasts `msg` with the radio's line for `e` after it; a moment with no message gets no line (police-radio.ts). */

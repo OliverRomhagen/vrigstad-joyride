@@ -14,12 +14,14 @@ import {
 } from '#game/police';
 import { RadioEvent } from '#game/sim/police-radio';
 import { specFor } from '#game/sim/vehicle-spec';
+import { reactToWanted } from '#game/wanted-reactions';
 import { BuildingIndex } from '#world/buildings';
 import { RoadClass } from '#world/data';
 import { makeRnd } from '#world/random';
 import { type RoadLine, RoadNetwork } from '#world/roads';
 import { Water } from '#world/water';
 import { centred, makeWorld } from '../world/fixture';
+import { eventsAtOnce } from './sim/events-at-once';
 
 // counts planRoute calls without changing routing, to show re-plans are throttled
 const planCalls = vi.hoisted(() => ({ n: 0 }));
@@ -62,6 +64,7 @@ function wanted(
   } as unknown as Pick<RoadNetwork, 'lines' | 'driveable'>;
   const toasts: string[] = [],
     driven: { thr: number; steer: number; brake: boolean }[] = [];
+  const { bus, events } = eventsAtOnce();
   const world = {
     lyingLow: false,
     god: false,
@@ -94,6 +97,7 @@ function wanted(
     toast: msg => {
       toasts.push(msg);
     },
+    events,
     drawStars: () => {},
     showEvading: on => {
       world.evading = on;
@@ -111,6 +115,14 @@ function wanted(
     openLine,
     inWater,
   };
+  // the star's toast and its radio line, as the game shows them (wanted-reactions.ts), reading the radio a test sets later
+  reactToWanted(bus, {
+    drawStars: () => deps.drawStars(),
+    toast: deps.toast,
+    toastsShownAtOnce: () => 0, // stars raised straight on the bus: nothing for the star's toast to give way to
+    titleCard: () => {},
+    radio: e => deps.radio?.(e) ?? '',
+  });
   return { w: new Wanted(deps), deps, toasts, driven, world };
 }
 const target = { x: 0, z: 0 };
@@ -226,6 +238,32 @@ describe('Wanted', () => {
     w.fool({ x: 300, z: -200 }, 5);
     run(w, 2);
     expect(world.caught).toBe(1);
+  });
+
+  it('raises star-added with the stars reached and the radio’s moment, and no why for a star without a word', () => {
+    const { bus, events } = eventsAtOnce(),
+      got: unknown[] = [];
+    bus.on('star-added', e => got.push(e));
+    const w = new Wanted({ ...wanted().deps, events });
+    w.addStar();
+    w.addStar('Seen.', RadioEvent.RAMMED);
+    expect(got).toStrictEqual([
+      { stars: 1, radio: RadioEvent.STAR_1 },
+      { stars: 2, why: 'Seen.', radio: RadioEvent.RAMMED },
+    ]);
+  });
+
+  it('raises no star-added at three stars, where no star is added, and still toasts the reason', () => {
+    const { bus, events } = eventsAtOnce(),
+      got: unknown[] = [],
+      toasts: string[] = [];
+    bus.on('star-added', e => got.push(e));
+    const w = new Wanted({ ...wanted().deps, events, toast: (m: string) => toasts.push(m) });
+    for (let i = 0; i < MAX_STARS; i++) w.addStar();
+    w.addStar('Seen again.');
+    expect(got).toHaveLength(MAX_STARS);
+    expect(w.stars).toBe(MAX_STARS);
+    expect(toasts).toEqual(['Seen again.']);
   });
 
   it('adds a star at a time, up to three, and toasts the reason', () => {

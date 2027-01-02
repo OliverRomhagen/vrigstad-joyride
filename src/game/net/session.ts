@@ -8,6 +8,7 @@ import { AMMOS, type Ammo, type AmmoId } from '#game/sim/ammo';
 import { ToyKind } from '#game/sim/toy-kinds';
 import { type GunPart, type ToyBuild, ToySlot } from '#game/sim/toy-parts';
 import { type CarType, DRIVEN_TYPES } from '#game/sim/vehicle-spec';
+import type { RoomEvents, SentEvent } from './room-events';
 import { DEFAULT_ROOM_RULES, isRoomRules, type RoomRules, ToyHits } from './room-rules';
 import {
   type CarMessage,
@@ -80,9 +81,10 @@ const MAX_POS_M = 1500,
  * What a player sends. Nothing in it says who hosts: that is the connector's to know (Transport.host), so a guest can't
  * claim it. Snapshots go 15 times a second, so one may be lost; everything about cars goes reliably. In a room with the
  * toys, the room's rules (the host's) ride the reliable welcome, the next RULES_REPEATS snapshots after they change and a
- * snapshot every RULES_REFRESH_MS; the toys' fights ride the snapshots (net/toy-fights.ts).
+ * snapshot every RULES_REFRESH_MS; the toys' fights ride the snapshots (net/toy-fights.ts), and so do the game's events
+ * that reach the room (`ev`, net/room-events.ts), which are checked apart: a bad event never costs the snapshot.
  */
-type Message = CarMessage & { snap?: Snapshot; rules?: RoomRules };
+type Message = CarMessage & { snap?: Snapshot; rules?: RoomRules; ev?: SentEvent[] };
 
 /** Draws the other players: render/remote-players.ts in the game. */
 export interface RemoteView {
@@ -128,6 +130,8 @@ export interface SessionDeps {
   toys?: ToyRoom;
   /** the rules this player sets for a room they host; the defaults when left out */
   rules?: RoomRules;
+  /** the game's events that reach the room, out with the snapshots and in from the others' (net/room-events.ts) */
+  events?: Pick<RoomEvents, 'toSend' | 'received' | 'forget'>;
 }
 
 const isNum = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
@@ -261,11 +265,21 @@ type Shown = {
   heliBuild: ToyBuild | undefined;
 };
 
+/** Where a player is drawn this frame (m), their speed (m/s) along vh (rad, 0 north), and the car they drive. */
+export interface DrawnPlayer {
+  x: number;
+  z: number;
+  v: number;
+  vh: number;
+  car: Car | null;
+}
+
 /** This player in a room. `update` runs every frame. */
 export class Session {
   private readonly g: SessionDeps;
   private readonly cars: SharedCars;
   private readonly drawn = { x: 0, z: 0, h: 0 }; // where this frame draws a rider's car
+  private readonly drawnOne: DrawnPlayer = { x: 0, z: 0, v: 0, vh: 0, car: null }; // drawnPlayer's answer
   private readonly shown = new Map<string, Shown>();
   private readonly heard = new Map<string, number>(); // when each other player last sent anything (ms, this clock)
   private readonly welcomed = new Set<string>(); // as the host: the guests told the whole table and every car
@@ -330,6 +344,24 @@ export class Session {
     return this.cars.isVillageCar(c);
   }
 
+  /**
+   * Where this frame draws the player `id` (their car, when they drive one), their speed and its line as their
+   * snapshots say, and the car; null while they aren't drawn: not heard yet, or inside. Written over by the next call.
+   */
+  drawnPlayer(id: string): Readonly<DrawnPlayer> | null {
+    const peer = this.shown.get(id);
+    if (!peer?.drawn || peer.out.hidden) return null;
+    const { out } = peer,
+      car = out.car ? this.cars.carWithId(out.car.id) : null,
+      at = this.drawnOne;
+    at.x = car ? car.x : out.x;
+    at.z = car ? car.z : out.z;
+    at.v = out.v;
+    at.vh = out.vh;
+    at.car = car;
+    return at;
+  }
+
   /** whether this player is the room's host */
   get hosting() {
     return this.host === this.g.transport.me;
@@ -360,9 +392,10 @@ export class Session {
   }
 
   // rounded on the way out, in the copy sent: this player goes on with its own numbers as they are
-  private send({ snap, ...cars }: Message, reliable: boolean) {
+  private send({ snap, ev, ...cars }: Message, reliable: boolean) {
     const m: Message = sentCarMessage(cars);
     if (snap) m.snap = sentSnapshot(snap);
+    if (ev) m.ev = ev;
     this.g.transport.send(m, reliable);
   }
 
@@ -439,6 +472,7 @@ export class Session {
     } else if (from === this.host) this.cars.fromHost(m);
     if (m.rules && from === this.host && !this.hosting) this.hostRulesFrom(m.rules, m.snap ? m.snap.t : null);
     if (m.snap) this.snapshot(from, m.snap, clock);
+    if (m.ev !== undefined) this.g.events?.received(from, m.ev, clock);
     if (this.hosting) this.sendReplies(clock); // here too: a host in the background answers though its frames stopped
   };
 
@@ -510,11 +544,16 @@ export class Session {
 
   // the player left the room, which ends with its host: the others are gone with them, and this player hosts alone
   private left = (peer: string) => {
-    for (const id of peer === this.host ? [...this.heard.keys()] : [peer]) this.drop(id);
+    for (const id of peer === this.host ? [...this.heard.keys()] : [peer]) {
+      this.drop(id);
+      this.g.events?.forget(id);
+    }
     this.follow(this.g.transport.host);
   };
 
-  // the player is gone from the room
+  // the player is gone from the room, or silent for SILENT_MS. Their event counts stay (forgotten only when they leave):
+  // a tab hidden partway through an event's EVENT_REPEATS sends the rest when it comes back, and a page loaded again
+  // is a new peer anyway (net/room-events.ts)
   private drop(peer: string) {
     this.heard.delete(peer);
     this.welcomed.delete(peer);
@@ -538,7 +577,10 @@ export class Session {
     transport.receive = () => {};
     transport.left = () => {};
     transport.close();
-    for (const id of [...this.heard.keys()]) this.drop(id);
+    for (const id of [...this.heard.keys()]) {
+      this.drop(id);
+      this.g.events?.forget(id);
+    }
     this.g.toys?.seat(0); // alone again: the toys belong to the first stand
   }
 
@@ -560,7 +602,8 @@ export class Session {
       const me = g.local(),
         car = cars.local(),
         snap: Snapshot = { ...me, car, on: car ? null : this.onCar(me), t: clock },
-        toys = g.toys?.local();
+        toys = g.toys?.local(),
+        ev = g.events?.toSend();
       if (toys) {
         snap.toys = this.builds.toSend(toys, clock);
         snap.toys.plane.hitsOn = this.fights?.hitsOn(clock);
@@ -569,8 +612,8 @@ export class Session {
       if (this.hosting && g.toys && (this.rulesLeft > 0 || clock - this.rulesSentAt >= RULES_REFRESH_MS)) {
         this.rulesLeft = Math.max(0, this.rulesLeft - 1);
         this.rulesSentAt = clock;
-        this.send({ snap, rules: this.ownRules }, false);
-      } else this.send({ snap }, false);
+        this.send({ snap, rules: this.ownRules, ev }, false);
+      } else this.send({ snap, ev }, false);
     }
     this.follow(g.transport.host);
     // not the host: nobody takes their place while they are away (a locked phone), and what they settled stands

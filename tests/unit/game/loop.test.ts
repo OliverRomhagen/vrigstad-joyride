@@ -63,6 +63,7 @@ function makeLoop(extra: Partial<GameLoopDeps> = {}) {
     places: { inside: null },
     input: { keys: {}, joy: { x: 0, y: 0, on: false } },
     wanted: { update: () => false },
+    events: { flush: () => {} },
     cars: [car],
     roofs: { aboveGround: () => -Infinity, edgeNear: () => null },
     tower: { near: () => false, keepOff: () => false, ladders: [] },
@@ -119,6 +120,18 @@ describe('GameLoop', () => {
       expect(stepDts.every(dt => dt === STEP_S)).toBe(true);
       expect(frames).toBe(fps * 2);
     }
+  });
+
+  it('delivers the events after each step that raised them, and at each frame’s start, paused or not', () => {
+    const order: string[] = [],
+      { loop, frame, game } = makeLoop({ events: { flush: () => void order.push('flush') } });
+    loop.addStepUpdate(() => order.push('step'));
+    frame(STEP_S * 2500); // two steps and a half (ms)
+    expect(order).toEqual(['flush', 'step', 'flush', 'step', 'flush']);
+    order.length = 0;
+    game.paused = true;
+    frame(STEP_S * 5000);
+    expect(order).toEqual(['flush']); // what a console command raised while paused still shows
   });
 
   it('runs no step update in a frame shorter than a step, and at most a few after a stall', () => {

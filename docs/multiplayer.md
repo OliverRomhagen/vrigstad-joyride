@@ -142,6 +142,25 @@ accepted among friends. A later fix is the hitter sending "I hit you this hard".
   each one.
 - **Events**, reliable and in order, from the host to everyone: joined, left, who drives which car, where a car
   stands, new car (type and colour), the time of day.
+- **Game events**, with the snapshots, from the player whose game raised them: what happened in the village, from
+  the game's event bus (`src/game/sim/events.ts`). Every event declared `Reach.ROOM` goes to the room by itself
+  (`src/game/net/room-events.ts`), without the fields declared `localOnly`, such as a toast's English text: at most
+  eight in a snapshot (`ev`), never in a message of their own, so a player still sends one message a tick and a quiet
+  tick adds nothing. A snapshot may be lost, so each event rides three in a row, as the room's rules do, and the
+  receiver keeps it once by the sender's count. The receiver checks each one with its declaration's `read`, which
+  builds the payload again from the known fields only, drops one it doesn't know (a newer build's) or that is out of
+  range, and delivers it at its next flush, marked `EventOrigin.PEER` with the sender's id from the transport. It is
+  never sent on, and each peer may raise a few a second (`PEER_EVENTS_PER_S`): past it, theirs are dropped. Every
+  connector sends each player's messages to everyone itself; a host that passed snapshots on (above) would copy `ev`
+  over too, stamped with its first sender. The first to reach anyone's screen is a friend's Gripen!, as a line with the radio naming the street.
+  A friend's shots come next (`shot-fired`, `src/game/net/room-shots.ts`), drawn with their puff, sound and splat
+  and harming nothing yet, since a hit on another player waits for the host to settle it. A minigun fires about 33
+  shots a second, far past what a peer may raise, so shots go in stretches of a third of a second, one event each and
+  at least that far apart: the first, the last and how many, which the others fire evenly between the two. A single
+  shot waits its stretch too, so every shot shows about as late, and a burst plays as evenly as it was fired. Each
+  shot says where it left from the player, and the others fire it from where they draw them, with the speed of the
+  car they drive. A player raises at most three a second however fast they fire or switch weapons, and a lost one is
+  a stretch of shots missing, never a gun left firing.
 - **Hello**, once, from a guest to the host: the protocol version, the build, and a hash of the world as it was
   built (each parked car's type and place, and the match settings). On any mismatch the host refuses and says which
   side is older: an older guest is told to reload, and a newer guest is told the host must reload, which ends the

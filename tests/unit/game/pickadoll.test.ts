@@ -10,6 +10,7 @@ import { countOf, give, hold, Items, newInventory } from '#game/sim/inventory';
 import { NOISE_RADIUS_M, NoiseKind, NoiseSource } from '#game/sim/senses';
 import { downJoltMsOf, HitKind, knockbackOf, WEAPONS, WeaponId } from '#game/sim/shots';
 import { SHOVEL } from '#game/sim/shovel';
+import { OTHERS_SHOTS_MAX } from '#game/sim/toy-guns';
 import { newGameState } from '#game/state';
 import { LAB_KEYS } from '#game/weapon-keys';
 import { makeRnd } from '#world/random';
@@ -365,15 +366,17 @@ describe('a shot that lands on someone lying on the ground', () => {
 
   // a pickadoll's gegga, which knocks and splats, landing on the crowd's first person: Halmgubben, at full health.
   // What it paints on a body lying down is counted; everything else it draws does nothing
-  function landOn(down: boolean, hp: number = FIGHTER.DUMMY_HP) {
+  function landOn(down: boolean, hp: number = FIGHTER.DUMMY_HP, isFriends = false) {
     const fighter = newFighter(Team.TARGETS, hp),
       halmgubbe = { x: 0, z: -10, scale: 1, down, fighter },
       paintedOnBody = vi.fn(),
+      landed = vi.fn(),
       nudge = vi.fn(() => true),
       shotPerson = vi.fn(),
       knockedOutLying = vi.fn(),
       fx = new Proxy({}, { get: (_t, key) => (key === 'splatOnBox' ? paintedOnBody : anything) }),
       { p } = weapons({
+        sounds: new Proxy({}, { get: (_t, key) => (key === 'landed' ? landed : anything) }),
         crowd: { npcs: [halmgubbe], stare: () => false },
         ragdolls: { bodies: [], push() {}, nudge, hipsOf: () => false, knockedOutLying },
         meshOf: () => null,
@@ -402,6 +405,7 @@ describe('a shot that lands on someone lying on the ground', () => {
         fromToy: false,
         hitsPlanes: false,
         isTracer: false,
+        isFriends,
       },
       hit = {
         kind: HitKind.PERSON,
@@ -428,6 +432,7 @@ describe('a shot that lands on someone lying on the ground', () => {
       painted: paintedOnBody.mock.calls.length,
       nudges: nudge.mock.calls as unknown[][],
       told: shotPerson.mock.calls as unknown[][],
+      sounded: landed.mock.calls.length,
     };
   }
 
@@ -446,6 +451,16 @@ describe('a shot that lands on someone lying on the ground', () => {
 
   it('paints the body where it met it', () => {
     expect(landOn(true).painted).toBe(1);
+  });
+
+  it('takes no health from anyone when it is a friend’s in a room (#1305): each game’s people are its own', () => {
+    expect(landOn(false, FIGHTER.DUMMY_HP, true).hp).toBe(FIGHTER.DUMMY_HP);
+  });
+
+  it('is silent on a person when it is a friend’s: no thud of someone knocked over, as nobody is', () => {
+    expect(landOn(false).sounded).toBe(1);
+    expect(landOn(false, FIGHTER.DUMMY_HP, true).sounded).toBe(0);
+    expect(landOn(false, FIGHTER.DUMMY_HP, true).told).toEqual([]); // nor tells the witnesses of it
   });
 
   it('jolts the body along the shot, by its push, as no crime of its own (#2909)', () => {
@@ -815,6 +830,86 @@ describe('your body and your shots on foot', () => {
     pull();
     steps(1);
     expect(recoilBody).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.closeTo(Math.PI / 2));
+  });
+
+  it('tells the room each pull of the trigger, with the weapon, the ammo and the aim (lab multiplayer, #1305)', () => {
+    const firedShot = vi.fn(),
+      { p, pull, letGo, steps } = shooting({ firedShot });
+    p.borrow(WeaponId.ALGSTUDSARE);
+    steps(2);
+    pull();
+    steps(1);
+    letGo();
+    expect(firedShot).toHaveBeenCalledExactlyOnceWith(
+      WeaponId.ALGSTUDSARE,
+      expect.any(String),
+      NoiseKind.SHOT, // the Älgstudsare as it comes has no suppressor: its shot bangs
+      expect.any(Number),
+      expect.any(Number),
+      expect.any(Number),
+      expect.closeTo(Math.PI / 2), // east, where the sight line looks
+      expect.any(Number),
+    );
+    expect(Object.values(AmmoId)).toContain(firedShot.mock.calls[0][1]);
+  });
+
+  it('fires a friend’s shot with its sound, as none of yours: it counts for nothing here', () => {
+    const fired = vi.fn(),
+      sounds = new Proxy({ fired }, { get: (t, key) => (key === 'fired' ? t.fired : anything) }),
+      { p, steps } = shooting({ sounds: sounds as unknown as PickadollDeps['sounds'] });
+    steps(2);
+    p.fireFriends(WeaponId.HAGELBOSSA, AmmoId.GEGGA, NoiseKind.SHOT, 0, 1.4, 0, 0, 0, 0, 0, null);
+    expect(fired).toHaveBeenCalledExactlyOnceWith(WeaponId.HAGELBOSSA, 0, 1.4, 0);
+    p.fireFriends(WeaponId.ENTRAHAKEN, AmmoId.GEGGA, NoiseKind.SHOT, 0, 1.4, 0, 0, 0, 0, 0, null); // a hook's line is its own player's to draw
+    expect(fired).toHaveBeenCalledOnce();
+    steps(120);
+    expect(p.state.fired).toBe(0);
+  });
+
+  it('fires a friend’s suppressed shot without a bang, whatever its gun as it comes', () => {
+    const fired = vi.fn(),
+      sounds = new Proxy({ fired }, { get: (t, key) => (key === 'fired' ? t.fired : anything) }),
+      { p, steps } = shooting({ sounds: sounds as unknown as PickadollDeps['sounds'] });
+    steps(2);
+    const shots = (p as unknown as { shots: unknown[] }).shots;
+    p.fireFriends(WeaponId.ALGSTUDSARE, AmmoId.PANG, NoiseKind.QUIET_SHOT, 0, 1.4, 0, 0, 0, 0, 0, null);
+    expect(shots.length).toBeGreaterThan(0); // the shot still flies
+    expect(fired).not.toHaveBeenCalled();
+  });
+
+  it('fires a friend’s caltrops as caltrops, and any other ammo as the weapon’s own when it fires only that', () => {
+    const { p, steps } = shooting();
+    steps(2);
+    const shots = (p as unknown as { shots: { ammo: number }[] }).shots;
+    p.fireFriends(WeaponId.FOTANGLAR, AmmoId.FOTANGLAR, NoiseKind.SHOT, 0, 1.4, 0, 0, 0.3, 0, 0, null);
+    expect(shots.length).toBeGreaterThan(0);
+    expect(shots.every(s => AMMOS[s.ammo].id === AmmoId.FOTANGLAR)).toBe(true);
+    shots.length = 0;
+    p.fireFriends(WeaponId.FOTANGLAR, AmmoId.GEGGA, NoiseKind.SHOT, 0, 1.4, 0, 0, 0.3, 0, 0, null); // not an ammo it throws
+    expect(shots.length).toBeGreaterThan(0);
+    expect(shots.every(s => AMMOS[s.ammo].id === AmmoId.FOTANGLAR)).toBe(true);
+  });
+
+  it('keeps a friend’s split shots to the others’ share of the air, so your gun can still fire', () => {
+    const { p, pull, steps } = shooting();
+    p.borrow(WeaponId.ARTPUFFRA);
+    steps(2);
+    // the Ärtpuffra's peas split as they top their lob, seven each: thirty fired up by friends would be 210
+    for (let i = 0; i < 30; i++)
+      p.fireFriends(WeaponId.ARTPUFFRA, AmmoId.GEGGA, NoiseKind.SHOT, 0, 1.4, 0, 0, 0.6, 0, 0, null);
+    const shots = (p as unknown as { shots: { scattered: boolean }[] }).shots;
+    let most = 0,
+      split = 0;
+    for (let i = 0; i < 240; i++) {
+      steps(1);
+      most = Math.max(most, shots.length);
+      split = Math.max(split, shots.filter(s => s.scattered).length);
+    }
+    expect(split).toBeGreaterThan(0); // they did split
+    expect(most).toBeLessThanOrEqual(OTHERS_SHOTS_MAX);
+    pull();
+    steps(1);
+    expect(p.state.fired).toBe(1);
   });
 
   it('leaves your body be for a throw and for a shot from a car', () => {

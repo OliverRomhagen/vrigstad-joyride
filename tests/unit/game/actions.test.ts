@@ -16,10 +16,12 @@ import { toastSecs } from '#game/sim/toast-secs';
 import { ToyKind } from '#game/sim/toy-kinds';
 import { Locomotion, specFor } from '#game/sim/vehicle-spec';
 import { newStamina, STAMINA_S } from '#game/stamina';
-import { newGameState, newViewState } from '#game/state';
+import { newGameState, newViewState, TITLE_CARD_S } from '#game/state';
 import { throwDriver } from '#game/thrown-driver';
+import { reactToWanted, type WantedReactionsDeps } from '#game/wanted-reactions';
 import { HEALTH_CENTRE, landmarkPoint } from '#world/landmarks';
 import { ridden } from './ridden';
+import { eventsAtOnce } from './sim/events-at-once';
 import { throwWorld } from './throw-world';
 
 // A parked car 2 m east of (0, 0), facing north; only the fields E reads and writes.
@@ -109,6 +111,9 @@ function actions(
   const health = { hp: 7, calm: 0, god: false },
     stamina = newStamina(),
     wallet = { kr: o.kr ?? 0 };
+  const { bus, events } = eventsAtOnce();
+  // the police radio, silent: the radio's own tests are in sim/police-radio.test.ts; a test may give it a line
+  const radio: { say: WantedReactionsDeps['radio'] } = { say: () => '' };
   const g: ActionsDeps = {
     game,
     view,
@@ -176,7 +181,7 @@ function actions(
       cardSecs.push(secs);
     },
     sayLater: l => void calls.push('later ' + l),
-    radio: () => '', // silent: the radio's own tests are in sim/police-radio.test.ts
+    events,
     pickLine: a => a[0],
     caught: () => void calls.push('caught'),
     pickup: o.pickup
@@ -229,10 +234,19 @@ function actions(
     inDriverSeat: false,
     hasDriverSeat: false,
   };
+  // the Gripen! card, as the game shows it when Actions raises `caught` (wanted-reactions.ts)
+  reactToWanted(bus, {
+    drawStars: () => {},
+    toast: m => g.toast(m),
+    toastsShownAtOnce: () => 0, // stars raised straight on the bus: nothing for the star's toast to give way to
+    titleCard: (t, m, secs) => g.titleCard(t, m, secs),
+    radio: (e, at) => radio.say(e, at),
+  });
   const a = new Actions(g);
   a.registerCommands(commands);
   return {
     a,
+    radio,
     deps: g,
     commands,
     ran,
@@ -1041,13 +1055,23 @@ describe('Actions after a chase or a crash', () => {
     expect(t.calls.at(-1)).toBe('title card Gripen!');
   });
 
+  it('busted holds you still at once, before the caught event shows its card after the step', () => {
+    const t = actions(),
+      raised: string[] = [];
+    t.deps.events = { emit: name => void raised.push(name) }; // queued, not delivered: no card yet
+    t.a.busted(2);
+    expect(raised).toEqual(['caught']);
+    expect(t.calls).not.toContain('title card Gripen!');
+    expect(t.game.titleCardT).toBe(TITLE_CARD_S); // so E, a jump or an emote waits, as under the card
+  });
+
   it('busted asks the radio on the spot you were caught, and shows its line on the Gripen! card', () => {
     const t = actions();
     t.player.x = 120;
     t.player.z = -40;
     let at: [number, number] | null = null;
-    t.deps.radio = () => {
-      at = [t.player.x, t.player.z];
+    t.radio.say = (_e, p) => {
+      at = p ? [p.x, p.z] : null;
       return '”Ja känner din mor, ska du veta.”';
     };
     t.a.busted();
