@@ -22,6 +22,7 @@ import { Items, newInventory, registerInventoryCommands } from '#game/sim/invent
 import { weaponItem } from '#game/sim/loadout';
 import { WEAPONS } from '#game/sim/shots';
 import { WeaponId } from '#game/sim/weapon-id';
+import { TABLE_WEAPONS } from '#game/sim/weapon-table';
 import { Sniper } from '#game/sniper';
 import { registerUrlCommand } from '#game/url-commands';
 import { registerWaypointCommand, Waypoint } from '#game/waypoint';
@@ -413,7 +414,14 @@ describe('built-in macros', () => {
     );
     // and practice for the range's, which refuses off the range this test's places don't stand you on; its own tests pin it
     // (shooting-gallery.test.ts)
-    commands.register('practice', command({ help: 'borrow the rack', args: [], run: () => 'The rack is yours.' }));
+    commands.register(
+      'practice',
+      command({
+        help: 'borrow the rack',
+        args: [optional(choice('weapon', [...TABLE_WEAPONS]))],
+        run: () => 'The rack is yours.',
+      }),
+    );
     // the arena on an empty village: no traffic to take out, and a crowd that takes its fighter (arena.test.ts pins the rest)
     new Arena({
       clearDrops: () => {},
@@ -514,6 +522,7 @@ describe('built-in macros', () => {
       keepLoaned: () => {},
       roomForOstkaka: () => true,
       bagOstkaka: () => {},
+      takeOstkaka: () => false,
       owns: () => false,
       bagLost: () => {},
       nameOf: id => id,

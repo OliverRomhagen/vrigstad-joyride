@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { skjutbananSite } from '#game/sim/gateways';
 import { inFrontOf, PICKUP_REACH_M, pickupInReach } from '#game/sim/pickups';
-import { offRange } from '#game/sim/shooting-gallery';
+import { GALLERY_SPOT, offRange } from '#game/sim/shooting-gallery';
 import { PAVILION, rangeLocal } from '#game/sim/shooting-range';
 import { WEAPONS } from '#game/sim/shots';
 import { TABLE_WEAPONS, WEAPON_TABLE } from '#game/sim/weapon-table';
@@ -29,6 +29,10 @@ describe('the weapon table', () => {
       // out of the pavilion's open side, where you stand
       expect(rangeLocal(at.x, at.z).downM).toBeGreaterThan(PAVILION.downM + PAVILION.depthM / 2);
     }
+  });
+
+  it('offers no gun where E starts a round, so E there offers the round of the gun in your hands (#2303)', () => {
+    expect(pickupInReach(WEAPON_TABLE, ownsNone, GALLERY_SPOT.x, GALLERY_SPOT.z)).toBeNull();
   });
 
   it('hides a gun you have, and offers the next one in reach', () => {

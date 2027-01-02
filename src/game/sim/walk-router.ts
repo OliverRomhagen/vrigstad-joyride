@@ -173,12 +173,13 @@ export class WalkRouter {
       key = ahead ? `${ka}>${kb}` : `${kb}>${ka}`;
     let way = this.ways.get(key);
     if (!way) {
-      way = ahead ? this.onPaths(a, b) : this.onPaths(b, a);
+      const [from, to] = ahead ? [a, b] : [b, a];
+      way = this.onPaths(from, to);
+      // a spot whose paths lead nowhere nearer the other (a stub cut off from the rest) may still be walked to from it
+      if (!way.pts.length) way = reversed(this.onPaths(to, from));
       this.ways.set(key, way);
     }
-    return ahead
-      ? way
-      : { pts: [...way.pts].reverse(), pieces: [...way.pieces].reverse().map(p => p && { ...p, forward: !p.forward }) };
+    return ahead ? way : reversed(way);
   }
 
   // the points of the way from `a` to `b` on the paths, from the foot of `a` to the foot of `b`, and the road piece each
@@ -187,7 +188,7 @@ export class WalkRouter {
     this.pieces ??= roadPiecesOf(this.g.lines);
     this.graph ??= weighed(buildRoadGraph(this.g.lines, RouteMode.WALK), this.pieces, this.g.costOf);
     const g = this.graph,
-      route = planRoute(g, [a.x, a.z], [b.x, b.z]),
+      route = planRoute(g, [a.x, a.z], [b.x, b.z], Infinity), // however long: straight is through houses
       fa = nearestOnGraph(g, [a.x, a.z]),
       fb = nearestOnGraph(g, [b.x, b.z]);
     if (!route || !fa || !fb) return { pts: [], pieces: [] };
@@ -223,6 +224,11 @@ export class WalkRouter {
     if (pastLast) add([fb.x, fb.z], pieceOf(last, pastLast));
     return { pts, pieces };
   }
+}
+
+/** `way` walked the other way round. */
+function reversed({ pts, pieces }: Way): Way {
+  return { pts: [...pts].reverse(), pieces: [...pieces].reverse().map(p => p && { ...p, forward: !p.forward }) };
 }
 
 /** `graph` with each way weighed by what it costs the walker (`costOf`, at its middle). `pieces` is roadPiecesOf's: a
