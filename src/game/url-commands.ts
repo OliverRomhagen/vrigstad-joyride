@@ -16,6 +16,7 @@ import { num } from './command-args';
 import { type Commands, reloading, UsageError } from './commands';
 import { CycleSetting, clockTime, DAY_H, SunraysSetting } from './day-cycle';
 import { DebugView } from './debug-view';
+import { TalkCommand } from './dialogue/talks';
 import { SUBCOMMAND } from './macros';
 import { MenuTab } from './menu-tab';
 import { Connector, NetParam } from './net/connector-names';
@@ -191,9 +192,11 @@ function readable(search: string): string {
 const SAVES_IN_BROWSER = new Map<string, readonly string[] | null>([
   ['settings', null],
   ['macro', [SUBCOMMAND.ADD, SUBCOMMAND.REMOVE]],
+  [TalkCommand.FORGET, null],
 ]);
 
-/** Refuses a line from a link (source `url`) that would save in the player's browser: their settings or their own macros. */
+/** Refuses a line from a link (source `url`) that would save in the player's browser: their settings, their own macros, or
+ * what characters remember of them. */
 export function refuseSavesFromLinks(commands: Pick<Commands, 'use'>): void {
   commands.use((call, next) => {
     const subcommands = call.source === 'url' ? SAVES_IN_BROWSER.get(call.name) : undefined;

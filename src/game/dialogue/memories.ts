@@ -3,7 +3,7 @@
 // as a getter, which throws where site data is blocked, so the rules run in a unit test with a stub.
 //
 // A memory only grows (you have met, a flag is set), so a save is merged with what's there rather than written over it:
-// what another tab was told since is kept.
+// what another tab was told since is kept. The dev console's `talk-forget` is what takes one out again (#3129).
 import type { MacroStorage } from '#game/macros';
 import { newMemory, type TalkMemory } from './conversation';
 
@@ -13,6 +13,8 @@ const MEMORIES_VERSION = 1;
 
 export class TalkMemories {
   private readonly byId = new Map<string, TalkMemory>();
+  // started over for this visit (fresh): what is saved of them stays out of the memory in play
+  private readonly freshIds = new Set<string>();
 
   constructor(private readonly storage: () => MacroStorage) {}
 
@@ -32,13 +34,39 @@ export class TalkMemories {
     const saved = this.read();
     if (!saved) return;
     for (const [id, memory] of this.byId) {
-      merge(memory, saved.get(id));
-      saved.set(id, memory);
+      const all = this.freshIds.has(id) ? { met: memory.met, flags: [...memory.flags] } : memory;
+      merge(all, saved.get(id));
+      saved.set(id, all);
     }
+    this.write(saved);
+  }
+
+  /** `id` remembers nothing of you for the rest of the visit, as on a first meeting; what is saved stays saved. */
+  fresh(id: string) {
+    this.freshIds.add(id);
+    clear(this.of(id));
+  }
+
+  /** Forgets `id`, or everyone, here and in the save; false when the save couldn't be changed. */
+  forget(id?: string): boolean {
+    for (const [known, memory] of this.byId) {
+      if (id !== undefined && known !== id) continue;
+      clear(memory);
+      this.freshIds.delete(known);
+    }
+    const saved = this.read();
+    if (!saved) return false;
+    if (id === undefined) saved.clear();
+    else saved.delete(id);
+    return this.write(saved);
+  }
+
+  private write(saved: ReadonlyMap<string, TalkMemory>): boolean {
     try {
       this.storage().setItem(MEMORIES_KEY, JSON.stringify({ v: MEMORIES_VERSION, talks: Object.fromEntries(saved) }));
+      return true;
     } catch {
-      // blocked or full: it lasts this visit
+      return false; // blocked or full: it lasts this visit
     }
   }
 
@@ -70,6 +98,12 @@ export class TalkMemories {
     }
     return byId;
   }
+}
+
+// emptied in place: the object is the one already handed out
+function clear(memory: TalkMemory) {
+  memory.met = false;
+  memory.flags.length = 0;
 }
 
 function merge(into: TalkMemory, from: TalkMemory | undefined) {

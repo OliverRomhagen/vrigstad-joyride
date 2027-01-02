@@ -78,8 +78,9 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   {
     name: 'pastorn',
     title: 'Pastorn',
-    lines: 'go pastorn',
-    help: 'in front of Pastorn at the church: press E to talk to her, and 1–3 to answer',
+    // fresh, so the mode shows the first meeting to someone she already knows, and what is saved of it stays (#3129)
+    lines: 'talk-fresh pastorn; go pastorn',
+    help: 'in front of Pastorn at the church, as a stranger to her: press E to talk to her, and 1–3 to answer',
     showcase: true,
   },
   {

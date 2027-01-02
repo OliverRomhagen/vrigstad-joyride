@@ -169,7 +169,7 @@ describe('refuseSavesFromLinks', () => {
   const setup = () => {
     const commands = new Commands();
     refuseSavesFromLinks(commands);
-    for (const name of ['settings', 'macro', 'go'])
+    for (const name of ['settings', 'macro', 'go', 'talk-forget', 'talk-fresh'])
       commands.register(name, { help: name, run: a => `ran ${name} ${a.join(' ')}` });
     return commands;
   };
@@ -178,6 +178,12 @@ describe('refuseSavesFromLinks', () => {
     const commands = setup();
     for (const line of ['settings volume 0', 'macro add x go torget', 'macro REMOVE x'])
       expect(commands.execute(line, 'url'), line).toMatchObject({ ok: false });
+  });
+
+  it("refuses a link's talk-forget, which erases what is saved, but not talk-fresh", () => {
+    const commands = setup();
+    expect(commands.execute('talk-forget', 'url')).toMatchObject({ ok: false });
+    expect(commands.execute('talk-fresh pastorn', 'url')).toMatchObject({ ok: true });
   });
 
   it('lets a link run a macro and any other command', () => {
