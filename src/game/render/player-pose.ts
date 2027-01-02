@@ -22,12 +22,13 @@ interface BodyPlacement {
   ahead: number;
 }
 const _at: BodyPlacement = { lift: 0, lean: 0, twist: 0, ahead: 0 }; // returned every frame: no allocation
+/** the box person's hip over its feet (m, person-body.ts): where it sits on a saddle (horse-meshes.ts) */
+export const HIP_M = 0.8;
 // Crouched, as the box person can without knees: the legs shorter, the body hunched forward about the feet and the legs
 // and arms turned back by as much, so the legs hang straight and the arms keep their aim. Its height comes down by the
 // rules' CROUCH_DROP_M (player.ts): hip 0.8 m × CROUCH_LEG_K, then 1.03 m of body at CROUCH_LEAN_RAD, 1.23 m in all
 const CROUCH_LEG_K = 0.5,
   CROUCH_LEAN_RAD = 0.63,
-  HIP_M = 0.8, // the box person's hip over its feet (person-body.ts)
   CROUCH_MIDDLE_M = 1.3; // the body's middle along it from the feet: moved back over where you stand as it hunches
 const TAU = Math.PI * 2;
 /** treading water, your feet are drawn this far under the surface (m, scaled to the body): the shoulders (1.42 m) just out */
@@ -41,6 +42,14 @@ const SWIM_LEAN_RAD = 0.55, // into the breaststroke, the body leans this far fo
   SWIM_PULL_RAD = 0.9, // and pull back down to this, under the chest, as the elbows bend
   SWIM_ELBOW_RAD = 1, // by this much, bringing the hands together under the chin, under the surface
   TREAD_SCULL_PER_S = 7; // treading water, the hands scull and the legs pedal at about 1.1 a second
+// astride a horse: the legs forward, and out down its barrel, 0.64 m across, from the hips; the arms forward to the reins
+// and a little in; the body leaning forward, more at a gallop (rad; − leans forward, as `lean`)
+const RIDE_LEG_RAD = 0.35,
+  RIDE_LEG_OUT_RAD = 0.5,
+  RIDE_ARM_RAD = 0.9,
+  RIDE_ARM_IN_RAD = 0.15,
+  RIDE_LEAN_RAD = -0.08,
+  RIDE_GALLOP_LEAN_RAD = -0.22;
 // Diving (#2603): straight, the arms reach over the head and the legs keep together. Tucked into a ball: the body curls
 // forward, so the head goes down and the back rounds; the legs, folded to this share of their length (the box person has
 // no knees), come up to the chest; and the arms reach down round the shins, the elbows bent and the hands in together
@@ -469,6 +478,21 @@ export class PlayerPose {
     arm.quaternion.slerp(_armQ, w);
     arm.scale.y = lerp(arm.scale.y, 1, w);
     forearm.rotation.set(lerp(forearm.rotation.x, bend, w), 0, 0);
+  }
+
+  /**
+   * Astride a horse (lab horses, #97): the legs apart down its sides and a little forward, the hands forward and low on
+   * the reins, the body leaning forward by `share` of a gallop's lean (0 at a stand, 1 at a gallop).
+   */
+  ride(share: number) {
+    this.finger.visible = false;
+    this.transmitter.visible = false;
+    this.held.visible = false;
+    this.limbs(RIDE_LEG_RAD, RIDE_LEG_RAD, RIDE_ARM_RAD, RIDE_ARM_IN_RAD, RIDE_ARM_RAD, -RIDE_ARM_IN_RAD);
+    this.m.legs[0].rotation.z = -RIDE_LEG_OUT_RAD;
+    this.m.legs[1].rotation.z = RIDE_LEG_OUT_RAD;
+    this.m.legs[0].scale.y = this.m.legs[1].scale.y = 1; // a crouch you got on in shortened them
+    return this.body(0, RIDE_LEAN_RAD + RIDE_GALLOP_LEAN_RAD * share, 0);
   }
 
   /**
