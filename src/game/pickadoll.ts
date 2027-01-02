@@ -1928,7 +1928,9 @@ export class Pickadoll {
           !hit.wentOff &&
           !effectOf(AMMOS[s.ammo], EffectKind.SPIKES)
         ) {
-          fx.celImpact(hit); // the cel-shaded impact: three hot chips, paint or hard round (docs/plans/cel-fx.md)
+          // the cel-shaded impact: three hot chips, paint or hard round (docs/plans/cel-fx.md); none off a bass box's beat
+          // shot that shatters, nor off its shards, where a dozen at once read as a spray of diamonds over the bass wave
+          if (!s.isShard && !s.flare?.shatterInto) fx.celImpact(hit);
         }
       }
       if (!s.isMine) this.othersInAir--;
