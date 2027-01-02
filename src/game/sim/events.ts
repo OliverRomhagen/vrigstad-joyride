@@ -204,6 +204,18 @@ export const GAME_EVENTS = {
 /** `peer` is the id of the player whose game raised it, for an event from `EventOrigin.PEER`; undefined for this game's own. */
 type Listener<K extends GameEventName> = (payload: GameEventPayloads[K], origin: EventOrigin, peer?: string) => void;
 
+/**
+ * How a listener listens: `peers` to get the room's events too, a friend's marked `EventOrigin.PEER`. Left out, it gets
+ * only this game's own, so a listener that changes your state can't be reached by a friend's Gripen! by forgetting to
+ * check the origin.
+ */
+export interface ListenOptions {
+  readonly peers?: boolean;
+}
+
+/** One listener as the bus keeps it: the function, and whether it gets a peer's events. */
+type Held<K extends GameEventName> = { readonly fn: Listener<K>; readonly peers: boolean };
+
 /** The most events one flush delivers, those its listeners raise included: past it, listeners are raising each other. */
 export const MAX_FLUSH_EVENTS = 1000;
 
@@ -220,7 +232,7 @@ type Queued = {
 /** The bus: rules `emit`, the loop `flush`es after each step, and listeners `on` get each event once, in the order raised. */
 export class GameEvents {
   private readonly queue: Queued[] = [];
-  private readonly listeners: { [K in GameEventName]?: Listener<K>[] } = {};
+  private readonly listeners: { [K in GameEventName]?: Held<K>[] } = {};
 
   /** Raises an event from this game: it is delivered at the next flush, not now. */
   emit<K extends GameEventName>(name: K, payload: GameEventPayloads[K]): void {
@@ -232,16 +244,20 @@ export class GameEvents {
     this.queue.push({ name, payload, origin: EventOrigin.PEER, peer } as Queued);
   }
 
-  /** Listens to one event; the function it returns takes the listener out again, as the console's hooks do. */
-  on<K extends GameEventName>(name: K, listener: Listener<K>): () => void {
-    let list = this.listeners[name] as Listener<K>[] | undefined;
+  /**
+   * Listens to one event, this game's own only unless `options.peers` (ListenOptions); the function it returns takes
+   * the listener out again, as the console's hooks do.
+   */
+  on<K extends GameEventName>(name: K, listener: Listener<K>, options?: ListenOptions): () => void {
+    let list = this.listeners[name] as Held<K>[] | undefined;
     if (!list) {
       list = [];
-      (this.listeners as Record<K, Listener<K>[]>)[name] = list;
+      (this.listeners as Record<K, Held<K>[]>)[name] = list;
     }
-    list.push(listener);
+    const held: Held<K> = { fn: listener, peers: !!options?.peers };
+    list.push(held);
     return () => {
-      const i = list.indexOf(listener);
+      const i = list.indexOf(held);
       if (i >= 0) list.splice(i, 1);
     };
   }
@@ -267,11 +283,13 @@ export class GameEvents {
       }
       const event = this.queue.shift() as Queued;
       // a copy: a listener that takes itself, or another, out while this event is delivered doesn't skip the next one
-      const list = this.listeners[event.name]?.slice() as Listener<typeof event.name>[] | undefined;
+      const list = this.listeners[event.name]?.slice() as Held<typeof event.name>[] | undefined;
       if (!list) continue;
-      for (const listener of list) {
+      const isPeers = event.origin === EventOrigin.PEER;
+      for (const { fn, peers } of list) {
+        if (isPeers && !peers) continue;
         try {
-          (listener as (payload: typeof event.payload, origin: EventOrigin, peer?: string) => void)(
+          (fn as (payload: typeof event.payload, origin: EventOrigin, peer?: string) => void)(
             event.payload,
             event.origin,
             event.peer,

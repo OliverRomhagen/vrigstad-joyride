@@ -252,11 +252,23 @@ describe('GameEvents.receive', () => {
   it('delivers a peer’s event at the next flush, in the order raised, with its origin and the peer’s id', () => {
     const bus = new GameEvents(),
       got: string[] = [];
-    bus.on('caught', (e, origin, peer) => got.push(`${e.fineKr} ${origin} ${peer}`));
+    bus.on('caught', (e, origin, peer) => got.push(`${e.fineKr} ${origin} ${peer}`), { peers: true });
     bus.emit('caught', { stars: 1, fineKr: 1, x: 0, z: 0 });
     bus.receive('anna', 'caught', { stars: 1, fineKr: 2, x: 0, z: 0 });
     expect(got).toEqual([]);
     bus.flush();
     expect(got).toEqual([`1 ${EventOrigin.LOCAL} undefined`, `2 ${EventOrigin.PEER} anna`]);
+  });
+  it('gives a listener only this game’s own events unless it asks for the room’s', () => {
+    const bus = new GameEvents(),
+      own: number[] = [],
+      all: number[] = [];
+    bus.on('caught', e => own.push(e.fineKr));
+    bus.on('caught', e => all.push(e.fineKr), { peers: true });
+    bus.emit('caught', { stars: 1, fineKr: 1, x: 0, z: 0 });
+    bus.receive('anna', 'caught', { stars: 1, fineKr: 2, x: 0, z: 0 });
+    bus.flush();
+    expect(own).toEqual([1]);
+    expect(all).toEqual([1, 2]);
   });
 });

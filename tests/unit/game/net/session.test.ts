@@ -133,7 +133,7 @@ describe('Session over the loopback connector', () => {
       buses = ['a', 'b', 'c'].map(() => new GameEvents()),
       got = buses.map(() => [] as string[]);
     buses.forEach((bus, i) => {
-      bus.on('caught', (e, origin, peer) => got[i].push(`${origin} ${peer} ${e.fineKr}`));
+      bus.on('caught', (e, origin, peer) => got[i].push(`${origin} ${peer} ${e.fineKr}`), { peers: true });
     });
     const rooms = buses.map(bus => new RoomEvents(bus, () => {}));
     join('a', 0, rooms[0]);
@@ -156,7 +156,7 @@ describe('Session over the loopback connector', () => {
     const { join, run } = room(),
       buses = ['a', 'b'].map(() => new GameEvents()),
       got: string[] = [];
-    buses[0].on('caught', (e, origin, peer) => got.push(`${origin} ${peer} ${e.fineKr}`));
+    buses[0].on('caught', (e, origin, peer) => got.push(`${origin} ${peer} ${e.fineKr}`), { peers: true });
     const rooms = buses.map(bus => new RoomEvents(bus, () => {}));
     const a = join('a', 0, rooms[0]),
       b = join('b', 0, rooms[1]);
