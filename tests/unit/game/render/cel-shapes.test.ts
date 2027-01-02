@@ -49,4 +49,39 @@ describe('CelBlades (render/cel-shapes.ts)', () => {
     blades.update(STEP * 2.01);
     expect(drawn()).toBe(0);
   });
+
+  it('keeps a riding blade where it was from the point it rides, as that point moves', () => {
+    const scene = new THREE.Scene(),
+      blades = new CelBlades(scene, 8),
+      mesh = scene.children.find(
+        c => c instanceof THREE.InstancedMesh && c.material.side !== THREE.BackSide,
+      ) as THREE.InstancedMesh,
+      barrel = { x: 1, y: 2, z: 3 },
+      at = new THREE.Vector3(),
+      m = new THREE.Matrix4();
+    blades.add(0, 1.5, 2, 3, 0, 0, 1, 0.25, 0.045, 2, [new THREE.Color()], 0, barrel);
+    barrel.x = 11; // the gun moved 10 m east
+    blades.update(STEP * 0.5);
+    mesh.getMatrixAt(0, m);
+    expect(at.setFromMatrixPosition(m).x).toBeCloseTo(11.5);
+  });
+
+  it('flies a spark along its way and lets it fall', () => {
+    const scene = new THREE.Scene(),
+      blades = new CelBlades(scene, 8),
+      mesh = scene.children.find(
+        c => c instanceof THREE.InstancedMesh && c.material.side !== THREE.BackSide,
+      ) as THREE.InstancedMesh,
+      at = new THREE.Vector3(),
+      m = new THREE.Matrix4();
+    blades.add(0, 0, 0, 0, 1, 0, 0, 0.2, 0.03, 3, [new THREE.Color()], 4);
+    blades.update(0.1);
+    mesh.getMatrixAt(0, m);
+    at.setFromMatrixPosition(m);
+    expect(at.x).toBeCloseTo(0.4);
+    expect(at.y).toBeCloseTo(-0.049);
+    blades.update(0.1, true); // less motion asked for: it stays where it was made
+    mesh.getMatrixAt(0, m);
+    expect(at.setFromMatrixPosition(m).x).toBeCloseTo(0);
+  });
 });

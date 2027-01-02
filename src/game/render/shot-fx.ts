@@ -7,6 +7,7 @@ import { SPIKES_MAX } from '#game/sim/spikes';
 import { ColourCache, col } from '#world/three-legacy';
 import { CelBlades, HOT } from './cel-shapes';
 import { GlowLook, glowOpacity, STEP_S, WARM_AT } from './drift-look';
+import { VIEW_ORDER } from './gun-view';
 import { INK_COLOR } from './ink-flag';
 
 const SPLATS_MAX = 600,
@@ -117,13 +118,16 @@ export interface ShotFxDeps {
   calmMotion: { readonly matches: boolean }; // prefers-reduced-motion: an impact doesn't squash, and a splat doesn't grow
   readonly jolt: Readonly<{ x: number; y: number; z: number }>; // m the game's camera shakes this frame (camera-rig.ts)
   viewHeightPx(): number; // how tall the picture is drawn, in device pixels: a shot keeps SHOT_MIN_PX of it
+  viewScale(): number; // the scale first person's gun is drawn at (GunView.scale): your own flash there is drawn at it
   glow(): boolean; // the "Spark and fire glow" setting: the muzzle flash's halo
   dark(): number; // how dark it is, 0 by day to 1 at night: the halo is strongest in the dark
 }
 
-/** A muzzle's halo: shown from `timeS`, the effects' own clock (s). */
+/** A muzzle's halo: shown from `bornS`, the effects' own clock (s), `off` from the barrel it rides with, if any. */
 interface CelShown {
   bornS: number;
+  ride: Readonly<{ x: number; y: number; z: number }> | null;
+  off: THREE.Vector3;
 }
 
 /** A box someone lying down is drawn with, for a splat to sit on one of its faces (RagdollMeshes.partNear). */
@@ -222,6 +226,8 @@ export class ShotFx {
   private celWarmed = false; // whether the first frame has drawn them once, unseen (drift-look.ts WARM_AT)
   private readonly blades: CelBlades;
   private readonly halos: (CelShown & { halo: THREE.Sprite })[] = [];
+  private readonly nearBlades: CelBlades; // your own flash in first person, over the gun drawn before your eyes
+  private flashedStep = -1; // the step the last flash was made on: one a step, so a fast gun's don't pile up
   private nextHalo = 0;
   /** splats left so far, the painted-over ones included */
   splatted = 0;
@@ -231,12 +237,18 @@ export class ShotFx {
     this.fov = g.camera.fov;
     this.texture = splatTexture(g.rnd);
     this.blades = new CelBlades(g.scene, BLADES_MAX);
+    // after the first-person gun, which it is always ahead of (VIEW_ORDER): its own Group, as three sorts by a Group's
+    // order before a mesh's
+    const nearOrder = new THREE.Group();
+    nearOrder.renderOrder = VIEW_ORDER + 1;
+    g.scene.add(nearOrder);
+    this.nearBlades = new CelBlades(nearOrder, FLASH_BLADES * 2);
     const glowLook = new GlowLook(document);
     for (let i = 0; i < HALOS_MAX; i++) {
       const halo = glowLook.halo(col(HOT.ORANGE));
       halo.visible = false;
       g.scene.add(halo);
-      this.halos.push({ bornS: -Infinity, halo });
+      this.halos.push({ bornS: -Infinity, halo, ride: null, off: new THREE.Vector3() });
     }
     const max = g.coarse ? SPLATS_MAX_COARSE : SPLATS_MAX;
     this.stuckMax = g.coarse ? STUCK_MAX_COARSE : STUCK_MAX;
@@ -466,6 +478,7 @@ export class ShotFx {
     if (!this.celWarmed) {
       this.celWarmed = true;
       this.blades.warm();
+      this.nearBlades.warm();
       for (const { halo } of this.halos) {
         halo.position.copy(WARM_AT);
         halo.material.opacity = 0; // clear: drawn nearer the camera, a halo could reach out of the ground
@@ -474,11 +487,14 @@ export class ShotFx {
       return;
     }
     this.blades.update(this.celS, this.g.calmMotion.matches);
+    this.nearBlades.update(this.celS);
     const step = Math.floor(this.celS / STEP_S);
     const dark = this.g.dark();
     for (const h of this.halos) {
       h.halo.visible = step - Math.floor(h.bornS / STEP_S) < FLASH_STEPS && this.g.glow();
-      if (h.halo.visible) h.halo.material.opacity = glowOpacity(dark, FLASH_HALO_OPACITY[0], FLASH_HALO_OPACITY[1]);
+      if (!h.halo.visible) continue;
+      h.halo.material.opacity = glowOpacity(dark, FLASH_HALO_OPACITY[0], FLASH_HALO_OPACITY[1]);
+      if (h.ride) h.halo.position.set(h.ride.x, h.ride.y, h.ride.z).add(h.off);
     }
   }
 
@@ -654,10 +670,25 @@ export class ShotFx {
 
   /**
    * A shot leaves the muzzle at (x, y, z) along (dx, dy, dz), a unit vector: five hot blades fanned round the barrel's
-   * axis for a step, and a halo when the glow setting is on. Not for your own shot in first person, where the gun is
-   * drawn at the view's scale over the world.
+   * axis for FLASH_STEPS, and a halo when the glow setting is on. With `ride`, the barrel, moved every frame, it goes
+   * where the gun goes rather than hanging where the shot left. `isNear` is your own in first person: at the gun's scale
+   * there (viewScale), drawn over it, and with no halo, which so close would cover the view. One a step at most.
    */
-  flash(x: number, y: number, z: number, dx: number, dy: number, dz: number) {
+  flash(
+    x: number,
+    y: number,
+    z: number,
+    dx: number,
+    dy: number,
+    dz: number,
+    ride: Readonly<{ x: number; y: number; z: number }> | null = null,
+    isNear = false,
+  ) {
+    const step = Math.floor(this.celS / STEP_S);
+    if (step === this.flashedStep) return;
+    this.flashedStep = step;
+    const k = isNear ? this.g.viewScale() : 1,
+      blades = isNear ? this.nearBlades : this.blades;
     _n.set(dx, dy, dz);
     _side.set(-dz, 0, dx);
     if (_side.lengthSq() < 1e-6) _side.set(1, 0, 0); // straight up or down: any side will do
@@ -673,7 +704,7 @@ export class ShotFx {
         .multiplyScalar(on)
         .addScaledVector(_side, Math.cos(a) * off)
         .addScaledVector(_up, Math.sin(a) * off);
-      this.blades.add(
+      blades.add(
         this.celS,
         x,
         y,
@@ -681,18 +712,22 @@ export class ShotFx {
         _dir.x,
         _dir.y,
         _dir.z,
-        FLASH_LEN_M,
-        FLASH_THICK_M,
+        FLASH_LEN_M * k,
+        FLASH_THICK_M * k,
         FLASH_STEPS,
         i % 2 ? HOT_ORANGE : HOT_WHITE,
+        0,
+        ride,
       );
     }
-    if (!this.g.glow()) return;
+    if (isNear || !this.g.glow()) return;
     const h = this.halos[this.nextHalo];
     this.nextHalo = (this.nextHalo + 1) % HALOS_MAX;
     h.bornS = this.celS;
     h.halo.position.set(x + dx * FLASH_HALO_M * 0.3, y + dy * FLASH_HALO_M * 0.3, z + dz * FLASH_HALO_M * 0.3);
     h.halo.scale.setScalar(FLASH_HALO_M);
+    h.ride = ride;
+    if (ride) h.off.set(h.halo.position.x - ride.x, h.halo.position.y - ride.y, h.halo.position.z - ride.z);
   }
 
   /** A shot stopped on the ground or a wall: three small hot chips fly off where it hit, paint or hard round alike. */

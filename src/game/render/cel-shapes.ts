@@ -117,6 +117,7 @@ const _p = new THREE.Vector3(),
   _d = new THREE.Vector3(),
   _m = new THREE.Matrix4(),
   _at = new THREE.Vector3(),
+  _r = new THREE.Vector3(),
   _z = new THREE.Vector3(0, 0, 1);
 
 interface Blade {
@@ -126,6 +127,7 @@ interface Blade {
   p: THREE.Vector3;
   q: THREE.Quaternion;
   v: THREE.Vector3; // how fast it flies (m/s): a spark moves every frame while its shape keeps to the steps
+  ride: Readonly<{ x: number; y: number; z: number }> | null; // a point it moves with every frame (p is then from it), or null
   bornS: number;
   len: number;
   thick: number;
@@ -163,6 +165,7 @@ export class CelBlades {
       p: new THREE.Vector3(),
       q: new THREE.Quaternion(),
       v: new THREE.Vector3(),
+      ride: null,
       bornS: 0,
       len: 0,
       thick: 0,
@@ -172,7 +175,8 @@ export class CelBlades {
 
   /**
    * A blade from (x, y, z) along (dx, dy, dz), a unit vector, `lenM` long and `thickM` thick, for `steps` steps from
-   * `timeS`; with `speedMs`, a spark flying that fast along its direction and falling.
+   * `timeS`; with `speedMs`, a spark flying that fast along its direction and falling. With `ride`, a point moved every
+   * frame (a barrel), it keeps its place from that point, so it goes where the gun goes.
    */
   add(
     timeS: number,
@@ -187,6 +191,7 @@ export class CelBlades {
     steps: number,
     colours: readonly THREE.Color[],
     speedMs = 0,
+    ride: Readonly<{ x: number; y: number; z: number }> | null = null,
   ) {
     const b = this.blades[this.next];
     this.next = (this.next + 1) % this.blades.length;
@@ -194,6 +199,8 @@ export class CelBlades {
     b.step = Math.floor(timeS / STEP_S);
     b.steps = steps;
     b.p.set(x, y, z);
+    if (ride) b.p.sub(_r.set(ride.x, ride.y, ride.z));
+    b.ride = ride;
     b.q.setFromUnitVectors(_z, _d.set(dx, dy, dz));
     b.v.copy(_d).multiplyScalar(speedMs);
     b.bornS = timeS;
@@ -216,6 +223,7 @@ export class CelBlades {
       const rim = b.thick * 0.45, // the rim's margin round the blade
         t = still ? 0 : timeS - b.bornS;
       _at.copy(b.p).addScaledVector(b.v, t);
+      if (b.ride) _at.add(_r.set(b.ride.x, b.ride.y, b.ride.z));
       _at.y -= 0.5 * SPARK_GRAVITY_MS2 * t * t * (b.v.lengthSq() > 0 ? 1 : 0);
       this.mesh.setMatrixAt(k, _m.compose(_at, b.q, _s.set(b.thick, b.thick, b.len)));
       _p.set(0, 0, -rim).applyQuaternion(b.q).add(_at); // a little behind the root, so the rim closes its base

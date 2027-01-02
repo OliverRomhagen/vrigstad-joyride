@@ -78,7 +78,7 @@ const VIEW_SEEN_K = 0.97;
 /**
  * the gun's draw order, for all its meshes (the nearest Group's renderOrder sorts them before their own, so it goes on
  * the shown model, itself a Group): after every see-through thing in the world, so a window or water behind it never
- * draws over its glass. Your muzzle puff draws just after it (shot-fx.ts)
+ * draws over its glass. Your muzzle flash draws just after it (shot-fx.ts)
  */
 export const VIEW_ORDER = 20;
 /** how far a shot's kick moves the gun back towards you (m for each rad of the arm's kick) */

@@ -2590,16 +2590,18 @@ export class Pickadoll {
     // shot leaves half a metre before your eye (scopedBarrel), where a puff magnified twelve times would hide the hit
     if (!('suppressed' in weapon && weapon.suppressed) && !this.isScoped) {
       const near = at !== null && this.isBarrelInView;
-      // the cel-shaded flash at the muzzle (docs/plans/cel-fx.md); not before your eyes, where the gun is drawn at the view's scale
-      if (!near)
-        this.g.fx.flash(
-          at ? at.x : muzzle.x + dx * PUFF_FROM_CAR_M,
-          at ? at.y : muzzle.y + dy * PUFF_FROM_CAR_M,
-          at ? at.z : muzzle.z + dz * PUFF_FROM_CAR_M,
-          dx,
-          dy,
-          dz,
-        );
+      // the cel-shaded flash at the muzzle (docs/plans/cel-fx.md): on foot it rides with the barrel, which aiming moves
+      // every frame, and before your eyes it is drawn at the gun's scale there
+      this.g.fx.flash(
+        at ? at.x : muzzle.x + dx * PUFF_FROM_CAR_M,
+        at ? at.y : muzzle.y + dy * PUFF_FROM_CAR_M,
+        at ? at.z : muzzle.z + dz * PUFF_FROM_CAR_M,
+        dx,
+        dy,
+        dz,
+        at,
+        near,
+      );
     }
     // feel() ran before this shot, so the gun jerks back now, in the frame the arm tips up and the puff shows
     this.g.fx.kickGun(this.kickUp * GUN_FEEL.GUN_BACK_M_PER_RAD);
