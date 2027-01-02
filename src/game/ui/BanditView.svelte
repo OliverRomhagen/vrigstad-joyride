@@ -119,7 +119,7 @@ const card = $derived(
     {:else}
       <div class="reels" aria-hidden="true">
         {#each reels as reel (reel)}
-          <div class={{ reel, turning: reel >= play.stopped, held: play.bandit.held[reel] }}>
+          <div class={{ reel: true, turning: reel >= play.stopped, held: play.bandit.held[reel] }}>
             {#if reel >= play.stopped}
               <div class="strip">
                 {#each [...REEL_STRIP, ...REEL_STRIP.slice(0, 3)] as s, i (i)}
@@ -225,6 +225,8 @@ const card = $derived(
 
 <style>
 .bandit {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -265,7 +267,12 @@ const card = $derived(
 }
 .reels {
   position: relative;
+  flex: 1;
+  min-height: 0;
+  /* the reels take the height the screen leaves them, and size their symbols from it */
+  container-type: size;
   display: grid;
+  align-items: center;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
   padding: 6px;
@@ -273,11 +280,16 @@ const card = $derived(
   border-radius: 4px;
 }
 .reel {
-  --cell: clamp(52px, 14vw, 72px);
+  --cell: 56px;
   height: calc(3 * var(--cell));
   overflow: hidden;
   background: linear-gradient(#8e8a7e, #f0ece0 30%, #f0ece0 70%, #8e8a7e);
   border-radius: 3px;
+}
+@supports (height: 1cqh) {
+  .reel {
+    --cell: min(calc((100cqh - 12px) / 3), 88px);
+  }
 }
 .reel.held {
   box-shadow: 0 0 0 2px #ffd23a;
@@ -325,6 +337,9 @@ const card = $derived(
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-height: 0;
   gap: 8px;
   padding: 8px 0;
   background: #05081c;
@@ -396,7 +411,7 @@ const card = $derived(
   grid-template-columns: 1fr 1fr;
 }
 .square {
-  aspect-ratio: 1.6;
+  min-height: 64px;
 }
 .spin {
   min-height: 64px;

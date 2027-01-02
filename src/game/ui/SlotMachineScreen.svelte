@@ -153,7 +153,7 @@ const focusTile = (i: number) => (el: HTMLElement) => {
   align-items: safe center;
   padding: 16px 12px calc(16px + env(safe-area-inset-bottom));
   background: rgba(8, 10, 16, 0.55);
-  overflow-y: auto;
+  overflow: hidden;
   outline: none;
 }
 /* the machine: black, silver-edged, as in the room (render/pizzeria.ts) */
@@ -163,6 +163,8 @@ const focusTile = (i: number) => (el: HTMLElement) => {
   flex-direction: column;
   gap: 12px;
   width: min(520px, 100%);
+  /* one height whatever it shows (coins, the menu, a game, Dubbla), and never past the window: the tube takes what's left */
+  height: min(100%, 860px);
   padding: 12px;
   border-radius: 10px;
   background: linear-gradient(#1a1a1f, #0e0e12);
@@ -215,6 +217,8 @@ const focusTile = (i: number) => (el: HTMLElement) => {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
   border-radius: 18px / 14px;
   background: #0a1240;
   border: 6px solid #0e0e12;
@@ -230,7 +234,10 @@ const focusTile = (i: number) => (el: HTMLElement) => {
     repeating-linear-gradient(transparent 0 2px, rgba(0, 0, 0, 0.22) 2px 3px);
 }
 .picture {
-  min-height: 300px;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   padding: 10px 12px;
 }
 .big {
@@ -241,10 +248,10 @@ const focusTile = (i: number) => (el: HTMLElement) => {
   letter-spacing: 0.1em;
 }
 .insert {
+  flex: 1;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  min-height: 280px;
   text-align: center;
 }
 .insert p {
@@ -322,6 +329,7 @@ const focusTile = (i: number) => (el: HTMLElement) => {
   font-variant-numeric: tabular-nums;
 }
 .deck {
+  flex: none;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -395,9 +403,6 @@ const focusTile = (i: number) => (el: HTMLElement) => {
   }
   .machine-row {
     grid-template-columns: repeat(3, 1fr);
-  }
-  .picture {
-    min-height: 0;
   }
 }
 @media (hover: hover) {
