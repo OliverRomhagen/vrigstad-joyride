@@ -1128,6 +1128,38 @@ describe('a police car that arrives slowly, on the real driving model (#2645)', 
   });
 });
 
+describe('police at the door of a room you are in (#2946)', () => {
+  // the loop passes the door as where you are, standing still, and says you can't be caught
+  it('drives up to the door, waits without catching you, and catches you as you step out', () => {
+    const { w, world } = wanted(true),
+      door = { x: 0, z: 0 };
+    w.setStars(1);
+    w.update(0.01, door, 0, false, true, true);
+    const car = Object.assign(w.police[0]!, { x: 60, z: 0, h: -Math.PI / 2 }); // east of the door, facing it
+    for (let t = 0; t < 10; t += 0.01) w.update(0.01, door, 0, false, true, true);
+    expect(Math.hypot(car.x, car.z)).toBeLessThan(7.5);
+    expect(car.v).toBeLessThanOrEqual(1); // the stand-in has no drag to roll it to a halt
+    expect(w.stars).toBe(1);
+    expect(world.caught).toBe(0);
+    for (let t = 0; t < 2 && !world.caught; t += 0.01) w.update(0.01, door, 0, true);
+    expect(world.caught).toBe(1);
+  });
+
+  it('brakes early for the door, so a fast car does not run into the wall behind it', () => {
+    const { w } = wanted(true, 35),
+      door = { x: 0, z: 0 };
+    w.setStars(1);
+    w.update(0.01, door, 0, false, true, true);
+    const car = Object.assign(w.police[0]!, { x: 60, z: 0, h: -Math.PI / 2 });
+    let fastest = 0; // m/s, as it passes 3 m from the door
+    for (let t = 0; t < 10; t += 0.01) {
+      w.update(0.01, door, 0, false, true, true);
+      if (Math.abs(car.x) < 3) fastest = Math.max(fastest, car.v);
+    }
+    expect(fastest).toBeLessThan(RUN_OVER_MIN_MS);
+  });
+});
+
 describe('roadblocks at three stars (#2764)', () => {
   const DT = 0.01;
   // a street east along z = 0 from x = 0, a vertex every 50 m

@@ -109,9 +109,9 @@ import {
   flyOnThrough,
   gunAt,
   HitKind,
-  heardAsShot,
   homingOf,
   isAimTarget,
+  isLoudShot,
   keepShotBefore,
   knockbackOf,
   knocksDown,
@@ -507,8 +507,8 @@ export interface PickadollDeps {
   noises?: Pick<Noises, 'raise'>; // what NPCs hear (sim/senses.ts): your shots
   /** whether a shot of yours fired now is a crime: not on the range's firing line, nor in the arena (#34). Asked as it leaves */
   shootingIsCrime?(): boolean;
-  /** you fired a gun's shot, a crime for whoever sees it, and for whoever hears it when `heard` (heardAsShot): the witnesses' deed (#34) */
-  shotFired?(heard: boolean): void;
+  /** you fired a gun's shot, a crime for whoever sees or hears it; one that isn't `loud` (isLoudShot) is heard only close by: the witnesses' deed (#34) */
+  shotFired?(loud: boolean): void;
   /**
    * something you threw where it is a crime went off at (x, z) (m), thrown `thrownAgoS` ago (a grenade): a crime for
    * whoever sees or hears it, as a shot (WitnessLab.blast, #34)
@@ -2599,19 +2599,13 @@ export class Pickadoll {
       }
     }
     this.fired++;
-    // a suppressor's shot makes no bang, for you as for anyone: its muffled thud waits on Tysta Tora's sound (#1769)
+    // a suppressor's shot makes no bang, for you as for anyone near: its muffled thud waits on Tysta Tora's sound (#1769)
     if (!('suppressed' in weapon)) this.g.sounds.fired(weapon.id, this.muzzle.x, this.muzzle.y, this.muzzle.z);
     if (firesShot(weapon)) {
-      const heard = heardAsShot(weapon);
-      if (heard)
-        this.g.noises?.raise(
-          this.muzzle.x,
-          this.muzzle.z,
-          NOISE_RADIUS_M[NoiseKind.SHOT],
-          NoiseKind.SHOT,
-          NoiseSource.PLAYER,
-        );
-      this.g.shotFired?.(heard);
+      const loud = isLoudShot(weapon),
+        noise = loud ? NoiseKind.SHOT : NoiseKind.QUIET_SHOT;
+      this.g.noises?.raise(this.muzzle.x, this.muzzle.z, NOISE_RADIUS_M[noise], noise, NoiseSource.PLAYER);
+      this.g.shotFired?.(loud);
     }
     // the kick: up, and a little to one side, which side by the last shot's own roll, so it takes nothing from rnd
     const kick = kickOf(weapon),

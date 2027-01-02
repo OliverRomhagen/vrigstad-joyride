@@ -214,11 +214,10 @@ export class WitnessLab {
   /**
    * You did a deed of `kind` where you stand: the police and the people near sense it now. True when anyone saw or heard
    * it (for the theft's "Nobody noticed."). A deed going on is asked again only every REJUDGE_S, but a knock-down is
-   * asked each time. `heard` false makes this one silent, though its kind makes a noise: a suppressed gun's shot is a
-   * crime only for whoever sees it.
+   * asked each time. `loud` false makes a shot quiet: a suppressed gun's, heard only close by.
    */
-  deed(kind: DeedKind, heard = true): boolean {
-    return this.raise(kind, heard, this.g.you(_you), 0, false);
+  deed(kind: DeedKind, loud = true): boolean {
+    return this.raise(kind, loud, this.g.you(_you), 0, false);
   }
 
   /**
@@ -254,7 +253,7 @@ export class WitnessLab {
    * deed's and blast's asking, of a deed done at `at`, `agoS` ago (its throw's, for a blast): `isBlast` marks the deed
    * as one a blast joined
    */
-  private raise(kind: DeedKind, heard: boolean, at: SightTarget, agoS: number, isBlast: boolean): boolean {
+  private raise(kind: DeedKind, loud: boolean, at: SightTarget, agoS: number, isBlast: boolean): boolean {
     const g = this.g,
       { deed, fresh } = this.deeds.raise(kind, at, agoS);
     if (fresh) this.counts.deeds++;
@@ -266,12 +265,12 @@ export class WitnessLab {
       !isBlast &&
       kind !== DeedKind.KNOCK_DOWN &&
       this.deeds.timeS - deed.judgedAtS < REJUDGE_S &&
-      (deed.judgedHeard || !heard) &&
+      (deed.judgedLoud || !loud) &&
       (deed.x - deed.judgedX) ** 2 + (deed.z - deed.judgedZ) ** 2 <= REJUDGE_M * REJUDGE_M
     )
       return deed.witnessed;
     deed.judgedAtS = this.deeds.timeS;
-    deed.judgedHeard = heard;
+    deed.judgedLoud = loud;
     deed.judgedX = deed.x;
     deed.judgedZ = deed.z;
     const light = g.lightAt(at.x, at.z),
@@ -289,7 +288,7 @@ export class WitnessLab {
     if (deed.called) return deed.witnessed;
     let shouted = false,
       willCall = false; // someone who saw it calls about it, or runs scared: not one who only heard it, or is noticing
-    for (const n of this.nearby(kind, at, heard)) {
+    for (const n of this.nearby(kind, at, loud)) {
       if (n.witness?.nextDeedId === deed.id) continue; // already saw it, and will call about it
       if (n.witness?.declinedKind === kind && this.deeds.timeS < n.witness.declinedUntilS) continue; // they let this kind be
       // already saw it, and still busy with it: one who went back about their day (a caller you reached) keeps its id, and
@@ -300,7 +299,7 @@ export class WitnessLab {
       this.line = g.clearLineFrom(n);
       const spec = sensesOf(n);
       fillEye(_eye, spec, n.x, n.z, n.h, g.groundAt(n.x, n.z));
-      const sensed = senseDeed(_eye, spec, kind, at, light, this.budgeted, this.housesUpTo2, heard);
+      const sensed = senseDeed(_eye, spec, kind, at, light, this.budgeted, this.housesUpTo2, loud);
       if (sensed === Sensing.NOTHING) continue;
       if (busy) {
         // frozen, calling or running about another deed: they stay with it, and one who sees this too calls about it
@@ -433,10 +432,10 @@ export class WitnessLab {
     return false;
   }
 
-  /** The people who could sense a deed of `kind` done by `you`, into `near`, in `byNear`'s order; `heard` as deed's. */
-  private nearby(kind: DeedKind, you: SightTarget, heard: boolean): readonly Npc[] {
+  /** The people who could sense a deed of `kind` done by `you`, into `near`, in `byNear`'s order; `loud` as deed's. */
+  private nearby(kind: DeedKind, you: SightTarget, loud: boolean): readonly Npc[] {
     const { near, nearD2 } = this,
-      reach = senseReachM(PEDESTRIAN, kind, heard);
+      reach = senseReachM(PEDESTRIAN, kind, loud);
     near.length = 0;
     nearD2.clear();
     for (const n of this.g.crowd.npcs) {
