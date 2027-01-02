@@ -422,12 +422,30 @@ const NEW = [
       ${tag('New', 'A haircut at Permanenten', 4, 'n - 2')} };`) },
 
   // Prickskytt (#2914): up the church tower's scaffold with the Älgstudsare, the scope on the party at the inn below.
-  // The game's own camera, from your own eyes, the view drifting across the party; no shot, as the aim isn't staged
-  { name: 'm11_sniper', n: 120, ...src(`const G = __G, X = __X; X.start();
+  // The game's own camera, from your own eyes, the view drifting across the party; no shot, as the aim isn't staged.
+  // The perch faces the inn level, which looks over the trees into the haze: the scope is brought down on the Halmgubbe
+  // nearest the party's middle, the yaw set and the aim's own pitch (pickadoll's) turned as a locked mouse turns it
+  { name: 'm11_sniper', n: 120, ...src(`const G = __G, X = __X, p = G.player; X.start();
     for (const line of ['time 17', 'time hold', 'prickskytt again']) G.commands.run(line, 'script');
     __step(30); X.hideToast();
     if (!window.__joyride.state().sniper) throw new Error('m11_sniper: prickskytt did not start');
     X.key('KeyC', true); __step(15); X.hideToast(); ${TAG_LOW}
+    const party = G.crowd.npcs.filter(q => q.fighter && Math.hypot(q.x - p.x, q.z - p.z) < 260);
+    if (!party.length) throw new Error('m11_sniper: no party below the tower to aim at');
+    const mx = party.reduce((s, q) => s + q.x, 0) / party.length, mz = party.reduce((s, q) => s + q.z, 0) / party.length,
+      t = party.reduce((b, q) => Math.hypot(q.x - mx, q.z - mz) < Math.hypot(b.x - mx, b.z - mz) ? q : b), ty = G.hAt(t.x, t.z) + 1.2;
+    const gl = document.getElementById('gl'), dir = new G.THREE.Vector3(), c = G.camera.position;
+    const pitchErr = () => { G.camera.getWorldDirection(dir); return Math.atan2(ty - c.y, Math.hypot(t.x - c.x, t.z - c.z)) - Math.asin(dir.y); };
+    const move = px => { for (let left = px; Math.abs(left) > 0.5; left -= Math.sign(left) * Math.min(120, Math.abs(left)))
+      gl.dispatchEvent(new PointerEvent('pointermove', { pointerType: 'mouse', bubbles: true, movementY: Math.sign(left) * Math.min(120, Math.abs(left)) })); };
+    G.view.camYaw = Math.atan2(t.x - p.x, -(t.z - p.z)); __step(3);
+    Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => gl });
+    let err = pitchErr(); move(40); __step(3);   // a probe, for how far the scope turns for a pixel, which its magnification sets
+    // rad for a pixel: a move down lowers the aim, nearer a target below, so what is left to turn grows toward 0
+    const perPx = (pitchErr() - err) / 40; if (!(perPx > 0)) throw new Error('m11_sniper: moving the mouse did not turn the scope');
+    for (let k = 0; k < 12 && Math.abs(err = pitchErr()) > 0.002; k++) { move(-err / perPx); __step(3); }
+    delete document.pointerLockElement;
+    if (Math.abs(err) > 0.01) throw new Error('m11_sniper: the scope never came down on the party (off by ' + err.toFixed(3) + ' rad)');
     const yaw0 = G.view.camYaw;
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast();
       G.view.camYaw = yaw0 + X.lerp(-0.05, 0.05, X.ss(X.k));
