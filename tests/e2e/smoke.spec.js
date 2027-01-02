@@ -2055,7 +2055,8 @@ test.describe('game (index.html)', () => {
       .poll(async () => page.locator('#prompt').textContent(), { timeout: 60_000 })
       .toMatch(/^EPlay Janne Vegas/);
     await page.keyboard.press('KeyE');
-    await expect(page.locator('#slot-machine')).toBeVisible({ timeout: 60000 });
+    // the backdrop, not #slot-machine: that holds it, drawn over the page, and has no size of its own
+    await expect(page.locator('#slot-machine .backdrop')).toBeVisible({ timeout: 60000 });
     expect((await state(page)).slotMachine).toMatchObject({ open: true, view: 'insert', credit: 0 });
     await page.keyboard.press('KeyC'); // a coin: 10 from the wallet into the credit, and on to VÄLJ SPEL
     await expect.poll(async () => (await state(page)).slotMachine?.view).toBe('select');
