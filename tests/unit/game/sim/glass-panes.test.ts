@@ -120,7 +120,7 @@ describe('the glass', () => {
       broke: string[] = [],
       mended: string[] = [],
       sounds: number[] = [],
-      vandalised = { n: 0, x: Number.NaN, z: Number.NaN },
+      vandalised = { n: 0, atYou: false, x: Number.NaN, z: Number.NaN },
       cars: ReturnType<typeof car>[] = [];
     let nowS = 0;
     const glass = new Glass(
@@ -135,10 +135,11 @@ describe('the glass', () => {
         broke: p => broke.push(p.id),
         mended: p => mended.push(p.id),
         sounded: (_x, _y, _z, hardness) => sounds.push(hardness),
-        vandalised: (x, z) => {
+        vandalised: at => {
           vandalised.n++;
-          vandalised.x = x;
-          vandalised.z = z;
+          vandalised.atYou = !at;
+          vandalised.x = at?.x ?? Number.NaN;
+          vandalised.z = at?.z ?? Number.NaN;
         },
         cars: () => cars,
       },
@@ -219,20 +220,25 @@ describe('the glass', () => {
     expect(vandalised.n).toBe(0);
     expect(glass.swing(3, y, -0.3, -1, 0, 2.1)).toBe(true);
     expect(vandalised.n).toBe(1);
+    expect(vandalised.atYou).toBe(true); // where you swung
     expect(glass.swing(3, y, -0.3, -1, 0, 2.1)).toBe(false); // nothing left to break there
     expect(vandalised.n).toBe(1);
     const other = setup();
     expect(other.glass.drive(car(0, backZ - 2.35, Math.PI, 12), 1 / 60)).toBe(3); // three panels in one hit
     expect(other.vandalised.n).toBe(1);
+    expect(other.vandalised.atYou).toBe(true); // at your car
   });
 
   it("counts glass broken by a throw or the hook as vandalism: they're no gun's shot", () => {
     const { glass, vandalised, y } = setup();
     expect(glass.shot(0, y, 3, 0, y, -3, false)).toBe('osm:node/1');
     expect(vandalised.n).toBe(1);
-    // where the pane broke, the middle panel at the shelter's back, not where it was thrown from
+    // where the pane broke, the middle panel at the shelter's back, not where it was thrown from, but out of the wall the
+    // glass sits in, on the side the throw came from: inside the shelter, thrown from its front
+    expect(vandalised.atYou).toBe(false);
     expect(vandalised.x).toBeCloseTo(0, 1);
-    expect(Math.abs(vandalised.z)).toBeLessThan(1);
+    expect(vandalised.z).toBeGreaterThan(backZ + 0.3);
+    expect(vandalised.z).toBeLessThan(backZ + 1);
     expect(glass.shot(3, y, -0.3, -3, y, -0.3, true)).toBe('osm:node/1'); // a gun's, through the ends
     expect(vandalised.n).toBe(1);
   });

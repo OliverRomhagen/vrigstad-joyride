@@ -16,6 +16,7 @@ import {
 } from '#game/sim/witness-modes';
 import { DECLINED_S, DEED_SAME_S, DEED_SPECS, REJUDGE_M, SAW_S, VICTIM_CALL_S } from '#game/sim/witnesses';
 import { WitnessLab, type WitnessLabDeps } from '#game/witness-lab';
+import { scaledSolids } from '#world/furniture/definitions';
 
 const DT = 1 / 60;
 /** a grenade's fuse (s): it goes off this long after it is thrown */
@@ -109,6 +110,56 @@ describe('the witnesses lab', () => {
     expect(w.lab.deedAt(DeedKind.VANDALISM, 40, 0)).toBe(true);
     expect(witnessing(byShelter.witness)).toBe(true);
     expect(witnessing(byYou.witness)).toBe(false);
+  });
+
+  it('glass a throw broke is seen from the side it came from, though the pane sits inside its wall', () => {
+    // a shelter at the origin, its open front south (+z); the line of sight stops on its solids, as on its colliders
+    const shelter = { id: 'osm:node/1', kind: 'bus-shelter', x: 0, z: 0, rotationY: 0, scale: 1 } as const,
+      panes = panesOf([shelter], () => 0),
+      solids = scaledSolids('bus-shelter', 1)!,
+      throughSolid: ClearLine = (ax, ay, az, bx, by, bz) =>
+        !solids.some(b => {
+          // the segment against the box, slab by slab
+          let t0 = 0,
+            t1 = 1;
+          for (const [a, d, lo, hi] of [
+            [ax, bx - ax, b.x - b.hx, b.x + b.hx],
+            [ay, by - ay, b.y - b.hy, b.y + b.hy],
+            [az, bz - az, b.z - b.hz, b.z + b.hz],
+          ]) {
+            if (Math.abs(d) < 1e-9) {
+              if (a < lo || a > hi) return false;
+              continue;
+            }
+            const u = (lo - a) / d,
+              v = (hi - a) / d;
+            t0 = Math.max(t0, Math.min(u, v));
+            t1 = Math.min(t1, Math.max(u, v));
+            if (t0 > t1) return false;
+          }
+          return true;
+        }),
+      behind = person(0, -6, Math.PI), // 6 m behind the shelter, looking at its back
+      w = world([behind], [], throughSolid);
+    w.you.z = -25; // the thrower, far behind, out of sight
+    const glass = new Glass(
+      {
+        breakables: new Breakables(),
+        nowS: () => w.lab.deeds.timeS,
+        groundAt: () => 0,
+        knockedPose: () => false,
+        broke() {},
+        mended() {},
+        sounded() {},
+        vandalised: at => (at ? w.lab.deedAt(DeedKind.VANDALISM, at.x, at.z) : w.lab.deed(DeedKind.VANDALISM)),
+        cars: () => [],
+      },
+      panes,
+    );
+    // the middle of the back is hidden by its own wall: seen there, nobody would ever see glass break
+    expect(throughSolid(0, 1.6, -6, panes[1].x, 1.6, panes[1].z)).toBe(false);
+    expect(glass.shot(0, panes[1].y, -3, 0, panes[1].y, 3, false)).toBe('osm:node/1'); // a throw from behind
+    expect(behind.witness!.mode).toBe(WitnessMode.SAW);
   });
 
   it('a car through a shelter’s glass over several steps is one deed, and one star', () => {

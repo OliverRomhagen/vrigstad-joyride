@@ -360,6 +360,13 @@ export function panesAtCar(
 const BreakCause = { CAR: 'car', SHOT: 'shot', THROWN: 'thrown', SWING: 'swing' } as const;
 type BreakCause = (typeof BreakCause)[keyof typeof BreakCause];
 
+/**
+ * how far back along a throw's way, from the glass it broke, its vandalism is raised (m): a pane sits inside its wall's
+ * solid (the shelter's frame, 0.07 m deep), which stops every line of sight to its middle, so the deed goes out into
+ * the air on the side the throw came from, where witnesses there can see it
+ */
+const THROWN_DEED_BACK_M = 0.6;
+
 /** Where a pane broke, and which way what broke it was going: the shards fly off that way, as fast as `speedMs`. */
 export interface PaneBreak {
   x: number;
@@ -391,10 +398,11 @@ export interface GlassDeps {
    * your swing, your car, or something you threw or swung out (a throw, the hook) broke glass: public property, a
    * crime for whoever sees or hears it (DeedKind.VANDALISM). Called once for the panes one hit broke together; the
    * witnesses count panes broken within 6 m and 2 s of each other as one deed (Deeds.raise). Not for a gun's shot,
-   * which is a crime of its own already (DeedKind.SHOT). (x, z) is the broken panes' middle: a throw or the hook can
-   * break glass far from you, and it is heard there
+   * which is a crime of its own already (DeedKind.SHOT). `at` is null for your swing or your car, a deed where you are;
+   * for a throw or the hook, which can break glass far from you, it is where the glass broke, moved out of the wall it
+   * sat in (THROWN_DEED_BACK_M), so those by the shelter see and hear it there
    */
-  vandalised(x: number, z: number): void;
+  vandalised(at: Readonly<{ x: number; z: number }> | null): void;
   /** every car in the village, parked, in traffic or yours: a pane waits to come back while one stands in its shelter */
   cars(): readonly CarBody[];
 }
@@ -418,6 +426,7 @@ export class Glass {
   private readonly mendedIds: string[] = [];
   private readonly at: PaneBreak = { x: 0, y: 0, z: 0, dx: 0, dz: 0, speedMs: 0 };
   private readonly along = { t: 0 };
+  private readonly deedSpot = { x: 0, z: 0 };
   /** a pane left out of the tests: broken already */
   private readonly skip = (p: Pane) => this.g.breakables.isBroken(p.id);
   private readonly foot: FootPose = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
@@ -628,7 +637,11 @@ export class Glass {
       sz += f.z;
       n++;
     }
-    if (n && cause !== BreakCause.SHOT) g.vandalised(sx / n, sz / n);
+    if (n && cause === BreakCause.THROWN) {
+      this.deedSpot.x = sx / n - dx * THROWN_DEED_BACK_M;
+      this.deedSpot.z = sz / n - dz * THROWN_DEED_BACK_M;
+      g.vandalised(this.deedSpot);
+    } else if (n && cause !== BreakCause.SHOT) g.vandalised(null);
     if (n) g.sounded(sx / n, sy / n, sz / n, Math.min(1, hardness + (n > 1 ? GLASS_HARDNESS.MORE_PANES : 0)));
   }
 }
