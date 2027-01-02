@@ -82,7 +82,7 @@ describe('drawing the cats', () => {
         car: CatCar = { type, x: 6, z: 0, h: 0, v: 0 };
       t.drive.cars.push(car);
       t.c.adopt(t.cat);
-      t.drive.inCar = true;
+      t.drive.riding = true;
       t.drive.pcar = car;
       t.play(3);
       const m = t.meshes.meshOf(t.cat)!;
@@ -98,12 +98,12 @@ describe('drawing the cats', () => {
       car: CatCar = { type: 'volvo', x: 6, z: 0, h: 0.4, v: 0 };
     t.drive.cars.push(car);
     t.c.adopt(t.cat);
-    t.drive.inCar = true;
+    t.drive.riding = true;
     t.drive.pcar = car;
     t.play(3);
     const m = t.meshes.meshOf(t.cat)!,
       sat = m.getWorldPosition(new THREE.Vector3());
-    t.drive.inCar = false;
+    t.drive.riding = false;
     t.drive.pcar = null;
     t.c.update(t.player, 1 / 30); // the step it hops off in: barely moved yet
     t.meshes.update(1 / 30);
@@ -141,7 +141,7 @@ describe('drawing the cats', () => {
     t.drive.cars.push(car);
     t.c.adopt(t.cat);
     t.cat.x = 2; // within hopping reach of the EPA
-    t.drive.inCar = true;
+    t.drive.riding = true;
     t.drive.pcar = car;
     t.play(2, () => !!t.cat.hop && t.cat.hop.p >= 0.5);
     const mid = t.meshes.meshOf(t.cat)!;
@@ -150,7 +150,7 @@ describe('drawing the cats', () => {
     t.meshes.update(1 / 30);
     expect(mid.parent).toBeNull();
     expect(t.meshes.meshOf(t.cat)).toBeUndefined();
-    t.drive.inCar = false;
+    t.drive.riding = false;
     t.drive.pcar = null;
     t.c.call(t.player);
     t.meshes.update(1 / 30);
@@ -197,10 +197,10 @@ describe('drawing the cats between steps', () => {
       car: CatCar = { type: 'volvo', x: 6, z: 0, h: 1, v: 0 };
     t.drive.cars.push(car);
     t.c.adopt(t.cat);
-    t.drive.inCar = true;
+    t.drive.riding = true;
     t.drive.pcar = car;
     t.play(3);
-    t.drive.inCar = false;
+    t.drive.riding = false;
     t.drive.pcar = null;
     smoothing.remember([t.cat]);
     t.c.update(t.player, 1 / 30); // hops off, facing away from the car
@@ -350,7 +350,7 @@ describe('drawing a hugged cat', () => {
       car: CatCar = { type: 'epa', x: 2, z: 0, h: 0, v: 0 };
     t.drive.cars.push(car);
     t.c.endPet(); // getting in calls it off
-    t.drive.inCar = true;
+    t.drive.riding = true;
     t.drive.pcar = car;
     t.play(5, () => !!t.cat.hop);
     expect(t.mesh.position.y).toBeGreaterThan(HUG_UP_M * 0.8); // its hop starts from your arms, not the ground under them
@@ -358,7 +358,7 @@ describe('drawing a hugged cat', () => {
     expect(t.cat.ride).toBe(car);
     car.x = 60; // driven off
     t.play(1);
-    t.drive.inCar = false;
+    t.drive.riding = false;
     t.drive.pcar = null;
     t.play(5, () => !t.cat.ride && !t.cat.hop); // its first frame on the ground
     expect(Math.hypot(t.mesh.position.x - t.cat.x, t.mesh.position.z - t.cat.z)).toBeLessThan(0.1);

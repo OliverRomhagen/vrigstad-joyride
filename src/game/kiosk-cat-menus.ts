@@ -17,7 +17,7 @@ type Point = { x: number; z: number };
 
 /** What the menus read from the rest of the game. */
 export interface KioskCatMenusDeps {
-  game: Pick<GameState, 'inCar' | 'inventory'>;
+  game: Pick<GameState, 'ride' | 'inventory'>;
   items: Items; // every item there is: the treats' limit is theirs
   readonly player: Point;
   colony: Pick<CatColony, 'pet' | 'adopt' | 'decline' | 'treat' | 'play' | 'sendHome'>;
@@ -123,7 +123,7 @@ export class KioskCatMenus {
   }
 
   // a cat's menu stays open while canTend holds (src/game/cats.ts)
-  private nearMenuCat = (k: Cat) => () => canTend(k, this.g.player, this.g.game.inCar);
+  private nearMenuCat = (k: Cat) => () => canTend(k, this.g.player, !!this.g.game.ride);
   // petting plays out first (cat-petting.ts): `petted` comes when your hand gets there
   petCat = (k: Cat) => {
     this.g.colony.pet(k);

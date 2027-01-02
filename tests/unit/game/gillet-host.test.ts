@@ -28,7 +28,7 @@ function gunnar(o: Partial<GilletHostDeps> = {}) {
   const g = {
     collide: (p: { x: number; z: number }, r: number) => buildings.collide(p, r),
     you: { ...NEARBY },
-    inCar: false,
+    riding: false,
     isOpen: true,
     walkers: [] as GilletHostDeps['walkers'],
     cars: [] as GilletHostDeps['cars'],
@@ -243,7 +243,7 @@ describe('Galne Gunnar going home', () => {
     const blocker = car(rangeAt(-21.4, -9), 0.3);
     g.cars = [blocker];
     g.you = blocker;
-    g.inCar = true;
+    g.riding = true;
     g.isOpen = false;
     expect(run(60, () => o.mode === Mode.INSIDE)).toBe(false);
     expect(o.mode).toBe(Mode.WAIT);

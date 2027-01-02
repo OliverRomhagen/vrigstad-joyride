@@ -1,4 +1,4 @@
-<!-- Skroten, the scrapyard from #346, in 3D (garage-scene.ts): `index` picks the car on the ring from VEHICLES, `paint` its
+<!-- Skroten, the scrapyard from #346, in 3D (garage-scene.ts): `index` picks the car on the ring from GARAGE_VEHICLES, `paint` its
      colour, and `margins` say how much of the window the page covers. -->
 <script lang="ts">
 import type { GarageScene, Margins } from './garage-scene';

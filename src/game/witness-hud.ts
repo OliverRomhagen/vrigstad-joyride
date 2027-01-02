@@ -1,4 +1,4 @@
-// What the witnesses show (?lab=witnesses, #34): over the nearest two people on the phone to the police, a ring that
+// What the witnesses show (#34): over the nearest two people on the phone to the police, a ring that
 // fills as their call goes through, the sign to reach them before it does. A caller off screen or behind you has their
 // ring pinned at the edge of the view, pointing at them, and a screen reader is told as each call begins, and from
 // where. DOM over the canvas, written only when what it shows changes; the styles are in the game's page

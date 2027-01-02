@@ -1,7 +1,7 @@
-// The RC toys' motors (#2004, lab rc): the car's electric whine, the plane's propeller and the air it rushes through,
+// The RC toys' motors (#2004): the car's electric whine, the plane's propeller and the air it rushes through,
 // the helicopter's rotor slapping over its motor's whine, each from where its toy is. Not the engine of a car you sit in
 // (engine-sound.ts), which has a key, a starter and gears: a toy's motor answers its speed at once, and falls silent
-// when it stops. One loop a sound, fed once a frame. It reads the toys and never writes them. Loaded with the lab.
+// when it stops. One loop a sound, fed once a frame. It reads the toys and never writes them. Loaded with the toys, after the page.
 import type { RcLab } from '#game/rc-lab';
 import type { AmmoId } from '#game/sim/ammo';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
@@ -17,7 +17,7 @@ import type { InputShares } from './voice';
 /** What it reads of the toys: where each is, how fast it goes, how its motor runs, and whether it is broken. */
 export type HeardToys = Pick<
   RcLab,
-  'steering' | 'car' | 'plane' | 'planeBroken' | 'heli' | 'heliBroken' | 'heliRotor' | 'heliLift'
+  'steering' | 'lapping' | 'car' | 'plane' | 'planeBroken' | 'heli' | 'heliBroken' | 'heliRotor' | 'heliLift'
 >;
 
 /** the car's motor sounds this far above the ground (m): the toy is a hand high */
@@ -144,7 +144,7 @@ export class ToySound {
     const { car } = toys,
       speed = Math.abs(car.v),
       throttle = Math.abs(car.thr),
-      on = toys.steering === ToyKind.CAR && (speed > CAR_MOVING_MS || throttle > CAR_THROTTLE),
+      on = (toys.steering === ToyKind.CAR || toys.lapping) && (speed > CAR_MOVING_MS || throttle > CAR_THROTTLE), // Lillebror's laps too
       loop = this.car;
     if (on) {
       const share = Math.min(1, speed / car.T.max);

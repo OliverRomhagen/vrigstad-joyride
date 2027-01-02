@@ -18,7 +18,7 @@ export const INTERACTION_RANK = {
   MENU: 300,
   /** up on a bass box you man (lab crews): E gets you down */
   BOX_SEAT: 400,
-  /** steering a toy by remote (lab rc): E puts the remote down */
+  /** steering a toy by remote: E puts the remote down */
   REMOTE_HELD: 500,
   /** at the range's gun bench: E puts the gun in your hand in its vise (#511) */
   GUN_BENCH: 540,
@@ -41,15 +41,21 @@ export const INTERACTION_RANK = {
   PLACE: 800,
   /** the pantmaskin at Hemköp: E feeds it your empty cans (pant.ts) */
   PANTMASKIN: 850,
+  /** the barber chair in the salon on Torget (#2924): E sits you down for a haircut */
+  BARBER_CHAIR: 860,
   /** the range's firing line (#545) */
   RANGE: 900,
   /** the kiosk's secret back hatch on her night side */
   KIOSK_BACK: 1000,
   /** Bulten, Skroten's yard dog */
   DOG: 1100,
+  /** a horse in reach over the paddock's fence (lab horses) */
+  HORSE: 1150,
   /** Plåt-Pelle */
   OWNER: 1200,
-  /** an RC toy in reach on foot (lab rc) */
+  /** Pastorn outside the church tower's door (#719): E starts a conversation with him */
+  PASTORN: 1250,
+  /** an RC toy in reach on foot */
   REMOTE_TOY: 1300,
   /** in a car on Skroten's ring or the workshop's lift: his offer before getting out */
   SKROTEN: 1400,
@@ -63,7 +69,7 @@ export const INTERACTION_RANK = {
    * stand at doesn't take E from it; before the RC helicopter from range, which is offered anywhere within its signal's
    * reach, so while it hovers in range Talk would otherwise never be offered */
   PERSON: 1750,
-  /** no car near: the RC helicopter taken back from range (lab rc) */
+  /** no car near: the RC helicopter taken back from range */
   REMOTE_RANGE: 1800,
 } as const;
 
@@ -119,7 +125,7 @@ export const PromptNoteKind = {
   TAG: 'tag',
   /** who a named character is: B on a keyboard, a chip to tap on touch (#1476) */
   WHO: 'who',
-  /** an RC toy's build mode: B on a keyboard, a chip to tap on touch (lab rc) */
+  /** an RC toy's build mode: B on a keyboard, a chip to tap on touch */
   BUILD: 'build',
   /** the bass box's switch between its shots: a chip to tap, on touch only, where the pad has no room for its key */
   BOX_MODE: 'box-mode',

@@ -157,21 +157,28 @@ export const SETTINGS = {
     id: 'fly-with-mouse',
     kind: SettingKind.TOGGLE,
     label: 'Fly with the mouse',
-    help: 'Flying the RC plane (Lab: rc) with a mouse, it points where to go and the plane turns after it. Off: the mouse looks around the plane, and the keys fly it.',
+    help: 'Flying the RC plane with a mouse, it points where to go and the plane turns after it. Off: the mouse looks around the plane, and the keys fly it.',
     group: SETTING_GROUPS.CONTROLS,
     default: true,
     needsReload: false,
-    lab: 'rc',
   },
   INVERT_CLIMB: {
     id: 'invert-climb',
     kind: SettingKind.TOGGLE,
     label: 'Invert the climb',
-    help: 'Flying the RC plane (Lab: rc) by keys or the joystick, up dives and down climbs, as on a real RC stick.',
+    help: 'Flying the RC plane by keys or the joystick, up dives and down climbs, as on a real RC stick.',
     group: SETTING_GROUPS.CONTROLS,
     default: false,
     needsReload: false,
-    lab: 'rc',
+  },
+  RC_ALTIMETER: {
+    id: 'rc-altimeter',
+    kind: SettingKind.TOGGLE,
+    label: 'RC altimeter',
+    help: 'Flying the RC plane or helicopter, a height scale above the speed: a line with the height rises and falls with the toy, and its ceiling is marked. The speed plate shows the height either way.',
+    group: SETTING_GROUPS.CONTROLS,
+    default: false,
+    needsReload: false,
   },
   CEL_SHADED,
   OUTLINES: {
@@ -183,6 +190,15 @@ export const SETTINGS = {
     default: true,
     needsReload: false,
     requires: CEL_SHADED, // the ink is the cel-shaded style's
+  },
+  EFFECT_GLOW: {
+    id: 'effect-glow',
+    kind: SettingKind.TOGGLE,
+    label: 'Spark and fire glow',
+    help: 'A soft light round the drift sparks and the boost fire, and its pool on the road, strongest in the dark. Off: the sparks and fire without it, a little lighter to draw.',
+    group: SETTING_GROUPS.GRAPHICS,
+    default: true,
+    needsReload: false, // read every frame
   },
   GRAIN,
   GRAIN_AMOUNT: {

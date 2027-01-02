@@ -12,7 +12,7 @@ export interface RemotePlayersDeps {
   groundAt(x: number, z: number): number;
   /** the water's surface (m) where it is wet, -Infinity where it is dry: where a friend swims, by the same rule as you (#92) */
   waterLevelAt(x: number, z: number): number;
-  /** a person; one with arms is posed as the player is, holding a toy's remote while they steer one (lab rc) */
+  /** a person; one with arms is posed as the player is, holding a toy's remote while they steer one */
   makePerson(): Person;
   /** the reduced-motion query: a friend treading water doesn't bob either */
   readonly calm: { readonly matches: boolean };

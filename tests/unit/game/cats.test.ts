@@ -587,7 +587,7 @@ describe('your cat rides along', () => {
       car: CatCar = { type, x: 6, z: 0, h: 0, v: 0 };
     t.drive.cars.push(car);
     t.c.adopt(t.cat);
-    t.drive.inCar = true;
+    t.drive.riding = true;
     t.drive.pcar = car;
     return { ...t, car };
   }
@@ -637,7 +637,7 @@ describe('your cat rides along', () => {
   it('gets out when you do, and follows you again', () => {
     const { c, cat, car, player, drive } = getIn('volvo');
     run(c, player, 3);
-    drive.inCar = false;
+    drive.riding = false;
     drive.pcar = null;
     run(c, player, 4);
     expect(cat.ride).toBeNull();
@@ -652,7 +652,7 @@ describe('your cat rides along', () => {
     run(c, player, 3);
     player.x = car.x + 2 * side;
     player.z = car.z;
-    drive.inCar = false;
+    drive.riding = false;
     drive.pcar = null;
     run(c, player, 0.6); // the hop down
     expect((cat.x - car.x) * side).toBeLessThan(0);
@@ -678,7 +678,7 @@ describe('your cat rides along', () => {
       expect(cat.ride).toBe(car);
       player.x = car.x - 2 * side; // you got out on the other side
       player.z = car.z;
-      drive.inCar = false;
+      drive.riding = false;
       drive.pcar = null;
       run(c, player, 4);
       expect((cat.x - at) * side).toBeLessThan(0); // on the car's side of it
@@ -710,7 +710,7 @@ describe('your cat rides along', () => {
     const you = o.you ?? { right: -2, back: 0 };
     player.x = car.x + Math.cos(H) * you.right - Math.sin(H) * you.back;
     player.z = car.z + Math.sin(H) * you.right + Math.cos(H) * you.back;
-    drive.inCar = false;
+    drive.riding = false;
     drive.pcar = null;
     c.update(player, 1 / 30);
     return { ...frame(cat.hop!.tx, cat.hop!.tz), turn: Math.atan2(Math.sin(cat.h - H), Math.cos(cat.h - H)) };
@@ -822,7 +822,7 @@ describe('sending your cat home, calling it and setting it free', () => {
     const { c, cat, player, drive } = colony();
     const car: CatCar = { type: 'volvo', x: 2, z: 0, h: 0, v: 0 };
     c.adopt(cat);
-    drive.inCar = true;
+    drive.riding = true;
     drive.pcar = car;
     run(c, player, 3);
     expect(cat.ride).toBe(car);
@@ -831,7 +831,7 @@ describe('sending your cat home, calling it and setting it free', () => {
     expect(c.cats).not.toContain(cat);
     expect(car.cat).toBeNull();
     expect(cat.ride).toBeNull();
-    drive.inCar = false;
+    drive.riding = false;
     drive.pcar = null;
     c.call(player);
     expect(c.home).toBe(false);
@@ -974,7 +974,7 @@ describe('strays on the EPA flak', () => {
     const { c, cat, car, player, drive } = epaScene();
     c.adopt(cat);
     cat.x = 2; // within hopping reach of the EPA
-    drive.inCar = true;
+    drive.riding = true;
     drive.pcar = car;
     c.update(player, 1 / 30);
     expect(cat.hop?.onto).toBe(car);
@@ -1288,11 +1288,11 @@ describe('your cat and Bulten, as the review found', () => {
       mine: CatCar = { type: 'volvo', x: 1, z: 1, h: 0, v: 0 };
     t.drive.cars.push(mine);
     t.c.scare(DOG);
-    t.drive.inCar = true;
+    t.drive.riding = true;
     t.drive.pcar = mine;
     run(t.c, t.player, 1.5);
     expect(t.cat.ride).toBe(mine);
-    t.drive.inCar = false;
+    t.drive.riding = false;
     t.drive.pcar = null;
     run(t.c, t.player, 1);
     expect(t.cat.ride).toBe(null);
@@ -1438,7 +1438,7 @@ describe('a startled cat', () => {
       other: CatCar = { type: 'volvo', x: 11, z: 0, h: 0, v: 8 };
     t.drive.cars.push(yourCar, other);
     t.c.adopt(t.cat);
-    t.drive.inCar = true;
+    t.drive.riding = true;
     t.drive.pcar = yourCar;
     t.c.update(t.player, 1 / 30);
     expect(t.cat.state).toBe(CatState.FREEZE);

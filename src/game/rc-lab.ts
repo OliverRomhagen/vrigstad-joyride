@@ -1,5 +1,7 @@
-// Lab experiment rc (#703): radio-controlled toys. An RC car, an RC plane and an RC helicopter stand by Torget; E beside
-// one takes its remote, and you steer it from where you stand, holding the remote, while the camera follows the toy. E
+// Lillebror's radio-controlled toys (#703): an RC car, an RC plane and an RC helicopter. Until he lends them (his screen,
+// rc-play.ts, or go rc), he laps Torget with the car (sim/rc-laps.ts) and the other two wait out of sight; lent, the
+// three stand at their stand behind Torggrillen, and given back, he takes the car out again. E beside a lent toy takes
+// its remote, and you steer it from where you stand, holding the remote, while the camera follows the toy. E
 // again puts the remote down, and so does walking out of its range: the toy carries on without you (the car stops, the
 // plane glides down, the helicopter sinks to land) and waits where it ended up. A toy that breaks (the plane or the
 // helicopter into a wall, the car wrecked or in the lake) is back at its stand a moment later.
@@ -15,6 +17,10 @@ import type { Toys } from './net/toys';
 import type { PlayerState } from './player';
 import type { Ammo, AmmoId } from './sim/ammo';
 import type { HomingSpec } from './sim/homing';
+import { LapBlock, type LapIntent, lapBacking, lapStep, newLapState } from './sim/rc-laps';
+
+export { carInLapWay, inLapWay, LapBlock } from './sim/rc-laps'; // for main.ts's lapBlocked, which reaches the toys' code only once it loads
+
 import {
   HeliEvent,
   type HeliSpec,
@@ -100,8 +106,28 @@ const BEHIND_PLANE_M = 1.5;
 const ASIDE_TOY_M = 1.1;
 /** m from its stand that the plane still counts as at it, for `go rc` */
 const AT_HOME_M = 0.1;
+/** Where a remote reaches, round the one who holds it (m), and where its toy is: what the minimap darkens past. */
+interface ToyReach {
+  x: number;
+  z: number;
+  rangeM: number;
+  /** past this, the signal breaks up */
+  fadeM: number;
+  toyX: number;
+  toyZ: number;
+  /** m the toy is above the ground, and the most its build climbs to; both 0 for the car */
+  heightM: number;
+  ceilingM: number;
+}
+
 /** the share of the range past which the signal starts to break up, shown as fewer bars */
 const SIGNAL_FADE_FROM = 0.8;
+/** m from you past which Lillebror's car stops its laps and waits: nobody there to see it */
+const LAP_AWAY_M = 150;
+/** s between the laps' looks for someone in the car's way */
+const LAP_LOOK_S = 0.1;
+/** s between looks, while his car waits at home for a car that held it up, at whether that car has moved */
+const LAP_HELD_LOOK_S = 2;
 /** s a broken or drowned toy lies where it is before it is back at its stand */
 const BROKEN_S = 2.5;
 /** m you may be moved from where you stood (a push, a respawn) before the remote drops from your hands */
@@ -187,7 +213,7 @@ export interface RcLabDeps extends Pick<ToyWorkshopDeps, 'ownBuilds' | 'keepOwn'
   readonly invertClimb: boolean;
   readonly descending: boolean; // Shift or the touch Down button: the helicopter's collective down (Space, the brake, is up)
   readonly turn: number; // Q and E (TOY_KEYS) while you fly: -1 left, 1 right, 0 neither or both
-  game: Pick<GameState, 'started' | 'inCar' | 'onRoof' | 'titleCardT'>;
+  game: Pick<GameState, 'started' | 'ride' | 'onRoof' | 'titleCardT'>;
   view: Pick<ViewState, 'camYaw' | 'camPitch' | 'lookOff'>; // the camera looks down at a toy as you take its remote, and back at you after; a plane is thrown where it looks
   player: PlayerState;
   readonly inside: boolean; // in a safehouse
@@ -195,6 +221,12 @@ export interface RcLabDeps extends Pick<ToyWorkshopDeps, 'ownBuilds' | 'keepOwn'
   addCar: (type: 'rc', x: number, z: number, h: number, mode: CarMode, model: null, colour: string) => Car;
   placeCar(c: Car): void;
   collide(o: Point, r: number): unknown; // pushes o out of the buildings
+  /**
+   * What is in the way of Lillebror's car `toy` driving heading h, while he laps Torget with it: you, a pedestrian or a
+   * cat (someone), just ahead of its nose or right beside it, or a car, any part of whose body is in its way. Asked a
+   * few times a second; h is turned round while it backs out, so it asks about what is behind it.
+   */
+  lapBlocked?(toy: Car, h: number): LapBlock;
   world: PlaneWorld;
   toast(msg: string, secs?: number): void;
   readonly fireHeld: boolean; // the fire control (the left mouse button or X) is held: the plane's guns fire
@@ -354,7 +386,8 @@ export class RcLab {
   private readonly stick: PlaneStick = { bank: 0, climb: 0, throttle: 0 };
   private planeSpec: PlaneSpec = planeSpecOf(built(DEFAULT_BUILDS.RC_PLANE)); // what the plane's build flies on
   private aimClimbMax = aimClimbMaxRad(this.planeSpec);
-  private readonly carBase: VehicleSpec; // the car's own spec, which its build's numbers are put on
+  /** the car's own spec, which its build's numbers are put on (the build mode's rows and Lillebror's card, rc-play.ts) */
+  readonly carBase: VehicleSpec;
   private readonly builds: Record<ToyKind, ToyBuild> = {
     [ToyKind.CAR]: DEFAULT_BUILDS.RC_CAR,
     [ToyKind.PLANE]: DEFAULT_BUILDS.RC_PLANE,
@@ -365,7 +398,13 @@ export class RcLab {
   private buildingNow: ToyKind | null = null;
   private buildYaw = 0; // rad: where the build mode's camera looks from, off the toy's heading, and its pitch
   private buildPitch = BUILD_PITCH_RAD;
-  private readonly viewBefore = { yaw: 0, pitch: 0 }; // the camera as the build mode opened, given back as it closes
+  private readonly viewBefore = { yaw: 0, pitch: 0 }; // the camera as the build mode or the preview opened, given back as it closes
+  // the toy Lillebror's screen frames, and the build it shows on it, while that screen is open (preview)
+  private previewNow: { kind: ToyKind; build: ToyBuild } | null = null;
+  // who opened the build mode from Lillebror's screen, told as it closes what Prova put on the toy (null for none)
+  private workshopBack: ((tried: ToyBuild | null) => void) | null = null;
+  private workshopTried: ToyBuild | null = null;
+  private readonly reachNow: ToyReach = { x: 0, z: 0, rangeM: 0, fadeM: 0, toyX: 0, toyZ: 0, heightM: 0, ceilingM: 0 };
   private guns: readonly MountedGun[] = built(DEFAULT_BUILDS.RC_PLANE).guns; // the plane's, left first
   private gunTimers: GunTimers = newGunTimers(this.guns);
   private readonly firing: number[] = []; // the guns that fire this step, reused
@@ -397,6 +436,18 @@ export class RcLab {
   private ammo: AmmoId = built(DEFAULT_BUILDS.RC_PLANE).ammo; // what the plane's guns fire
   private readonly worn: PlaneSpec = { ...this.planeSpec }; // what a worn plane flies on, reused
   private readonly downedAt: PlaneStick = { bank: 0, climb: 0, throttle: 0 }; // the stick a plane shot down flies on
+  // whether the toys are lent to you: until then Lillebror laps Torget with the car and the others wait out of sight
+  private isLent = false;
+  private readonly lap = newLapState();
+  private readonly lapOut: LapIntent = { throttle: 0, steer: 0, brake: false };
+  private lapLookT = 0; // s until the laps next look for someone in the way
+  private lapBlock: LapBlock = LapBlock.CLEAR;
+  private lapLookedBack = false; // whether the last look was behind the car, as it backed out
+  // where his car was, and its heading, when a car held it up past backing out (LapState.heldByCar): it waits at home
+  // until the way there is clear, or you go out of sight, rather than drive into the same parked car each lap
+  private isLapHeld = false;
+  private readonly lapHeldAt = { x: 0, z: 0, h: 0 };
+  private lapHeldLookT = 0;
 
   /** Puts the toys at their stand, `at`, facing h: the car first, the plane beside it to its right, the helicopter beyond. */
   constructor(g: RcLabDeps, at: Point, h: number) {
@@ -464,6 +515,7 @@ export class RcLab {
   set stand(seat: number) {
     if (seat === this.standNow) return;
     this.standNow = seat;
+    this.workshopBack = null; // the toys moved stand under you: nothing to go back to
     this.workshop.close();
     const { car, plane, heli, carHome, planeHome, heliHome } = this,
       carWaits =
@@ -481,7 +533,7 @@ export class RcLab {
         heli.onGround &&
         Math.hypot(heli.x - heliHome.x, heli.z - heliHome.z) < AT_STAND_M;
     this.placeHomes();
-    if (carWaits) this.carHomeAgain();
+    if (carWaits || !this.isLent) this.carHomeAgain(); // Lillebror laps only with the first stand's car
     if (planeWaits) this.planeHomeAgain();
     if (heliWaits) this.heliHomeAgain();
   }
@@ -568,6 +620,7 @@ export class RcLab {
    */
   readyAt(kind: ToyKind): Point & { h: number; name: string } {
     if (this.now) this.putDown();
+    this.lend();
     const home = kind === ToyKind.CAR ? this.carHome : kind === ToyKind.HELI ? this.heliHome : this.planeHome,
       toy = kind === ToyKind.CAR ? this.car : kind === ToyKind.HELI ? this.heli : this.plane,
       away = Math.hypot(toy.x - home.x, toy.z - home.z) > AT_HOME_M;
@@ -587,6 +640,40 @@ export class RcLab {
       h,
       name: "the RC toys' stand",
     };
+  }
+
+  /**
+   * Whether the toys are lent to you: the three at their stand, to take. Until then, and once given back, Lillebror
+   * laps Torget with the car, and the plane and the helicopter wait out of sight, not drawn and not to be taken.
+   */
+  get lent(): boolean {
+    return this.isLent;
+  }
+
+  /** Lillebror hands the toys over, as every way to them does (readyAt): his car comes home from its laps. */
+  lend() {
+    if (this.isLent) return;
+    this.isLent = true;
+    this.carHomeAgain();
+  }
+
+  /** The toys given back to Lillebror: the remote put down, each toy home, and his car out on its laps again. */
+  giveBack() {
+    if (this.now) this.putDown();
+    this.workshopBack = null; // the toys are his again: Lillebror's screen isn't opened again on them
+    this.workshop.close();
+    this.isLent = false;
+    this.stand = 0; // in a room, back to the first stand, the one he laps from (a room seats only lent toys)
+    this.carHomeAgain();
+    this.planeHomeAgain();
+    this.heliHomeAgain();
+    this.rotor = 0; // stilled at once: its wind-down isn't heard from a stand nothing is drawn at
+    this.isLapHeld = false;
+  }
+
+  /** Whether Lillebror is out on his laps with the car now, which is heard as when you drive it. */
+  get lapping(): boolean {
+    return !this.isLent && this.car.mode === CarMode.PLAYER;
   }
 
   /** The toy you steer, or null. */
@@ -671,6 +758,28 @@ export class RcLab {
     return this.now === ToyKind.CAR ? this.car : null;
   }
 
+  /**
+   * Where the toy you steer answers its remote, for the minimap and the gauges: round you, out to its range, breaking up
+   * from `fadeM`; where the toy is, and how high against its build's ceiling. Null when you steer none. The same object each time, changed in place.
+   */
+  get reach(): Readonly<ToyReach> | null {
+    const kind = this.now;
+    if (!kind) return null;
+    const toy = kind === ToyKind.CAR ? this.car : kind === ToyKind.PLANE ? this.plane : this.heli,
+      r = this.reachNow,
+      { player } = this.g;
+    r.x = player.x;
+    r.z = player.z;
+    r.rangeM = RANGE_M[kind];
+    r.fadeM = RANGE_M[kind] * SIGNAL_FADE_FROM;
+    r.toyX = toy.x;
+    r.toyZ = toy.z;
+    r.heightM = kind === ToyKind.PLANE ? this.heightNow : kind === ToyKind.HELI ? this.heliHeight : 0;
+    r.ceilingM =
+      kind === ToyKind.PLANE ? this.planeSpec.CEILING_M : kind === ToyKind.HELI ? this.heliSpec.CEILING_M : 0;
+    return r;
+  }
+
   /** The remote's signal to the toy you steer, 0 to 1; 1 when you steer none. */
   get signal() {
     return this.now ? this.lastSignal : 1;
@@ -683,7 +792,7 @@ export class RcLab {
       !this.now &&
       !this.workshop.isOpen &&
       game.started &&
-      !game.inCar &&
+      !game.ride &&
       !game.onRoof &&
       !this.g.inside &&
       game.titleCardT <= 0
@@ -692,7 +801,7 @@ export class RcLab {
 
   /** The toy within reach of your hands, if you could take its remote now. Asked before the cars, as a car's door is. */
   near(): ToyKind | null {
-    if (!this.free) return null;
+    if (!this.free || !this.isLent) return null; // not lent: E goes to Lillebror
     const { player } = this.g,
       dCar = this.carBrokenT > 0 ? Infinity : Math.hypot(this.car.x - player.x, this.car.z - player.z),
       dPlane =
@@ -709,7 +818,7 @@ export class RcLab {
    * your hands' reach but within its signal. Asked only after the cars, so E beside a car still takes the car.
    */
   get heliFromRange(): boolean {
-    if (!this.free || !this.heliWhole || !(this.heliOnRoof || !this.heli.onGround)) return false;
+    if (!this.free || !this.isLent || !this.heliWhole || !(this.heliOnRoof || !this.heli.onGround)) return false;
     const { player } = this.g,
       d = Math.hypot(this.heli.x - player.x, this.heli.z - player.z);
     // its signal must be clear (not breaking up), so the remote isn't dropped again a moment later
@@ -749,10 +858,61 @@ export class RcLab {
     return this.workshop.isOpen ? this.buildingNow : null;
   }
 
-  /** B at a toy you don't steer: opens the build mode on it, the camera round it. Returns whether it opened. */
-  openWorkshop(): boolean {
-    const kind = this.near();
-    if (!kind || (kind === ToyKind.HELI && !this.heli.onGround)) return false; // the helicopter on its skids
+  /** The toy the camera is framed round, for the build mode or Lillebror's screen (preview), or null. */
+  get framing(): ToyKind | null {
+    // a remote taken from the screen (its Start) is the toy's own camera from then on
+    return this.building ?? (this.now ? null : this.previewNow?.kind) ?? null;
+  }
+
+  /**
+   * Lillebror's screen: the camera round `kind` at its stand, as the build mode's is, with `build` drawn on it, so each
+   * pick on the screen shows on the toy. The game is paused under the screen, so the camera is put there at once rather
+   * than eased, and the page draws the frame again. Nothing while you steer a toy or its build mode is open.
+   */
+  preview(kind: ToyKind, build: ToyBuild) {
+    if (this.now || this.building) return;
+    const { view, player } = this.g,
+      toy = this.toyOf(kind);
+    if (!this.previewNow) {
+      this.viewBefore.yaw = view.camYaw;
+      this.viewBefore.pitch = view.camPitch;
+      this.buildPitch = BUILD_PITCH_RAD;
+    }
+    // another toy: from its far side again, as the build mode opens; the same one keeps where a drag turned it
+    if (this.previewNow?.kind !== kind)
+      this.buildYaw = wrap(Math.atan2(player.x - toy.x, -(player.z - toy.z)) + BUILD_OFF_YOU_RAD - toy.h);
+    this.previewNow = { kind, build };
+    this.frame(toy);
+  }
+
+  /** Lillebror's screen closed: the camera back where it was, unless its Start gave you a remote, whose camera it is now. */
+  endPreview() {
+    if (!this.previewNow) return;
+    this.previewNow = null;
+    if (this.now) return;
+    this.g.view.camYaw = this.viewBefore.yaw;
+    this.g.view.camPitch = this.viewBefore.pitch;
+  }
+
+  // the view put at once where the build mode's camera looks at `toy` from
+  private frame(toy: { readonly h: number }) {
+    const { view } = this.g;
+    view.camYaw = wrap(toy.h + this.buildYaw);
+    view.camPitch = this.buildPitch;
+    view.lookOff = 0;
+  }
+
+  /**
+   * B at a toy you don't steer: opens the build mode on it, the camera round it. Returns whether it opened. From
+   * Lillebror's screen (`rc build`), `on` names the toy, wherever you stand, and the build to start from, and `back` is
+   * told as the build mode closes what Prova put on the toy, or null when nothing was.
+   */
+  openWorkshop(on?: { kind: ToyKind; build: ToyBuild; back(tried: ToyBuild | null): void }): boolean {
+    const kind = on ? on.kind : this.near();
+    if (!kind || this.now || this.building || (kind === ToyKind.HELI && !this.heli.onGround)) return false; // the helicopter on its skids
+    this.endPreview();
+    this.workshopBack = on?.back ?? null;
+    this.workshopTried = null;
     const { view, player } = this.g,
       toy = this.toyOf(kind);
     this.buildingNow = kind;
@@ -771,19 +931,28 @@ export class RcLab {
       {
         name: kind === ToyKind.CAR ? this.car.T.name : kind === ToyKind.PLANE ? PLANE_NAME : HELI_NAME,
         motion: MOTION_OF[kind],
-        build: this.builds[kind],
+        build: on?.build ?? this.builds[kind],
         base: kind === ToyKind.CAR ? this.carBase : null,
       },
-      b => this.applyBuild(kind, b),
+      b => {
+        if (!this.applyBuild(kind, b)) return false;
+        this.workshopTried = b;
+        return true;
+      },
     );
     return true;
   }
 
-  /** A drag while the build mode is open: `dx` px right swings the camera round the toy, `dy` px down tilts it down. */
+  /**
+   * A drag while the build mode or the preview is open: `dx` px right swings the camera round the toy, `dy` px down
+   * tilts it down. The preview's, under a paused game, is put there at once.
+   */
   spinWorkshop(dx: number, dy: number) {
-    if (!this.building) return;
+    const kind = this.framing;
+    if (!kind) return;
     this.buildYaw = wrap(this.buildYaw + dx * BUILD_SPIN_RAD_PER_PX);
     this.buildPitch = clamp(this.buildPitch + dy * BUILD_TILT_RAD_PER_PX, BUILD_PITCH_MIN_RAD, BUILD_PITCH_MAX_RAD);
+    if (!this.building) this.frame(this.toyOf(kind));
   }
 
   /** What `kind` is built of now. */
@@ -791,9 +960,13 @@ export class RcLab {
     return this.builds[kind];
   }
 
-  /** What to draw `kind` as: while its build mode is open, the build you try on it, so it changes as you pick. */
+  /**
+   * What to draw `kind` as: while its build mode is open, the build you try on it, so it changes as you pick, and on
+   * Lillebror's screen the build picked there.
+   */
   shownBuildOf(kind: ToyKind): ToyBuild {
-    return (this.building === kind ? this.workshop.shown : null) ?? this.builds[kind];
+    if (this.building === kind) return this.workshop.shown ?? this.builds[kind];
+    return (this.previewNow?.kind === kind ? this.previewNow.build : null) ?? this.builds[kind];
   }
 
   /**
@@ -865,8 +1038,8 @@ export class RcLab {
       this.car.mode = CarMode.PLAYER;
       toast(
         this.g.coarse
-          ? 'Joystick: drive and steer · Brake: brake, or drift at speed · Use: put the remote down'
-          : 'W/S: throttle and reverse · A/D: steer · Space: brake, or drift at speed · E: put the remote down',
+          ? 'Joystick: drive and steer · Brake: slow down, even in a turn · Use: put the remote down'
+          : 'W/S: throttle and reverse · A/D: steer · Space: brake, even in a turn · E: put the remote down',
         5,
       );
     } else if (kind === ToyKind.HELI) this.takeHeli();
@@ -920,7 +1093,7 @@ export class RcLab {
     this.settleWorkshop();
     if (
       this.now &&
-      (game.inCar ||
+      (game.ride ||
         this.g.inside ||
         game.titleCardT > 0 ||
         Math.hypot(player.x - this.stood.x, player.z - this.stood.z) > STAND_SLACK_M)
@@ -959,8 +1132,9 @@ export class RcLab {
       if (this.carBrokenT <= 0) this.carHomeAgain();
     } else if (this.car.wet || wrecked(this.car)) {
       if (this.car.wet) this.splashCar();
+      if (this.car.mode !== CarMode.PARKED) this.parkCar(); // broken on a lap: it lies still, not driven
       this.carBrokenT = BROKEN_S; // shoved into the lake while parked, or shot to bits
-    }
+    } else if (!this.isLent && this.standNow === 0) this.stepLap(dt);
 
     this.stepHeliToy(dt, throttle, steer, brake);
 
@@ -1185,7 +1359,7 @@ export class RcLab {
   drawnAt(alpha: number, out: ToyPose): boolean {
     this.drawnAlpha = alpha;
     const { world } = this.g,
-      building = this.building;
+      building = this.framing; // the build mode's toy, or the one Lillebror's screen frames
     if (building === ToyKind.CAR) {
       out.x = this.car.x;
       out.z = this.car.z;
@@ -1220,7 +1394,7 @@ export class RcLab {
   /** How the camera follows the toy you steer; null when you steer none. */
   get camera(): ToyCamera | null {
     const v = this.view,
-      building = this.building;
+      building = this.framing;
     if (building) {
       const toy = this.toyOf(building);
       Object.assign(v, BUILD_CAMERA[building]);
@@ -1273,13 +1447,7 @@ export class RcLab {
     if (!this.now) return null;
     const p = this.plateNow,
       bars = Math.ceil(this.lastSignal * 4),
-      height =
-        this.now === ToyKind.PLANE
-          ? Math.round(this.heightNow)
-          : this.now === ToyKind.HELI
-            ? Math.round(this.heliHeight)
-            : 0,
-      key = `${this.now}:${bars}:${height}`;
+      key = `${this.now}:${bars}`;
     p.ms =
       this.now === ToyKind.CAR
         ? this.car.v
@@ -1293,7 +1461,7 @@ export class RcLab {
       p.name =
         this.now === ToyKind.CAR
           ? `${this.car.T.name} · ${signal}`
-          : `${this.now === ToyKind.PLANE ? PLANE_NAME : HELI_NAME} · ${height} m · ${signal}`;
+          : `${this.now === ToyKind.PLANE ? PLANE_NAME : HELI_NAME} · ${signal}`; // its height is under the speed (ui/ToyGauges.svelte)
       p.brake = this.now === ToyKind.CAR ? 'Brake' : this.now === ToyKind.PLANE ? 'Glide' : 'Up';
       p.down = this.now === ToyKind.HELI ? 'Down' : '';
     }
@@ -1305,10 +1473,11 @@ export class RcLab {
     return this.planeBrokenT > 0;
   }
 
-  /** For the test hook: what you steer or rebuild, the toys' builds, the signal, and where the toys are and how fast they go. */
+  /** For the test hook: whether they are lent, what you steer or rebuild, the toys' builds, the signal, and where the toys are and how fast they go. */
   get report() {
     const { car, plane } = this;
     return {
+      lent: this.isLent, // false while Lillebror laps Torget with the car and the others wait out of sight
       steering: this.now,
       building: this.building,
       builds: {
@@ -1349,7 +1518,7 @@ export class RcLab {
     const { game, player, view } = this.g;
     if (
       this.workshop.isOpen &&
-      (game.inCar ||
+      (game.ride ||
         this.g.inside ||
         game.titleCardT > 0 ||
         (kind === ToyKind.CAR
@@ -1358,13 +1527,19 @@ export class RcLab {
             ? this.planeBrokenT > 0 || !this.planeResting
             : !this.heliWhole || !this.heli.onGround) ||
         Math.hypot(player.x - this.stood.x, player.z - this.stood.z) > STAND_SLACK_M)
-    )
+    ) {
+      this.workshopBack = null; // closed under you (Gripen!, a car, indoors, the toy broke): nothing to go back to
       this.workshop.close();
+    }
     if (this.workshop.isOpen) return;
     this.buildingNow = null;
     view.camYaw = this.viewBefore.yaw;
     view.camPitch = this.viewBefore.pitch;
     view.lookOff = 0;
+    // a step after it closed, so Prova, which runs after the close, has put its build on
+    const back = this.workshopBack;
+    this.workshopBack = null;
+    back?.(this.workshopTried);
   }
 
   // m the plane is above the ground under it
@@ -1409,6 +1584,63 @@ export class RcLab {
     this.g.placeCar(c);
   }
 
+  // Lillebror's laps round Torget with the car (sim/rc-laps.ts), while the toys aren't lent; parked when you are far off
+  private stepLap(dt: number) {
+    const c = this.car,
+      { game, player } = this.g,
+      you = game.ride ?? player; // riding, you are where your ride is: player stays where you got on
+    if (Math.hypot(c.x - you.x, c.z - you.z) > LAP_AWAY_M) {
+      if (c.mode !== CarMode.PARKED) this.parkCar();
+      this.isLapHeld = false; // out of your sight: he tries again by the time you are back
+      return;
+    }
+    if (this.isLapHeld && !this.lapWayFreed(dt)) return;
+    c.mode = CarMode.PLAYER; // driven, as by your remote: drive() moves it, and it is heard (lapping)
+    this.lapLookT -= dt;
+    const back = lapBacking(this.lap);
+    if (this.lapLookT <= 0 || back !== this.lapLookedBack) {
+      // looked again at once when it turns to back out, or stops: the way it now drives
+      this.lapLookT = LAP_LOOK_S;
+      this.lapLookedBack = back;
+      this.lapBlock = this.g.lapBlocked?.(c, back ? c.h + Math.PI : c.h) ?? LapBlock.CLEAR;
+    }
+    const o = this.lapOut;
+    if (!lapStep(c, this.lap, this.lapBlock, dt, o)) {
+      const byCar = this.lap.heldByCar,
+        at = this.lapHeldAt;
+      at.x = c.x;
+      at.z = c.z;
+      at.h = c.h;
+      this.carHomeAgain(); // pushed far off its loop, or stuck: back at its stand, to set off again from there
+      this.isLapHeld = byCar;
+      this.lapHeldLookT = LAP_HELD_LOOK_S;
+      return;
+    }
+    this.g.drive(c, o.throttle, o.steer, o.brake, dt, false);
+  }
+
+  // while his car waits at home for a car that held it up: whether the way where it gave up is clear now. Asked
+  // by putting the parked car there for the look and back again, as lapBlocked reads where the car is
+  private lapWayFreed(dt: number): boolean {
+    this.lapHeldLookT -= dt;
+    if (this.lapHeldLookT > 0) return false;
+    this.lapHeldLookT = LAP_HELD_LOOK_S;
+    const c = this.car,
+      at = this.lapHeldAt,
+      { x, z, h } = c;
+    c.x = at.x;
+    c.z = at.z;
+    c.h = at.h;
+    const block = this.g.lapBlocked?.(c, at.h) ?? LapBlock.CLEAR;
+    c.x = x;
+    c.z = z;
+    c.h = h;
+    // someone there hides whether the car still is (lapBlocked says SOMEONE first): it waits for a clear way
+    if (block !== LapBlock.CLEAR) return false;
+    this.isLapHeld = false;
+    return true;
+  }
+
   private carHomeAgain() {
     const c = this.car,
       home = this.carHome;
@@ -1420,6 +1652,9 @@ export class RcLab {
     c.wet = false;
     c.flat = NO_FLAT; // a shot or a fotangel's burst tyre, mended with the rest
     this.parkCar();
+    // a lap set off afresh from the stand: nothing of the last one carried over, such as how often it backed out
+    Object.assign(this.lap, newLapState());
+    this.lapLookT = 0; // and it looks at once, not by what was in its way where it was
   }
 
   private planeHomeAgain() {

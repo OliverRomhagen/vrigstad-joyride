@@ -44,20 +44,35 @@ export const SHOVE_OVER_MS = 4.6;
  */
 export const MELEE_REACH_UP_M = 1;
 
+/**
+ * a swing on someone already down (#2909) jolts the body at this share of the push it gives someone standing: a kick
+ * moves it about a metre, the shovel about two (sim/ragdoll.ts' DOWN_SHOVE caps the speed)
+ */
+export const DOWN_PUSH_SHARE = 0.5;
+
 /** What a swing needs from the world to tell whom you could touch (#2250). */
 export interface SwingReach<P> {
   /** your feet's height (m, the terrain's heights) */
   readonly y: number;
-  /** theirs */
-  feetY(p: P): number;
+  /** theirs, standing at (x, z), or for one down, lying there */
+  feetY(p: P, x: number, z: number): number;
   /** whether something you'd walk into stands between (ax, az) and (bx, bz): a wall, a fence, a tree */
   blocked(ax: number, az: number, bx: number, bz: number): boolean;
 }
 
+/** Where those who are down lie, for a swing that finds no one standing (#2909). */
+export interface DownReach<P> {
+  /** where p lies, by their hips, into `out` (m): false when p lies nowhere a swing could find them */
+  hipsOf(p: P, out: { x: number; z: number }): boolean;
+}
+
+const _hips = { x: 0, z: 0 };
+
 /**
  * Of `people`, the one a swing from (x, z) facing `h` (rad, a heading: it faces (sin h, −cos h)) finds: the nearest
  * still standing within reach and inside the arc, and, given `reach`, within MELEE_REACH_UP_M of your height with
- * nothing in the way. Null when no one is.
+ * nothing in the way. With no one standing there and `down` given, the nearest who is down, by where their hips lie, so
+ * a swing aims low by itself (#2909). Null when no one is.
  */
 export function swingTarget<P extends { readonly x: number; readonly z: number; readonly down?: boolean }>(
   people: readonly P[],
@@ -66,23 +81,41 @@ export function swingTarget<P extends { readonly x: number; readonly z: number; 
   h: number,
   move: MeleeMoveSpec,
   reach?: SwingReach<P>,
+  down?: DownReach<P>,
 ): P | null {
   const fx = Math.sin(h),
     fz = -Math.cos(h),
     cosHalf = Math.cos(move.arcRad / 2);
+  // the distance to (px, pz) when a swing there lands, else Infinity
+  const inSwing = (p: P, px: number, pz: number) => {
+    const dx = px - x,
+      dz = pz - z,
+      d = Math.hypot(dx, dz);
+    if (d > move.reachM) return Infinity;
+    // right on top of you counts as in front
+    if (d > 1e-6 && (dx * fx + dz * fz) / d < cosHalf) return Infinity;
+    if (reach && (Math.abs(reach.feetY(p, px, pz) - reach.y) > MELEE_REACH_UP_M || reach.blocked(x, z, px, pz)))
+      return Infinity;
+    return d;
+  };
   let best: P | null = null,
-    bestD = move.reachM;
+    bestD = Infinity;
   for (const p of people) {
     if (p.down) continue;
-    const dx = p.x - x,
-      dz = p.z - z,
-      d = Math.hypot(dx, dz);
-    if (d > bestD) continue;
-    // right on top of you counts as in front
-    if (d > 1e-6 && (dx * fx + dz * fz) / d < cosHalf) continue;
-    if (reach && (Math.abs(reach.feetY(p) - reach.y) > MELEE_REACH_UP_M || reach.blocked(x, z, p.x, p.z))) continue;
-    best = p;
-    bestD = d;
+    const d = inSwing(p, p.x, p.z);
+    if (d < bestD) {
+      best = p;
+      bestD = d;
+    }
+  }
+  if (best || !down) return best;
+  for (const p of people) {
+    if (!p.down || !down.hipsOf(p, _hips)) continue;
+    const d = inSwing(p, _hips.x, _hips.z);
+    if (d < bestD) {
+      best = p;
+      bestD = d;
+    }
   }
   return best;
 }

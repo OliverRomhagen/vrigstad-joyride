@@ -7,7 +7,7 @@ import { DMG_MAX } from '#game/health';
 import { AMMOS, type Ammo, type AmmoId } from '#game/sim/ammo';
 import { ToyKind } from '#game/sim/toy-kinds';
 import { type GunPart, type ToyBuild, ToySlot } from '#game/sim/toy-parts';
-import { type CarType, NON_TOY_TYPES } from '#game/sim/vehicle-spec';
+import { type CarType, DRIVEN_TYPES } from '#game/sim/vehicle-spec';
 import { DEFAULT_ROOM_RULES, isRoomRules, type RoomRules, ToyHits } from './room-rules';
 import {
   type CarMessage,
@@ -92,7 +92,7 @@ export interface RemoteView {
   remove(id: string): void;
 }
 
-/** The RC toys (lab rc) in a room: this player's own, which only they fly, and the others', drawn: net/remote-toys.ts. */
+/** The RC toys in a room: this player's own, which only they fly, and the others', drawn: net/remote-toys.ts. */
 export interface ToyRoom {
   /** this player's toys now, or null while they have none */
   local(): Toys | null;
@@ -124,7 +124,7 @@ export interface SessionDeps {
   carrier: () => { car: Car; above: number } | null;
   remotes: RemoteView;
   cars: Omit<SharedCarsDeps, 'me' | 'hosting' | 'send'>;
-  /** the RC toys, with lab rc on too */
+  /** the RC toys, once their code has loaded */
   toys?: ToyRoom;
   /** the rules this player sets for a room they host; the defaults when left out */
   rules?: RoomRules;
@@ -138,7 +138,7 @@ const isColor = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(
 const isLook = (l: CarLook) =>
   !!l &&
   typeof l.type === 'string' &&
-  NON_TOY_TYPES.includes(l.type as CarType) &&
+  DRIVEN_TYPES.includes(l.type as CarType) &&
   (l.model === null || isStr(l.model)) &&
   isColor(l.color);
 const isDmg = (v: unknown) => isNum(v) && (v as number) >= 0 && (v as number) <= DMG_MAX;
@@ -213,7 +213,7 @@ const isSnap = (s: Snapshot) =>
   typeof s.hidden === 'boolean' &&
   (s.car === null || isRef(s.car)) &&
   (s.on === undefined || s.on === null || isOn(s.on)) && // an older build sends none
-  (s.toys === undefined || s.toys === null || isToys(s.toys)); // nor does one without lab rc
+  (s.toys === undefined || s.toys === null || isToys(s.toys)); // nor does one whose toys haven't loaded
 const isResting = (r: RestingCar) =>
   isPose(r) &&
   isStr(r.id) &&

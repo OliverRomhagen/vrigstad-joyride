@@ -12,7 +12,7 @@ function setup(top: Offer | null, { coarse = false } = {}) {
   };
   const deps: ActionPromptDeps = {
     $,
-    game: { inCar: false, pcar: null },
+    game: { inCar: false, pcar: null, ride: null },
     places: { inside: null },
     wanted: { stars: 0, hideLeft: 0 },
     interactions: { top },
@@ -69,7 +69,7 @@ describe('ActionPrompt draws the first offer', () => {
     expect(setup({ label: 'Pet the cat', run: 'pet-cat' }).prompt.who).toBeNull();
   });
 
-  it("offers an RC toy's build mode on B only when the offer has it (lab rc)", () => {
+  it("offers an RC toy's build mode on B only when the offer has it", () => {
     const toy = setup({
       label: 'Drive the RC car',
       run: 'remote',

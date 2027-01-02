@@ -30,13 +30,14 @@ import { tooFastToGetOut, tooFastToTake } from './player';
 import type { RcLab } from './rc-lab';
 import { PART_SLOTS } from './sim/car-part-types';
 import { BassBoxMode } from './sim/parts/bass-box';
+import { Keeper } from './sim/riding';
 import type { GameState } from './state';
 import { LAB_KEYS } from './weapon-keys';
 import { DOG_NAME } from './yard-dog';
 
 /** What the offers read from the rest of the game. */
 export interface ActionOffersDeps {
-  game: Pick<GameState, 'inCar' | 'pcar' | 'inventory'>;
+  game: Pick<GameState, 'inCar' | 'pcar' | 'ride' | 'inventory'>;
   player: { readonly x: number; readonly z: number }; // where you stand: how far each spot is
   places: { readonly inside: Place | null };
   readonly wandOut: boolean; // you play with your cat with the wand (cats.ts)
@@ -112,6 +113,8 @@ export interface ActionOffersOwn {
   /** why a command can't run now, as `enter` says it (before Start, knocked flat, on a roof, a menu open), else undefined */
   refusal(where: ActReach): Outcome | undefined;
   nearestCar(): Car | null;
+  /** false on a vehicle that floats with no dry ground in a stride, where `exit` refuses */
+  canStepOff(c: Car): boolean;
 }
 
 const SKROTEN_MARK = placeMark({ name: 'Skroten' });
@@ -162,7 +165,7 @@ export function actionOffers(
         ? { label: 'Shop at the kiosk', run: 'shop', ...at }
         : { label: 'Closed · opens ' + clockText(KIOSK_HOURS.opensH), noKey: true, run: 'shop', ...at };
   };
-  const onFoot = () => !game.inCar && !places.inside;
+  const onFoot = () => !game.ride && !places.inside;
 
   const interactions: Interaction[] = [
     {
@@ -269,7 +272,7 @@ export function actionOffers(
       reaches: true,
       offer: () => {
         const r = g.remote;
-        if (game.inCar || !r || r.steering || !r.prompt) return null;
+        if (game.ride || !r || r.steering || !r.prompt) return null;
         const build = r.buildPrompt;
         return {
           label: r.prompt,
@@ -301,9 +304,9 @@ export function actionOffers(
       offer: () => {
         const c = game.inCar ? game.pcar : null;
         if (!c) return null;
-        // too fast to get out, only the bass box's keys stay: you play it while you drive
+        // too fast to get out, or out on the lake, only the bass box's keys stay: you play it while you drive
         const music = bassBoxNotes(c);
-        if (tooFastToGetOut(c))
+        if (tooFastToGetOut(c) || !own.canStepOff(c))
           return { label: '', noKey: true, quiet: g.coarse || !music.length, run: 'exit', notes: music };
         const view = g.hasDriverSeat
           ? [keys(g.inDriverSeat ? 'Behind the car' : 'Driver’s seat', GAME_KEY.VIEW.LABEL)]
@@ -326,7 +329,10 @@ export function actionOffers(
         if (c.saleKr)
           return { label: 'Buy the ' + g.carName(c) + ' · ' + fmtKr(c.saleKr), quiet: !g.skrotenDeals(), run: 'price' };
         return {
-          label: (c.owned ? 'Get in the ' : 'Steal the ') + g.carName(c) + (wrecked(c) ? ' (wrecked)' : ''),
+          label:
+            (c.keeper === Keeper.VILLAGE ? 'Steal the ' : 'Get in the ') + // yours, or nobody's, is no theft (takeRide)
+            g.carName(c) +
+            (wrecked(c) ? ' (wrecked)' : ''),
           quiet: tooFastToTake(c), // like enter, which refuses a car someone drives this fast
           run: 'enter',
         };
@@ -344,12 +350,12 @@ export function actionOffers(
     {
       rank: INTERACTION_RANK.REMOTE_RANGE,
       reaches: true,
-      offer: () => (!game.inCar && g.remote?.rangePrompt ? { label: g.remote.rangePrompt, run: 'remote' } : null),
+      offer: () => (!game.ride && g.remote?.rangePrompt ? { label: g.remote.rangePrompt, run: 'remote' } : null),
     },
   ];
 
   const cat = () => g.nearCat();
-  const place = () => (places.inside || game.inCar ? null : g.nearPlace());
+  const place = () => (places.inside || game.ride ? null : g.nearPlace());
   const commands: [string, Command][] = [
     act(
       'put-away-wand',
@@ -409,26 +415,21 @@ export function actionOffers(
       },
       { reaches: true },
     ),
-    act(
-      'remote',
-      "take an RC toy's remote, or put it down",
-      'What E does at a toy, or while you steer one (lab rc).',
-      () => {
-        const r = g.remote;
-        // taking a toy reaches below you, so not from up on a roof, as E can't; putting the remote down works anywhere
-        const fromRoof = r?.steering ? undefined : own.refusal({ reaches: true });
-        if (fromRoof) return fromRoof;
-        if (!r?.steering && game.inCar) return refuse(INTERACTION_REFUSAL.ALREADY_DRIVING, 'Get out of the car first.');
-        if (!r || !(r.press() || r.pressFromRange())) return away('No RC toy in reach.');
-        return r.steering ? 'You have the remote.' : 'You put the remote down.';
-      },
-    ),
+    act('remote', "take an RC toy's remote, or put it down", 'What E does at a toy, or while you steer one.', () => {
+      const r = g.remote;
+      // taking a toy reaches below you, so not from up on a roof, as E can't; putting the remote down works anywhere
+      const fromRoof = r?.steering ? undefined : own.refusal({ reaches: true });
+      if (fromRoof) return fromRoof;
+      if (!r?.steering && game.ride) return refuse(INTERACTION_REFUSAL.ALREADY_DRIVING, 'Get out of the car first.');
+      if (!r || !(r.press() || r.pressFromRange())) return away('No RC toy in reach.');
+      return r.steering ? 'You have the remote.' : 'You put the remote down.';
+    }),
     act(
       'talk',
       'talk to the person in reach',
       'What E does on foot beside someone in the street (#718): they stop, turn to you and say a line.',
       () => {
-        if (game.inCar) return refuse(INTERACTION_REFUSAL.ALREADY_DRIVING, 'Get out of the car first.');
+        if (game.ride) return refuse(INTERACTION_REFUSAL.ALREADY_DRIVING, 'Get out of the car first.');
         const said = onFoot() ? (g.person?.talk() ?? null) : null;
         return said === null ? away('Nobody in reach to talk to.') : 'They say: ”' + said + '”';
       },
@@ -446,7 +447,7 @@ export function actionOffers(
       'pick up the item lying in reach, into your hands',
       'What E does at an item lying in the village, such as the shovel by Torget (#339).',
       () => {
-        if (game.inCar) return refuse(INTERACTION_REFUSAL.ALREADY_DRIVING, 'Get out of the car first.');
+        if (game.ride) return refuse(INTERACTION_REFUSAL.ALREADY_DRIVING, 'Get out of the car first.');
         // inside a safehouse the shovel outside is out of reach, though you stand by its door
         return onFoot() && g.pickup?.press() ? 'It is yours.' : away('Nothing to pick up in reach.');
       },

@@ -51,3 +51,16 @@ describe('knockdown', () => {
     expect(isDown(k)).toBe(false);
   });
 });
+
+describe('once you are up', () => {
+  it('reads as up when drawn a moment behind a last step that ended a hair past the end', () => {
+    const k = newKnockdown(),
+      p = { x: 0, z: 0, h: 0 },
+      { FALL_S, DOWN_S, RISE_S } = KNOCKDOWN;
+    knockDown(k, p, 0, 0);
+    k.t = FALL_S + DOWN_S + RISE_S - 1 / 60 + 1e-9; // as a knockdown whole steps long leaves it, give or take rounding
+    stepKnockdown(k, p, 1 / 60);
+    expect(isDown(k)).toBe(false);
+    expect(downShare(k, k.t - 1 / 120)).toBe(0);
+  });
+});

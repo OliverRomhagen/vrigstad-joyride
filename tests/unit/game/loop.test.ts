@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CarMode, newCar } from '#game/cars';
 import { EmoteId } from '#game/emotes';
 import { GameLoop, type GameLoopDeps } from '#game/loop';
-import { OUT_OF_REACH_M, type PlayerState } from '#game/player';
+import { HOP, OUT_OF_REACH_M, type PlayerState } from '#game/player';
 import { TREAD_FEET_M } from '#game/render/player-pose';
 import { bodyRadius, nearestOnSpine, PERSON_RADIUS_M } from '#game/sim/car-body';
 import { MAX_STEPS_PER_FRAME, STEP_S } from '#game/sim/fixed-step';
@@ -40,6 +40,7 @@ function makeLoop(extra: Partial<GameLoopDeps> = {}) {
       started: false,
       inCar: true,
       pcar: car,
+      ride: car,
       clockS: 0,
       titleCardT: 0,
       titleCardShowT: 0,
@@ -55,6 +56,13 @@ function makeLoop(extra: Partial<GameLoopDeps> = {}) {
     cars: [car],
     roofs: { aboveGround: () => -Infinity, edgeNear: () => null },
     tower: { near: () => false, keepOff: () => false, ladders: [] },
+    dives: {
+      tower: { topAt: () => -Infinity, level: 0, ladders: [] },
+      finished: () => {},
+      landedDry: () => {},
+      onBoard: () => {},
+      fellIn: () => {},
+    },
     footMoves: null,
     thrown: { down: false, step: noop, shown: () => null, cancel: noop }, // on the bike or your feet, never thrown off
     remote: null,
@@ -66,6 +74,7 @@ function makeLoop(extra: Partial<GameLoopDeps> = {}) {
     cameraRig: { update: noop },
     renderer: { render: noop },
     perf: new Perf(() => 0, false),
+    sizeCanvas: () => {},
     drawWithoutOwn: (draw: () => void) => draw(),
     ...extra,
   } as unknown as Partial<GameLoopDeps>;
@@ -183,6 +192,7 @@ describe('GameLoop', () => {
       { loop, game } = makeLoop({ wanted: { update }, places, cars: [] } as unknown as Partial<GameLoopDeps>),
       step = (loop as unknown as { step(dt: number, mx: number, my: number): void }).step.bind(loop); // a step, without drawing you on foot
     game.inCar = false;
+    game.ride = null;
     game.pcar = null;
     step(STEP_S, 0, 0);
     expect(update.mock.lastCall?.[3]).toBe(false);
@@ -205,6 +215,7 @@ describe('GameLoop', () => {
       } as unknown as Partial<GameLoopDeps>),
       step = (loop as unknown as { step(dt: number, mx: number, my: number): void }).step.bind(loop);
     game.inCar = false;
+    game.ride = null;
     game.pcar = null;
     step(STEP_S, 0, 0);
     expect(game.onRoof).toBe(true);
@@ -273,6 +284,7 @@ describe('GameLoop', () => {
       } as unknown as Partial<GameLoopDeps>),
       step = (loop as unknown as { step(dt: number, mx: number, my: number): void }).step.bind(loop);
     game.inCar = false;
+    game.ride = null;
     game.pcar = null;
     step(STEP_S, 0, 0);
     expect(player.floor).toBe(low);
@@ -450,6 +462,205 @@ describe('GameLoop', () => {
     });
   });
 
+  describe('off the diving tower (#2603)', () => {
+    // a lake at level 0 east of x 0, its bed 1.2 m down, and planks 0.4 m up west of it; a platform 3 m over the water
+    // from x 0.8 to 3, its ladder's foot on the planks at x -0.45, facing east
+    const groundAt = (x: number) => (x < 0 ? 0.4 : -1.2),
+      topAt = (x: number) => (x >= 0.8 && x <= 3 ? 3 : -Infinity),
+      ladder = {
+        x: -0.3,
+        y: 0.4,
+        z: 0,
+        rise: 2.6,
+        run: 0.6,
+        fx: 1,
+        fz: 0,
+        halfW: 0.3,
+        landings: [
+          { x: -0.75, z: 0, t: 0, wx: -1, wz: 0 },
+          { x: 1.05, z: 0, t: 2.6, wx: 1, wz: 0 },
+        ],
+      };
+    const onTop = (x: number, h = Math.PI / 2, footMoves: unknown = null) => {
+      const player = { x, z: 0, y: 4.2, vy: 0, floor: 4.2, landedMs: 0, h, speed: 0, phase: 0, emote: null },
+        dives = {
+          tower: { topAt, level: 0, ladders: [ladder] },
+          finished: vi.fn(),
+          landedDry: vi.fn(),
+          onBoard: vi.fn(),
+          fellIn: vi.fn(),
+        },
+        made = makeLoop({
+          places: { inside: null },
+          cars: [],
+          player,
+          posing: false,
+          bounds: [-1000, -1000, 1000, 1000],
+          view: { camYaw: Math.PI / 2 }, // looking east: forward is east
+          groundAt,
+          inWater: (x: number) => x >= 0,
+          waterLevelAt: (x: number) => (x >= 0 ? 0 : -Infinity),
+          bodySizeK: 1,
+          stamina: newStamina(),
+          crouching: () => false,
+          roofs: { aboveGround: (x: number) => topAt(x) - groundAt(x), edgeNear: () => null },
+          tower: { near: () => true, keepOff: () => false, ladders: [ladder] },
+          dives,
+          footMoves,
+        } as unknown as Partial<GameLoopDeps>),
+        step = (made.loop as unknown as { step(dt: number, mx: number, my: number): void }).step.bind(made.loop);
+      made.game.inCar = false;
+      made.game.pcar = null;
+      made.game.started = true;
+      return { ...made, player, dives, step };
+    };
+    // a jump from the platform, then the stick as `steer` gives it each step until you're in the water or stood
+    const jumpOff = (o: ReturnType<typeof onTop>, steer: (i: number) => [number, number], jump = true) => {
+      if (jump) {
+        o.step(STEP_S, 0, 0);
+        o.game.jumpQ = true;
+      }
+      let i = 0;
+      do o.step(STEP_S, ...steer(i++));
+      while (o.player.y !== o.player.floor && i < 300);
+      return i;
+    };
+
+    it('scores a jump off the platform as it hits the water, and puts you back on the ladder within 2 s', () => {
+      const o = onTop(2.6);
+      expect(o.dives.onBoard).not.toHaveBeenCalled();
+      o.step(STEP_S, 0, 0);
+      expect(o.dives.onBoard).toHaveBeenCalledTimes(1);
+      o.step(STEP_S, 0, 0);
+      o.game.jumpQ = true;
+      o.step(STEP_S, 0, 1);
+      expect(o.loop.isDiving).toBe(true); // your hands are taken in the air: no weapon (pickadoll.ts handsBusy)
+      const steps = 1 + jumpOff(o, i => [0, i + 1 < 48 ? 1 : 0], false); // W for 0.8 s: about a somersault
+      expect(steps * STEP_S).toBeGreaterThan(1); // about a second in the air
+      expect(o.dives.finished).toHaveBeenCalledTimes(1);
+      expect(o.loop.isDiving).toBe(false);
+      const [r, fromM] = o.dives.finished.mock.calls[0];
+      expect(r.halfSomersaults).toBe(2);
+      expect(fromM).toBe(3);
+      expect(o.loop.diving.last).toBe(r);
+      expect(o.dives.fellIn).not.toHaveBeenCalled(); // a dive is no step off
+      let back = 0;
+      while (!o.loop.climbing && back < 200) {
+        o.step(STEP_S, 0, 0);
+        back++;
+      }
+      expect(back * STEP_S).toBeLessThanOrEqual(2);
+      expect(o.loop.climbing).toMatchObject({ ladder: 0, t: 0 });
+      o.step(STEP_S, 0, 1); // and W climbs it
+      expect(o.loop.climbing?.t).toBeGreaterThan(0);
+    });
+
+    it("draws a new dive's take-off from upright, not from the last dive's entry", () => {
+      const o = onTop(2.6),
+        before = o.loop as unknown as { divePitchBefore: number; diveTwistBefore: number };
+      o.step(STEP_S, 0, 0);
+      before.divePitchBefore = before.diveTwistBefore = 5; // as the frame left them after a dive before this one
+      o.game.jumpQ = true;
+      o.step(STEP_S, 0, 0);
+      expect(o.loop.isDiving).toBe(true);
+      expect(before.divePitchBefore).toBe(0);
+      expect(before.diveTwistBefore).toBe(0);
+    });
+
+    it('takes a tap of Space as the take-off alone, and tucks only when it is held', () => {
+      const dive = (holdSteps: number) => {
+        const o = onTop(2.6),
+          keys = (o.deps.input as { keys: { brake?: boolean } }).keys;
+        keys.brake = true; // Space down as you jump, and up after `holdSteps`
+        jumpOff(o, i => {
+          if (i === holdSteps) keys.brake = false;
+          return [0, 1];
+        });
+        return o.dives.finished.mock.calls[0][0];
+      };
+      const still = onTop(2.6);
+      jumpOff(still, () => [0, 1]);
+      expect(dive(6)).toEqual(still.dives.finished.mock.calls[0][0]); // a tap of 0.1 s
+      expect(dive(1000).kind).toBe('bomben'); // held into the water
+    });
+
+    it("doesn't pull you back to the tower after `go` or a respawn has moved you into other water", () => {
+      const o = onTop(2.6);
+      jumpOff(o, () => [0, 0]);
+      expect(o.dives.finished).toHaveBeenCalledTimes(1);
+      o.player.x += 40; // still in the lake, far off
+      for (let i = 0; i < 150; i++) o.step(STEP_S, 0, 0);
+      expect(o.loop.climbing).toBeNull();
+      expect(o.player.x).toBeGreaterThan(40);
+    });
+
+    it('keeps you swimming when you let go of the stick and push it again after the water', () => {
+      const o = onTop(2.6);
+      jumpOff(o, () => [0, 1]); // W held into the water: that alone doesn't swim off
+      expect(o.dives.finished).toHaveBeenCalledTimes(1);
+      o.step(STEP_S, 0, 1);
+      expect(o.loop.diving.backS).toBeGreaterThan(0);
+      o.step(STEP_S, 0, 0);
+      o.step(STEP_S, 1, 0);
+      expect(o.loop.diving.backS).toBe(0);
+      for (let i = 0; i < 150; i++) o.step(STEP_S, 0, 0);
+      expect(o.loop.climbing).toBeNull();
+    });
+
+    it("doesn't score a step off the edge, nor move you back, and says once how to dive", () => {
+      const o = onTop(2.8);
+      for (let i = 0; i < 200 && !(o.player.y === o.player.floor && o.player.x > 3.1); i++) o.step(STEP_S, 0, 1);
+      for (let i = 0; i < 150; i++) o.step(STEP_S, 0, 0);
+      expect(o.dives.finished).not.toHaveBeenCalled();
+      expect(o.dives.fellIn).toHaveBeenCalledTimes(1);
+      expect(o.loop.climbing).toBeNull();
+      expect(o.player.x).toBeGreaterThan(3);
+    });
+
+    it('says nothing for a hop on the platform', () => {
+      const o = onTop(2);
+      jumpOff(o, () => [0, 0]);
+      expect(o.player.x).toBeLessThan(3);
+      expect(o.dives.landedDry).not.toHaveBeenCalled();
+      expect(o.dives.finished).not.toHaveBeenCalled();
+      expect(o.dives.fellIn).not.toHaveBeenCalled();
+    });
+
+    it("flies every character's dive on the box person's hop, so a higher jump doesn't change its time or score", () => {
+      const plain = onTop(2.6),
+        higher = onTop(2.6, Math.PI / 2, { pace: () => 1, hop: () => ({ ...HOP, jumpMs: HOP.jumpMs * 1.5 }) });
+      expect(jumpOff(higher, () => [0, 1])).toBe(jumpOff(plain, () => [0, 1]));
+      expect(higher.dives.finished.mock.calls[0][0]).toEqual(plain.dives.finished.mock.calls[0][0]);
+    });
+
+    it("doesn't tell you to press Space after a character's move took the press and ran you off the edge", () => {
+      // Lillebror's burst: a press as he runs is his, and he doesn't hop (sim/lillebror.ts)
+      const burst = {
+        pace: (_p: unknown, _dt: number, input: { jump: boolean }) => {
+          input.jump = false;
+          return 2;
+        },
+        hop: () => HOP,
+      };
+      const o = onTop(2.6, Math.PI / 2, burst);
+      o.step(STEP_S, 0, 0);
+      o.game.jumpQ = true;
+      for (let i = 0; i < 200 && !(o.player.y === o.player.floor && o.player.x > 3.1); i++) o.step(STEP_S, 0, 1);
+      for (let i = 0; i < 30; i++) o.step(STEP_S, 0, 0);
+      expect(o.player.x).toBeGreaterThan(3);
+      expect(o.dives.finished).not.toHaveBeenCalled();
+      expect(o.dives.fellIn).not.toHaveBeenCalled();
+    });
+
+    it('scores nothing for a dive that comes down on the planks', () => {
+      const o = onTop(0.85, -Math.PI / 2); // at the west edge, facing the planks
+      jumpOff(o, () => [0, 0]);
+      expect(o.dives.landedDry).toHaveBeenCalledTimes(1);
+      expect(o.dives.finished).not.toHaveBeenCalled();
+      expect(o.loop.diving.active).toBe(false);
+    });
+  });
+
   it("draws every other frame on a 60 Hz screen under a 30 fps cap, and keeps the game's time whole", () => {
     const render = vi.fn(),
       stepDays: number[] = [],
@@ -562,6 +773,7 @@ describe('GameLoop', () => {
         step = (loop as unknown as { step(dt: number, mx: number, my: number): void }).step.bind(loop);
       car.v = 20;
       game.inCar = false;
+      game.ride = null;
       game.pcar = null;
       game.clockS = 100; // long past the last knock
       step(STEP_S, 0, 0);
@@ -690,7 +902,11 @@ describe('GameLoop', () => {
       Object.assign(player, { mesh, z: -11 }); // 1.1 m deep
       Object.assign(deps, {
         pose: { walk: () => pose, swim, climb: climbPose, crouch: (p: typeof pose) => p },
-        tower: { near: () => true, keepOff: () => false, ladders: [{ ...ladder, landings }] },
+        tower: {
+          near: () => true,
+          keepOff: () => false,
+          ladders: [{ ...ladder, landings }],
+        },
         swing: null,
         carried: null,
         wandArmRad: null,
@@ -831,6 +1047,7 @@ describe('GameLoop', () => {
         groundAt: () => 0,
       } as unknown as Partial<GameLoopDeps>);
     game.inCar = false;
+    game.ride = null;
     game.pcar = null;
     let steps = 0;
     loop.addStepUpdate(() => {
@@ -876,6 +1093,7 @@ describe('GameLoop', () => {
       groundAt: () => 0,
     } as unknown as Partial<GameLoopDeps>);
     game.inCar = false;
+    game.ride = null;
     game.pcar = null;
     let steps = 0;
     loop.addStepUpdate(() => {

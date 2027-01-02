@@ -25,7 +25,7 @@ const {
   backToTorget: () => void;
   /** opens the character builder on its Characters tab, with ?lab=characters (#1872); null without the lab */
   openCharacters: (() => void) | null;
-  /** the mode a gateway put you in (#2211), which the first row leaves */
+  /** the mode you're in (#2211, #2220), which the first row leaves */
   mode: ModeNow;
   leaveMode: () => void;
 } = $props();

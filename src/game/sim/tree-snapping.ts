@@ -19,6 +19,8 @@ export const TREE_PUSH_KG: Readonly<Record<CarType, number>> = {
   traktor: 6000, // a John Deere 6820 with its loader
   crosser: 200, // a 250 cc motocross bike and its rider
   flakmoped: 160, // a cargo moped, a load and its rider
+  jetski: 400, // a jetski and its rider; it never reaches a tree, but every type has a weight
+  buss: 14000, // a three-axle coach, empty
   rc: 2, // a 1:10 radio-controlled buggy: it snaps nothing, a trunk stops it as a wall
 };
 
