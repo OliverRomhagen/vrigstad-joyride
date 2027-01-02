@@ -35,7 +35,7 @@
   "smoke.spec.js › game (index.html) › Plåt-Pelle sells you a car from his lot, and it is yours to drive": 50,
   "smoke.spec.js › game (index.html) › Skroten buys the car you drive onto its ring": 60,
   "smoke.spec.js › game (index.html) › Skroten’s gate stops you outside its hours": 51,
-  "smoke.spec.js › game (index.html) › Space held from braking does not jump on getting out": 66,
+  "smoke.spec.js › game (index.html) › Space held in a car does not jump on getting out": 66,
   "smoke.spec.js › game (index.html) › Space jumps once per press, a tap between two frames still jumps, and R mid-jump lands at Torget": 96,
   "smoke.spec.js › game (index.html) › Torget is thin at dawn: the crowd follows the hour (#1779), and E beside someone gets a line back in a bubble (#718)": 42,
   "smoke.spec.js › game (index.html) › V or zooming in puts the camera in the driver's seat, and the old ?lab=cockpit is ignored (#473)": 78,

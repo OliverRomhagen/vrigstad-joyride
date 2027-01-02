@@ -573,7 +573,7 @@ describe('drive', () => {
     expect(bike.charge).toBeGreaterThan(TURBO_AT[0]);
   });
 
-  it("makes Space a slide on the bike, never a brake, and always a car's brake (#299)", () => {
+  it("makes Space a slide on the bike, never a brake, and hands a car's on as held, for its drive to slide or brake (#299, #2866)", () => {
     const { cars } = fleet();
     const bike = car('crosser', 0, 800, 0, CarMode.PLAYER),
       volvo = car('volvo', 0, 600, 0, CarMode.PLAYER);
@@ -862,6 +862,17 @@ describe('brake lights (#304)', () => {
     expect(c.brk).toBe(false); // lifting off on the road
     driveFor(cars, c, 0.3, -1, 0, false);
     expect(c.brk).toBe(true); // S at speed slows harder than coasting
+  });
+
+  it('drive(), which traffic and the police drive on, still slows on S at driving.counter-brake (#2866)', () => {
+    const { cars } = fleet();
+    const c = car('volvo', 0, 800, 0, CarMode.PLAYER);
+    driveFor(cars, c, 4, 1, 0, false);
+    c.thr = -1; // S already full, past the throttle's easing
+    const v0 = c.v;
+    driveFor(cars, c, 0.2, -1, 0, false);
+    expect((v0 - c.v) / 0.2).toBeGreaterThan(0.9 * DRIVING.COUNTER_MS2);
+    expect((v0 - c.v) / 0.2).toBeLessThan(1.2 * DRIVING.COUNTER_MS2);
   });
 
   it('stay out when the ground slows the car: off-road drag and the off-road speed cap', () => {

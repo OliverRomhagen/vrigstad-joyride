@@ -4,6 +4,7 @@
 // module that needs a key or a button of its own adds a control (`addControl`, below) and never listens itself (rule 3).
 import { clamp } from '#world/math';
 import { GAME_KEY } from './car-keys';
+import { ROLLING_MS } from './rapier-drive';
 
 // each of a key's codes, doing the same thing
 function keysTo<T>(codes: readonly string[], does: T): Record<string, T> {
@@ -59,6 +60,41 @@ const ALT_HOLD = 'alt';
 const BUTTON_BITS = [1, 4, 2]; // PointerEvent.button (left, middle, right) as its bit in PointerEvent.buttons
 
 export type Key = 'up' | 'down' | 'left' | 'right' | 'brake' | 'run';
+/**
+ * The throttle the keys and the stick give, from −1 (S, reverse) to 1 (W): `joyY` is the stick's, forward positive. W and
+ * S held together cancel, but where `sWins`, as in a car rolling forward, S is the brake and W is ignored (#2866).
+ */
+export function pedalOf(up: boolean, down: boolean, joyY: number, sWins: boolean): number {
+  const keys = down && (sWins || !up) ? -1 : up && !down ? 1 : 0;
+  return clamp(keys + joyY, -1, 1);
+}
+/** What the keys and the stick give the vehicle you drive, as carPedalsOf() works it out: reused, not made each frame. */
+export interface CarPedals {
+  throttle: number; // −1 (S, reverse) to 1 (W), as pedalOf gives it
+  burning: boolean; // W and S held together at a stop: hand Space on as held, for the brake the throttle spins against
+}
+/**
+ * The pedals for the vehicle you drive (`speedMs`, its speed, negative backing up; null on foot). Rolling forward
+ * faster than ROLLING_MS, or `sliding`, S wins over W and brakes (#2866): a slide whose nose has swung past sideways
+ * reads as backing up, and S still ends it. Slower than that either way, and not sliding, W and S held together are a
+ * burnout (#1182): the throttle is W's and Space counts as held, the brake rapier-drive.ts spins the wheels against, at
+ * the same edge where it lights the brake lights for one, where the vehicle `canBurnOut`: not a two-wheeler, where
+ * Space held pops a hop, nor a hull on the water, where Space is the brake; a moped burns out.
+ */
+export function carPedalsOf(
+  out: CarPedals,
+  up: boolean,
+  down: boolean,
+  joyY: number,
+  speedMs: number | null,
+  sliding: boolean,
+  canBurnOut: boolean,
+): CarPedals {
+  out.burning = speedMs !== null && !sliding && canBurnOut && up && down && Math.abs(speedMs) < ROLLING_MS;
+  out.throttle = pedalOf(up, down && !out.burning, joyY, speedMs !== null && (sliding || speedMs > ROLLING_MS));
+  return out;
+}
+
 /** The mouse buttons a control can take, as their bits in PointerEvent.buttons. */
 export const MouseButton = { LEFT: 1, RIGHT: 2 } as const;
 export type MouseButton = (typeof MouseButton)[keyof typeof MouseButton];
@@ -130,7 +166,7 @@ export interface InputDeps {
   respawn(): void; // R
   rain(): void; // L: låt det regna
   toggleView(): void; // V, or the touch View button: the driver's view in a car (#473)
-  jump(): void; // a fresh Space / touch Brake press; main.ts decides whether a jump can start
+  jump(): void; // a fresh Space, or a press of the touch button (Jump on foot, Drift in a car); main.ts decides whether a jump can start
   look(dx: number, dy: number): void; // turns the camera by this many pixels: a drag's own, or a locked mouse's scaled by LOCK_K
   /** multiplies the camera distance: above 1 is further out. `at` is the pointer it zooms at (client px), when there is one */
   zoom(factor: number, at?: { x: number; y: number }): void;

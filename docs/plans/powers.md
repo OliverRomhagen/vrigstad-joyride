@@ -37,7 +37,7 @@ More items wait for their slot and button to be decided (Open, below): Kaparen's
 
 ## Slots and buttons
 
-On foot the player has Jump (the Brake button on a phone) and Use. Each slot owns its buttons, by situation, so two items can never claim the same one:
+On foot the player has Jump (Space, or the pad's first button on a phone, which reads Jump on foot and Drift in a car) and Use. Each slot owns its buttons, by situation, so two items can never claim the same one:
 
 | Slot | Owns |
 |---|---|

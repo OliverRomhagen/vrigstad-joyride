@@ -25,8 +25,9 @@ Play it at https://vrigstad-joyride.se/play/, or run `pnpm install && pnpm run b
 | Move / drive | W A S D or arrows | Left stick |
 | Steal / get out | E | Use button |
 | Sprint | Shift | Stick sprints on foot |
-| Jump on foot / brake in a car / hop the motocross bike | Space | Jump button, which becomes Brake in a car and hops the bike |
-| Slide the motocross bike | Hold Space while steering at speed | Hold Brake while steering |
+| Jump on foot / hop the motocross bike | Space | Jump button, which becomes Drift in a car or on the bike, and hops the bike |
+| Brake, then reverse | S or ↓ | Pull the stick back |
+| Drift (the handbrake), or slide the motocross bike | Hold Space while steering at speed | Hold Drift while steering |
 | Wheelie on the motocross bike | Hold Shift with the throttle | |
 | Look around | Move the mouse (click the game to lock it, Esc frees the cursor) | Drag the view |
 | Back to Torget (Gripen! if the police are after you) | R | |

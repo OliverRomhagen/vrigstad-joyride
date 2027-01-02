@@ -1530,22 +1530,26 @@ test.describe('game (index.html)', () => {
     await page.keyboard.up('KeyW');
     await page.keyboard.up('KeyA');
     const {
-      activeVehicle: { wheels },
+      activeVehicle: { wheels, lamps },
     } = await state(page);
     expect(wheels.some(w => Math.abs(w.spin) > 0.1)).toBe(true);
     expect(wheels.slice(2).every(w => w.steer === 0)).toBe(true); // only the front wheels steer
-    // its lamps (#304): dipped headlights once someone drives it, and the brake lights while Space is held
-    expect((await state(page)).activeVehicle.lamps).toMatchObject({ head: 'run', reverse: 'off', hazard: 'off' });
-    await page.keyboard.down('Space');
-    await expect.poll(async () => (await state(page)).activeVehicle.lamps.rear).toBe('full');
-    await page.keyboard.up('Space');
+    // its lamps (#304): dipped headlights once someone drives it, then S (#2866): the brake lights while it brakes the
+    // car, or holds it stopped for physics.drive.reverse-delay, and the reverse lamps once it backs up. Polled often, as
+    // the brake lights may show only for that quarter of a second if the car has all but stopped
+    expect(lamps).toMatchObject({ head: 'run', reverse: 'off', hazard: 'off' });
+    await page.keyboard.down('KeyS');
+    await expect.poll(async () => (await state(page)).activeVehicle.lamps.rear, { intervals: [20] }).toBe('full');
+    await expect.poll(async () => (await state(page)).activeVehicle.lamps.reverse).toBe('full');
+    await page.keyboard.up('KeyS');
     expect(await page.evaluate(() => document.getElementById('gl').getContext('webgl2').getError())).toBe(0);
 
     // Held straight on, the Volvo soon hits something hard enough to dent it: traffic crossing Torget, or the house 30 m past it.
+    // It starts from a stop, as S has just backed it up: in CI's software WebGL the run to the house takes about 90 s.
     await page.keyboard.down('KeyW');
     // At least 0.5, so the bar, which shows the damage rounded, reads 1 or more: a glancing hit can dent it by less.
     await expect
-      .poll(async () => (await state(page)).carDmg, { intervals: [100], timeout: 90_000 }) // inside the test's 240 s, so a miss fails here
+      .poll(async () => (await state(page)).carDmg, { intervals: [100], timeout: 140_000 }) // inside the test's 240 s, so a miss fails here
       .toBeGreaterThanOrEqual(0.5);
     await page.keyboard.up('KeyW');
     await expect(page.locator('#dmg')).not.toHaveAttribute('aria-valuenow', '0');
@@ -1576,9 +1580,9 @@ test.describe('game (index.html)', () => {
     expect((await state(page)).stars).toBeGreaterThanOrEqual(1);
   });
 
-  // Space held from braking, then below, a flick and a drift at speed. Together they ran out of their 180 s on a slow runner,
+  // Space held in a car, then below, a flick and a drift at speed. Together they ran out of their 180 s on a slow runner,
   // so each has a boot of its own. The flick's and the drift's rules have unit tests (cars.test.ts); these check the keys.
-  test('Space held from braking does not jump on getting out', async ({ page }) => {
+  test('Space held in a car does not jump on getting out', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 180 }); // as small and plain as the drift's below
     const errors = watchErrors(page);
     await page.goto('/play/?clouds=off&sunrays=off&veg=low');

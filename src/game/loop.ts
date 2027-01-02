@@ -11,7 +11,7 @@ import type { Petting } from './cat-petting';
 import type { Cat } from './cats';
 import { type Emoting, stepEmote } from './emotes';
 import { CRASH_COOL_S, type Health, impactSpeed, regen, runOverHurt } from './health';
-import type { Input } from './input';
+import { type CarPedals, carPedalsOf, type Input } from './input';
 import type { Swing } from './melee';
 import type { Npc } from './pedestrians';
 import type { Places } from './places';
@@ -58,6 +58,7 @@ import { type ClimbAt, ClimbEnd, type ClimbState, climb, grab } from './sim/ladd
 import { MELEE_MOVES } from './sim/melee';
 import { type Perf, PerfSection } from './sim/perf';
 import type { RideControl, RideIntent } from './sim/riding';
+import { Locomotion } from './sim/vehicle-spec';
 import { type Stamina, StaminaEvent, StaminaUse, stepStamina } from './stamina';
 import type { GameState, ViewState } from './state';
 import type { ThrownRider } from './thrown-rider';
@@ -157,7 +158,7 @@ export interface GameLoopDeps {
   readonly footMoves: FootMoves | null; // a character's own moves on foot (?character=conny, ?character=lillebror); null for the box person's
   groundAt(x: number, z: number): number;
   drive: Fleet['drive'];
-  spaceBrakes: Fleet['spaceBrakes']; // whether Space brakes the car you drive, or slides or hops a bike
+  spaceBrakes: Fleet['spaceBrakes']; // the Space the vehicle you drive gets: a car's as held, for a slide or a soft rear brake; a bike's slides or hops
   updateTraffic: Fleet['updateTraffic'];
   pruneCars(T: Point): void; // takes away the cars left far behind (#70)
   knockedOut(): void;
@@ -311,6 +312,7 @@ export class GameLoop {
   private blinkT = 0;
   private laterLines: string[] = [];
   private nextDraw = -Infinity; // when the next frame is due under a frame-rate cap (ms): a deadline that advances by the interval, so a 75 Hz screen averages 30 fps
+  private readonly pedals: CarPedals = { throttle: 0, burning: false }; // the frame's pedals, reused (carPedalsOf)
   private drawnPaused = false; // while paused: the canvas shows the scene as it is. The menu opening, a resize and redraw() clear it
   private style: Pick<ToonStyle, 'render'> | null = null;
   private unstyled: Pick<ToonStyle, 'render'> | null = null;
@@ -551,8 +553,20 @@ export class GameLoop {
       return;
     }
     this.drawnPaused = false;
-    const mx = game.started ? clamp((keys.right ? 1 : 0) - (keys.left ? 1 : 0) + joy.x, -1, 1) : 0,
-      my = game.started ? clamp((keys.up ? 1 : 0) - (keys.down ? 1 : 0) + joy.y, -1, 1) : 0;
+    // W and S: S brakes a car rolling forward, and at a stop the two are a burnout, Space handed on as held (#2866, #1182)
+    const pcar = game.started && game.inCar ? game.pcar : null, // what you drive, none on foot or before Start
+      pedals = carPedalsOf(
+        this.pedals,
+        game.started && !!keys.up,
+        game.started && !!keys.down,
+        game.started ? joy.y : 0,
+        pcar ? pcar.v : null,
+        !!pcar?.drift, // a slide past sideways reads as backing up: S still wins there, and ends it
+        !!pcar && !pcar.T.twoWheel && pcar.T.locomotion !== Locomotion.WATER, // a bike hops on Space, a hull brakes on it
+      ),
+      burning = pedals.burning,
+      mx = game.started ? clamp((keys.right ? 1 : 0) - (keys.left ? 1 : 0) + joy.x, -1, 1) : 0,
+      my = pedals.throttle;
     // where the frame's real time becomes the game's time (game.clockS, the day, every rule): a time scale goes here, once
     const steps = this.clock.advance(frameS);
     for (let n = steps; n > 0; n--) {
@@ -576,7 +590,7 @@ export class GameLoop {
       this.lap(PerfSection.CROWD_MESHES); // the crowd's meshes are most of what is remembered
       const atMs = stepTimeMs(now, n - 1, this.clock.alpha);
       for (const update of this.stepStarts) update(atMs); // booked with the step's first lap
-      this.step(STEP_S, mx, my);
+      this.step(STEP_S, mx, my, burning);
     }
     this.drawFrame(now, dt, steps * STEP_S);
     g.perf.endFrame(steps);
@@ -615,7 +629,7 @@ export class GameLoop {
   }
 
   /** One fixed step of the game's rules: the clock, health, you, the traffic, the people, the cats and the police. */
-  private step(dt: number, mx: number, my: number) {
+  private step(dt: number, mx: number, my: number, burning: boolean) {
     const g = this.g,
       {
         game,
@@ -665,7 +679,7 @@ export class GameLoop {
       this.crouchK = 0; // and drawn up, so you get out standing
       this.swimK = 0; // and out of the water
       const c = game.pcar; // a hard crash in drive() can throw you off the bike (thrown-rider.ts): game.pcar is null after it
-      g.drive(c, my, mx, g.spaceBrakes(c, !!keys.brake, mx), dt, true); // on the motocross Space slides or hops (cars.ts)
+      g.drive(c, my, mx, g.spaceBrakes(c, !!keys.brake || burning, mx), dt, true); // S brakes a car; on the motocross Space slides or hops (cars.ts)
       ride(player, c);
       player.emote = null;
       standUp(g.knockdown);
@@ -838,7 +852,7 @@ export class GameLoop {
       this.steady = nearTower && aloft && !Number.isNaN(this.worldYBefore);
       const wetNow = player.floor === 0 && g.inWater(player.x, player.z); // after this step's move: take-off and wading depth follow where the player stands now
       this.wetNow = wetNow;
-      hop(player, dt, input.jump && !wetNow, how); // on foot, Space and the touch Brake button jump, unless a move took the press
+      hop(player, dt, input.jump && !wetNow, how); // on foot, Space and the touch Jump button jump, unless a move took the press
       const standing = player.y === player.floor;
       if (dive.active) this.diveStep(standing, takesOff, wetNow);
       else if (boardM > 0 && !standing) this.fellOffBoard = !this.pressTaken; // stepped off without a jump: a plain fall

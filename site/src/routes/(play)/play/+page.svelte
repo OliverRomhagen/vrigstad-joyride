@@ -3,6 +3,7 @@
 // and src/game/main.ts starts in the browser, finding the page's elements by id. Its styles are global.
 import { onMount } from 'svelte';
 import { tabTitle } from '#lib/site';
+import { SpaceButtonLabel } from '#game/ui/pad-labels';
 import { showSetupFailure } from '#game/ui/setup-failure';
 import './game.css';
 
@@ -55,7 +56,7 @@ const markEarlyTap = (e: MouseEvent & { currentTarget: HTMLButtonElement }) => {
     <div id="bl"><div id="joy" hidden><div id="knob"></div></div></div>
     <div id="br">
       <div id="speed" class="plate" hidden><em id="carname"></em><b id="kmh">0</b><span>km/h</span><div id="dmg" class="meter" role="meter" aria-label="Car damage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span>Damage</span><i><b></b></i></div></div>
-      <div id="pad" hidden><button type="button" id="p-brake">Brake</button><button type="button" id="p-down" hidden>Down</button><button type="button" id="p-act">Use</button><button type="button" id="p-crouch" aria-pressed="false" hidden>Crouch</button><button type="button" id="p-view" hidden>View</button><button type="button" id="p-limiter" hidden>Limiter</button><button type="button" id="p-hop" hidden>Hop</button><button type="button" id="p-cloak" hidden>Cloak</button></div>
+      <div id="pad" hidden><button type="button" id="p-brake">{SpaceButtonLabel.JUMP}</button><button type="button" id="p-down" hidden>Down</button><button type="button" id="p-act">Use</button><button type="button" id="p-crouch" aria-pressed="false" hidden>Crouch</button><button type="button" id="p-view" hidden>View</button><button type="button" id="p-limiter" hidden>Limiter</button><button type="button" id="p-hop" hidden>Hop</button><button type="button" id="p-cloak" hidden>Cloak</button></div>
     </div>
   </div>
   <div id="prompt" class="plate" hidden></div>
@@ -104,8 +105,9 @@ const markEarlyTap = (e: MouseEvent & { currentTarget: HTMLButtonElement }) => {
       <dl>
         <dt>Move / drive</dt><dd>W A S D or arrow keys. On a phone, the left stick.</dd>
         <dt>Steal / get out</dt><dd>E (or the Use button)</dd>
-        <dt>Sprint / jump</dt><dd>Shift and Space on foot. In a car, Space brakes.</dd>
-        <dt>Drift</dt><dd>Space and steer at speed. Steer the other way a little to keep the slide going until the sparks turn blue or orange, then let go for a boost</dd>
+        <dt>Sprint / jump</dt><dd>Shift and Space on foot. On a phone, the Jump button.</dd>
+        <dt>Brake / reverse</dt><dd>S in a car, held at a stop to back up. On a phone, pull the stick back.</dd>
+        <dt>Drift</dt><dd>Space and steer at speed: the handbrake. Steer the other way a little to keep the slide going until the sparks turn blue or orange, then let go for a boost. On a phone, the Drift button.</dd>
         <dt>Shove / kick</dt><dd>Click or X, right button or C, with nothing in your hands. On a phone, the Shove and Kick buttons.</dd>
         <dt>Look around</dt><dd>Move the mouse. On a phone, drag the view.</dd>
         <dt>Pause / settings</dt><dd>Esc, or the Menu button</dd>
