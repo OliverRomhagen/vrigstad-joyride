@@ -209,7 +209,13 @@ describe('the hold, stow and give commands', () => {
   // you, on foot with empty pockets; `drawn` lists the item the HUD was told changed, each time it was
   function rig(riding = false) {
     const { items, inv } = world();
-    const who = { ride: riding ? ridden() : null, inventory: inv },
+    const who = {
+        ride: riding ? ridden() : null,
+        get inCar() {
+          return !!this.ride; // what they ride here is a car
+        },
+        inventory: inv,
+      },
       commands = new Commands();
     const drawn: string[] = [];
     registerInventoryCommands(commands, items, who, id => void drawn.push(id));
@@ -263,6 +269,16 @@ describe('the hold, stow and give commands', () => {
     expect(c.inv.held).toBeNull();
   });
 
+  it('hold refuses anything on a horse, even what stays in your hands in a car: both hands are on the reins', () => {
+    const c = rig();
+    c.items.register({ id: 'pistol', name: 'Pistol', kind: ItemKind.TOOL, holdable: true, keptInCar: true });
+    c.run('give pistol');
+    Object.defineProperty(c.who, 'inCar', { get: () => false }); // what they ride is a horse
+    c.who.ride = ridden();
+    expect(c.run('hold pistol')).toMatchObject({ ok: false, code: 'riding' });
+    expect(c.inv.held).toBeNull();
+  });
+
   it('hold takes out what stays in your hands in a car while you drive', () => {
     const c = rig();
     c.items.register({ id: 'pistol', name: 'Pistol', kind: ItemKind.TOOL, holdable: true, keptInCar: true });
@@ -281,7 +297,7 @@ describe('the hold, stow and give commands', () => {
   it('hold and stow are for players, give only for dev mode', () => {
     const { items, inv } = world();
     const commands = new Commands({ allowed: access => access === 'player' });
-    registerInventoryCommands(commands, items, { ride: null, inventory: inv }, () => {});
+    registerInventoryCommands(commands, items, { ride: null, inCar: false, inventory: inv }, () => {});
     expect(commands.execute('give shovel', 'test')).toMatchObject({ ok: false, code: 'not-allowed' });
     expect(commands.execute('stow', 'test')).toMatchObject({ ok: false, code: 'nothing-held' });
   });

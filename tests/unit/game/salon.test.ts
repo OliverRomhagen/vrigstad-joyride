@@ -197,9 +197,10 @@ describe('the barber chair', () => {
 });
 
 describe('go frisor', () => {
+  const OFF_FIRST = 'Get off the horse first.'; // what Actions.offFirst says on a horse
   const spot = (t: GoTarget) => (typeof t === 'function' ? t() : t);
   it('takes you on foot behind the barber chair, facing the mirror', () => {
-    const target = salonGoTarget({ ride: null });
+    const target = salonGoTarget({ ride: null }, () => OFF_FIRST);
     expect(spot(target)).toMatchObject({
       ...salonPoint(CHAIR_BEHIND.u, CHAIR_BEHIND.v),
       h: SALON_FACING_BACK,
@@ -208,8 +209,8 @@ describe('go frisor', () => {
 
   it('refuses on a ride, which could not get back out of the room', () => {
     const game: { ride: object | null } = { ride: {} },
-      target = salonGoTarget(game);
-    expect(spot(target)).toMatchObject({ ok: false, code: GO_REFUSAL.IN_CAR });
+      target = salonGoTarget(game, () => OFF_FIRST);
+    expect(spot(target)).toMatchObject({ ok: false, code: GO_REFUSAL.IN_CAR, text: OFF_FIRST });
     game.ride = null; // read as it runs, not when the commands were made
     expect(spot(target)).toMatchObject({ name: 'the barber chair in the salon on Torget' });
   });
