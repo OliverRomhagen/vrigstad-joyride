@@ -152,6 +152,7 @@ export interface WitnessCounts {
 
 const _you = newSightTarget(),
   _blastAt = newSightTarget(), // where the last blast went off: blast's, and its victims'
+  _deedAt = newSightTarget(), // deedAt's spot
   _eye = newEye(),
   _senses = { ...PEDESTRIAN };
 
@@ -218,6 +219,19 @@ export class WitnessLab {
    */
   deed(kind: DeedKind, heard = true): boolean {
     return this.raise(kind, heard, this.g.you(_you), 0, false);
+  }
+
+  /**
+   * You did a deed of `kind` at (x, z), not where you stand, such as glass a throw or the hook broke: those near it sense
+   * it there, heard as its kind is. True when anyone saw or heard it.
+   */
+  deedAt(kind: DeedKind, x: number, z: number): boolean {
+    const at = _deedAt;
+    at.x = x;
+    at.z = z;
+    at.baseY = this.g.groundAt(x, z);
+    at.pose = SightPose.STANDING;
+    return this.raise(kind, true, at, 0, false);
   }
 
   /**

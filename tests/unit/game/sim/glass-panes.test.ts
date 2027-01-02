@@ -120,7 +120,7 @@ describe('the glass', () => {
       broke: string[] = [],
       mended: string[] = [],
       sounds: number[] = [],
-      vandalised = { n: 0 },
+      vandalised = { n: 0, x: Number.NaN, z: Number.NaN },
       cars: ReturnType<typeof car>[] = [];
     let nowS = 0;
     const glass = new Glass(
@@ -135,8 +135,10 @@ describe('the glass', () => {
         broke: p => broke.push(p.id),
         mended: p => mended.push(p.id),
         sounded: (_x, _y, _z, hardness) => sounds.push(hardness),
-        vandalised: () => {
+        vandalised: (x, z) => {
           vandalised.n++;
+          vandalised.x = x;
+          vandalised.z = z;
         },
         cars: () => cars,
       },
@@ -228,6 +230,9 @@ describe('the glass', () => {
     const { glass, vandalised, y } = setup();
     expect(glass.shot(0, y, 3, 0, y, -3, false)).toBe('osm:node/1');
     expect(vandalised.n).toBe(1);
+    // where the pane broke, the middle panel at the shelter's back, not where it was thrown from
+    expect(vandalised.x).toBeCloseTo(0, 1);
+    expect(Math.abs(vandalised.z)).toBeLessThan(1);
     expect(glass.shot(3, y, -0.3, -3, y, -0.3, true)).toBe('osm:node/1'); // a gun's, through the ends
     expect(vandalised.n).toBe(1);
   });

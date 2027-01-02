@@ -102,6 +102,15 @@ describe('the witnesses lab', () => {
     expect(declined.some(n => witnessing(n.witness))).toBe(true);
   });
 
+  it('glass a throw broke far off is a deed there: someone by the shelter sees it, not someone by you', () => {
+    const byYou = person(0, -5, Math.PI), // 5 m north of you, looking at you, back to the shelter
+      byShelter = person(40, -5, Math.PI), // 5 m north of the shelter, 40 m east, looking at it
+      w = world([byYou, byShelter]);
+    expect(w.lab.deedAt(DeedKind.VANDALISM, 40, 0)).toBe(true);
+    expect(witnessing(byShelter.witness)).toBe(true);
+    expect(witnessing(byYou.witness)).toBe(false);
+  });
+
   it('a car through a shelter’s glass over several steps is one deed, and one star', () => {
     const npcs = Array.from({ length: 12 }, (_, i) => {
         const a = (i / 12) * 2 * Math.PI;

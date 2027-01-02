@@ -391,9 +391,10 @@ export interface GlassDeps {
    * your swing, your car, or something you threw or swung out (a throw, the hook) broke glass: public property, a
    * crime for whoever sees or hears it (DeedKind.VANDALISM). Called once for the panes one hit broke together; the
    * witnesses count panes broken within 6 m and 2 s of each other as one deed (Deeds.raise). Not for a gun's shot,
-   * which is a crime of its own already (DeedKind.SHOT)
+   * which is a crime of its own already (DeedKind.SHOT). (x, z) is the broken panes' middle: a throw or the hook can
+   * break glass far from you, and it is heard there
    */
-  vandalised(): void;
+  vandalised(x: number, z: number): void;
   /** every car in the village, parked, in traffic or yours: a pane waits to come back while one stands in its shelter */
   cars(): readonly CarBody[];
 }
@@ -627,7 +628,7 @@ export class Glass {
       sz += f.z;
       n++;
     }
-    if (n && cause !== BreakCause.SHOT) g.vandalised();
+    if (n && cause !== BreakCause.SHOT) g.vandalised(sx / n, sz / n);
     if (n) g.sounded(sx / n, sy / n, sz / n, Math.min(1, hardness + (n > 1 ? GLASS_HARDNESS.MORE_PANES : 0)));
   }
 }
