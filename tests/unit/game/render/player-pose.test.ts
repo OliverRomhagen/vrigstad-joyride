@@ -166,6 +166,25 @@ describe('getting on the motocross mid-pet', () => {
   });
 });
 
+describe('reaching while hugging', () => {
+  it('keeps the right elbow at least as bent as the smaller of the hug and the reach, halfway between them', async () => {
+    const { newPetDrawn } = await import('#game/render/petting'),
+      target = new THREE.Vector3(0.2, 1.3, -0.25),
+      bend = (w: number) => {
+        const m = playerPerson(),
+          pose = new PlayerPose(m, FULL_MOTION),
+          d = newPetDrawn();
+        d.cradle = 1; // a full hug bends the right elbow too: the blend must start from there, not from straight
+        pose.pet(d, 0);
+        pose.reach(target, w);
+        return m.forearms![1]!.rotation.x;
+      },
+      hug = bend(0),
+      reach = bend(1);
+    expect(bend(0.5)).toBeGreaterThanOrEqual(Math.min(hug, reach) - 1e-6);
+  });
+});
+
 describe('hugging your cat', () => {
   it('bends the left arm round the front of the chest, never through it', async () => {
     const { newPetDrawn } = await import('#game/render/petting'),
