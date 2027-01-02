@@ -3,7 +3,7 @@
 import { FurnitureCode, LandUse, ROAD_WIDTH_M, RoadClass, torgetDistance } from '#world/data';
 import { pointInPolygon, vertexCentre } from '#world/polygon';
 import { fnv1a, hash01 } from '#world/random';
-import { busRoadPoint, stopShelter, stopSide } from './bus-stops';
+import { busRoadPoint, shelterBinSpot, stopSide } from './bus-stops';
 import { FURNITURE } from './definitions';
 import {
   byOrder,
@@ -108,7 +108,7 @@ function torgetBenchCandidates(placer: Placer): Candidate[] {
 /**
  * Bus stops: a bench back from the kerb facing the road, and its bin beside it, by the bench's id (for bins.ts to place
  * once the bench stands), on the stop's side (bus-stops.ts). A stop with a mapped shelter has its bench in the shelter,
- * so it gets no bench, but its bin still stands where the bench's would: in `shelterBins`, for bins.ts to place anyway.
+ * so it gets no bench, and its bin stands by the shelter's end (`shelterBinSpot`): in `shelterBins`, for bins.ts to place.
  */
 function busStopCandidates(placer: Placer) {
   const benches: Candidate[] = [];
@@ -140,7 +140,8 @@ function busStopCandidates(placer: Placer) {
       x: bench.x + uz * along,
       z: bench.z - ux * along,
     };
-    if (stopShelter(placer.data, f)) shelterBins.push(bin);
+    const byShelter = shelterBinSpot(placer, f);
+    if (byShelter) shelterBins.push({ ...bin, ...byShelter });
     else {
       benches.push(bench);
       binByBench.set(bench.id, bin);
