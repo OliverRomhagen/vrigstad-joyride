@@ -277,6 +277,40 @@ describe('StreetFurniture', () => {
     f.dispose();
   });
 
+  it("draws a shelter's panes apart, hides a broken one, and carries only the unbroken ones when knocked over", () => {
+    const shelter = { ...place('osm:node/1', 'bus-shelter', 10, 0), kind: 'bus-shelter' } as FurniturePlacement,
+      other = { ...place('osm:node/2', 'bus-shelter', 30, 0), kind: 'bus-shelter' } as FurniturePlacement,
+      f = new StreetFurniture([shelter, other], { groundAt: () => 0 }),
+      panes = f.meshes.find(m => m.name === 'furniture:bus-shelter:panes')!,
+      m = new THREE.Matrix4(),
+      scale = new THREE.Vector3(),
+      size = (i: number) => {
+        panes.getMatrixAt(i, m);
+        return scale.setFromMatrixScale(m).length();
+      },
+      drawn = (from: number) => [0, 1, 2, 3, 4].map(k => size(from + k) > 0);
+    expect(panes.count).toBe(10); // each: the back's three panels and the two ends
+    expect(f.setPaneBroken(shelter.id, 1, true)).toBe(true); // the back's middle panel
+    expect(drawn(0)).toEqual([true, false, true, true, true]);
+    expect(f.setPaneBroken(other.id, 4, true)).toBe(true); // the other's right end, in its own slots
+    expect(drawn(5)).toEqual([true, true, true, true, false]);
+    expect(f.setPaneBroken(shelter.id, 5, true)).toBe(false); // it has no sixth
+    const knocked = f.detach(shelter)!;
+    expect(knocked.children).toHaveLength(5); // its body and the four panes left
+    expect(drawn(0)).toEqual([false, false, false, false, false]); // gone from the batch with it
+    expect(drawn(5)).toEqual([true, true, true, true, false]); // the other stays
+    f.setPaneBroken(shelter.id, 3, true); // broken while it lies there: gone from it too
+    expect(knocked.children).toHaveLength(4);
+    f.setPaneBroken(shelter.id, 1, false); // mended while it lies there: back on it at once, where it lies
+    expect(knocked.children).toHaveLength(5);
+    f.setPaneBroken(shelter.id, 1, false); // mended twice: still one pane
+    expect(knocked.children).toHaveLength(5);
+    expect(drawn(0)).toEqual([false, false, false, false, false]); // and not in the batch while it lies there
+    f.reattach(shelter);
+    expect(drawn(0)).toEqual([true, true, true, false, true]);
+    f.dispose();
+  });
+
   it('takes what is still detached out of the scene when it is disposed', () => {
     const f = new StreetFurniture(placements, { groundAt: () => 0 }),
       scene = new THREE.Scene(),

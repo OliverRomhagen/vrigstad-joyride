@@ -48,6 +48,9 @@ const CROUCH_PACE = 0.45;
  * behind a bale (sim/obstacles.ts, 0.9 m) that a bot's sight of your chest goes into the straw
  */
 export const CROUCH_DROP_M = 0.6;
+/** how high above the ground others look for you (m): `liftM`, what you stand on or jump, less your crouch */
+export const seenLiftM = (liftM: number, you: Pick<PlayerState, 'crouched'>) =>
+  liftM - (you.crouched ? CROUCH_DROP_M : 0);
 const MOVE_MIN = 0.08; // keys or stick below this much don't move you
 const TURN_K = 12; // how fast you turn to face where you walk (1/s)
 const STRIDE_K = 2.1,

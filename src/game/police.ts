@@ -139,7 +139,7 @@ export interface WantedSight {
   noises?: Pick<Noises, 'clearestHeard' | 'newestSerial'>;
   /** the road or terrain at (x, z) (m): what a police car's eye and you stand on */
   groundAt(x: number, z: number): number;
-  /** how high above that ground you are (m): on a roof or in the air on foot, a car's jump when you drive */
+  /** how high above that ground you are (m): on a roof or in the air on foot, a car's jump when you drive; crouched, less your crouch */
   readonly targetLift: number;
 }
 
@@ -406,8 +406,9 @@ export class Wanted {
 
   /** One frame: tops up the police to one working car per star (a wreck is out of the chase), chases `target` (you, or the car you drive) and decides whether you got away or got caught.
    *  `onRoof`: you're up on a roof (#1526), out of their reach, so they wait under you and can't catch you until you come down.
+   *  `atDoor` (#2946): `target` is the door of the room you're in, passed with `onRoof` so they can't catch you through its wall.
    *  Returns whether you were wanted at the start of the frame. */
-  update(dt: number, target: Point, speed: number, onFoot = false, onRoof = false): boolean {
+  update(dt: number, target: Point, speed: number, onFoot = false, onRoof = false, atDoor = false): boolean {
     this.driveOff(dt, target);
     this.follow(dt, target);
     if (this.callIn) this.tellWhere(target);
@@ -429,7 +430,7 @@ export class Wanted {
       // where it believes you are; fooled by a decoy, it steers for that instead, but brakes for you as ever, its eyes
       // keep working, and you're as far from it as you really are
       const seen = this.aim(p, dt, target, speed, light, onFoot),
-        d = this.chase(p, dt, target, speed, onFoot, fooled ? this.decoy : seen, !fooled && seen === target);
+        d = this.chase(p, dt, target, speed, onFoot, fooled ? this.decoy : seen, !fooled && seen === target, atDoor);
       if (outOfChase(p)) continue;
       md = Math.min(md, d);
       if (seen === target) bustMd = Math.min(bustMd, d);
@@ -671,9 +672,19 @@ export class Wanted {
   /**
    * Drives one police car towards the target, moving at `tv` (m/s), or towards `aim` (where it believes you are: your
    * last known position, or a decoy), which it treats as someone standing still on foot, while still braking for the
-   * target; returns its distance from the target (m). `seen`: it has you in sight (aim is you).
+   * target; returns its distance from the target (m). `seen`: it has you in sight (aim is you). `atDoor`: the target is a
+   * door with a house wall behind it (#2946), so it brakes early for it too.
    */
-  private chase(c: PoliceCar, dt: number, T: Point, tv: number, onFoot: boolean, aim: Point = T, seen = aim === T) {
+  private chase(
+    c: PoliceCar,
+    dt: number,
+    T: Point,
+    tv: number,
+    onFoot: boolean,
+    aim: Point,
+    seen: boolean,
+    atDoor: boolean,
+  ) {
     const d = Math.hypot(T.x - c.x, T.z - c.z),
       fooled = aim !== T,
       ad = Math.hypot(aim.x - c.x, aim.z - c.z);
@@ -696,10 +707,11 @@ export class Wanted {
     let throttle = thr,
       brake = false;
     if (!reversing) {
-      // for you, and, fooled (aiming where it believes you are, or at a decoy), for that spot as for someone standing
-      // still on foot
+      // for you, and, fooled (aiming where it believes you are, or at a decoy) or at a door, for that spot as for someone
+      // standing still on foot
       const stop =
-        this.stopping(c, d, tv, onFoot, !fooled && thr === 1) ?? (fooled ? this.stopping(c, ad, 0, true) : null);
+        this.stopping(c, d, tv, onFoot, !fooled && thr === 1) ??
+        (fooled || atDoor ? this.stopping(c, ad, 0, true) : null);
       if (stop !== null) {
         brake = stop;
         throttle = 0;

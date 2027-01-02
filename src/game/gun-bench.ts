@@ -122,7 +122,7 @@ const MUZZLES: Readonly<Record<GunMuzzle, PartInfo>> = {
   [GunMuzzle.NONE]: { name: 'Bare muzzle', help: '' },
   [GunMuzzle.SUPPRESSOR]: {
     name: 'Suppressor',
-    help: 'Nobody hears the shot, but it flies slower. Fits a single barrel',
+    help: 'Heard only close by, but flies and fires slower. Fits a single barrel',
   },
 };
 const PARTS = {

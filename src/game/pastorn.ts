@@ -19,7 +19,6 @@ import { CHARACTERS, NamedCharacter } from './characters';
 import { command } from './command-args';
 import type { Commands, Outcome } from './commands';
 import { refuse } from './commands';
-import { newMemory } from './dialogue/conversation';
 import { PASTORN_TALK } from './dialogue/pastorn';
 import type { Talker, Talks } from './dialogue/talks';
 import { INTERACTION_RANK, INTERACTION_REFUSAL, type Interaction, PromptNoteKind } from './interactions';
@@ -142,8 +141,6 @@ export class Pastorn implements Talker {
   readonly name = CHARACTERS[NamedCharacter.PASTORN].name;
   /** where she is now: read, never written, by what draws her */
   readonly pose: PastornAt = { x: PASTORN_HOME.x, z: PASTORN_HOME.z, h: PASTORN_HOME_H };
-  /** what she remembers of you */
-  readonly memory = newMemory();
   private readonly g: PastornDeps;
   private strollS = 0; // her own clock (s): stops while you talk
   private stay = -1; // which stay is planned

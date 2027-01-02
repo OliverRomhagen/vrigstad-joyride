@@ -109,13 +109,18 @@ const UNDERS: Record<GunUnder, { readonly spreadK: number }> = {
 
 /**
  * What a muzzle part multiplies: the speed, as the suppressor's gas, held back to quiet the shot, pushes the bullet less
- * (a moose rifle's 912 m/s to about 730, which drops it a hand's width more at 150 m). `fits` lists the only barrels
+ * (a moose rifle's 912 m/s to about 730, which drops it a hand's width more at 150 m), and the beat, slower to fire
+ * again. `fits` lists the only barrels
  * it screws onto: one bore, not two or six, nor the pea shower's open spout.
  */
-const MUZZLES: Record<GunMuzzle, { readonly speedK: number; readonly fits?: readonly GunBarrel[] }> = {
-  [GunMuzzle.NONE]: { speedK: 1 },
+const MUZZLES: Record<
+  GunMuzzle,
+  { readonly speedK: number; readonly beatK: number; readonly fits?: readonly GunBarrel[] }
+> = {
+  [GunMuzzle.NONE]: { speedK: 1, beatK: 1 },
   [GunMuzzle.SUPPRESSOR]: {
     speedK: 0.8,
+    beatK: 1.3,
     fits: [GunBarrel.SHORT, GunBarrel.LONG, GunBarrel.SPRING, GunBarrel.VENT_RIB, GunBarrel.CARBINE],
   },
 };
@@ -133,7 +138,7 @@ const SPEED_MIN_MS = 8,
   // a pull's push over its beat: the minigun's 525 fits; rotary on gasol would be an automatic moose rifle without it
   PUSH_PER_S_MAX_NS = 600,
   BEAT_MIN_S = 0.03, // the minigun's
-  BEAT_MAX_S = 2, // just over Tysta Tora's 1.8
+  BEAT_MAX_S = 2, // of the gun itself: a muzzle part's share comes on top
   SPREAD_MAX_RAD = 0.12; // just over the double barrel on Skroten (0.1125)
 
 /** m: a rain splits this near a person or a car (Weapon.scatterNearM in shots.ts) */
@@ -216,7 +221,7 @@ export function gunStats(build: GunBuild): GunResult {
   // BURST_GAP_S apart, so a burst feed is held a little under the cap. The beat is rounded up, so its step only ever
   // makes it longer and can't take the gun back over the cap; the tolerance keeps a default build's product (0.2 × 3.5)
   // from rounding a step up for its last binary digit
-  const beatS = clamp(
+  const bareBeatS = clamp(
     Math.ceil(
       Math.max(body.beatS * barrel.beatK * power.beatK, (blotPushOf(radiusM) * blotsPerPull) / PUSH_PER_S_MAX_NS) *
         BEAT_STEPS_PER_S -
@@ -225,6 +230,8 @@ export function gunStats(build: GunBuild): GunResult {
     BEAT_MIN_S,
     BEAT_MAX_S,
   );
+  // the muzzle after the caps, as with the speed: a suppressor slows any gun's fire by the same share
+  const beatS = onStep(bareBeatS * muzzle.beatK, BEAT_STEPS_PER_S);
 
   return {
     stats: {

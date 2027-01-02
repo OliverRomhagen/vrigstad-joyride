@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Outcome } from '#game/commands';
 import { Fact, type TalkStep } from '#game/dialogue/conversation';
+import { TalkMemories } from '#game/dialogue/memories';
 import { Talks } from '#game/dialogue/talks';
 import {
   PASTORN_BODY_R_M,
@@ -14,8 +15,14 @@ import {
 import { CHURCH, landmarkPoint } from '#world/landmarks';
 import { wrap } from '#world/math';
 
-/** a Pastorn with you standing where `you` is, and what she showed and said */
-function setup() {
+/** localStorage as a map, which outlives the page's objects as the real one does a reload */
+function storage() {
+  const data = new Map<string, string>();
+  return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
+}
+
+/** a Pastorn with you standing where `you` is, and what she showed and said; `saved` is where her memory of you is */
+function setup(saved = storage()) {
   const you = { x: PASTORN_HOME.x, z: PASTORN_HOME.z - 2 },
     shown: (TalkStep | null)[] = [],
     said: string[] = [];
@@ -25,6 +32,7 @@ function setup() {
     inside = false,
     down = false;
   const talks = new Talks({
+    memories: new TalkMemories(() => saved),
     facts: { [Fact.NIGHT]: () => false, [Fact.STARS]: () => 0 },
     speech: {
       say: (_s, line) => {
@@ -121,6 +129,19 @@ describe('Pastorn', () => {
     expect(shown.at(-1)?.answers).toHaveLength(3);
     expect(p.node).toBe('greet.first');
     expect(p.interaction.offer()).toBeNull(); // talking already
+  });
+
+  it('remembers after a reload that you have met and what you asked', () => {
+    const saved = storage(),
+      first = setup(saved);
+    first.p.start();
+    first.talks.answer(2); // "Har pastorn tappat nåt?" → bible
+    first.talks.answer(1); // "Ska ja leta åt pastorn?" sets asked-bible
+    const again = setup(saved);
+    again.p.start();
+    expect(again.p.node).toBe('greet.again');
+    again.talks.answer(2);
+    expect(again.said.at(-1)).toBe('pastorn.bible.still-lost');
   });
 
   it('answers until a line with nothing to answer, which ends it', () => {

@@ -19,6 +19,7 @@ import {
   ALARMED_S,
   CALL_DROP_M,
   CALL_SPREAD,
+  callsAbout,
   canWitness,
   DEED_MAX_S,
   DEED_SAME_S,
@@ -82,10 +83,11 @@ describe('sensing a deed', () => {
     expect(senseDeed(lookingNorth(), walker, DeedKind.SHOT, doerAt(0, 50), 1, open, noHouses)).toBe(Sensing.HEARD);
   });
 
-  it('hears no silent shot (a suppressed gun) behind its back, yet sees one in front of it', () => {
-    expect(senseDeed(lookingNorth(), walker, DeedKind.SHOT, doerAt(0, 50), 1, open, noHouses, false)).toBe(
-      Sensing.NOTHING,
-    );
+  it('hears a quiet shot (a suppressed gun) only within a quarter of a loud one’s reach, yet sees one further off', () => {
+    const quiet = (z: number) =>
+      senseDeed(lookingNorth(), walker, DeedKind.SHOT, doerAt(0, z), 1, open, noHouses, false);
+    expect(quiet(14)).toBe(Sensing.HEARD);
+    expect(quiet(16)).toBe(Sensing.NOTHING);
     expect(senseDeed(lookingNorth(), walker, DeedKind.SHOT, doerAt(0, -20), 1, open, noHouses, false)).toBe(
       Sensing.SAW,
     );
@@ -115,7 +117,7 @@ describe('sensing a deed', () => {
   it('reaches as far as sight for a theft, and as far as the shot carries for a shot', () => {
     expect(senseReachM(walker, DeedKind.CAR_TAKEN)).toBe(35);
     expect(senseReachM(walker, DeedKind.SHOT)).toBe(60);
-    expect(senseReachM(walker, DeedKind.SHOT, false)).toBe(35); // a silent shot: only as far as sight
+    expect(senseReachM(walker, DeedKind.SHOT, false)).toBe(35); // a quiet shot: no further than sight
   });
 });
 
@@ -330,6 +332,43 @@ describe('a witness', () => {
       return scared;
     };
     expect(split()).toBe(split());
+  });
+});
+
+describe('a deed some shrug off (#3057)', () => {
+  it('leaves the crimes nobody shrugs off as they were: everyone whose nerve holds calls, with no roll for it', () => {
+    for (const kind of [DeedKind.CAR_TAKEN, DeedKind.KNOCK_DOWN, DeedKind.SHOT]) {
+      expect(DEED_SPECS[kind].callShare).toBe(1);
+      let rolls = 0;
+      const roll = () => {
+        rolls++;
+        return 0.99;
+      };
+      expect(callsAbout(kind, roll)).toBe(true);
+      expect(rolls).toBe(0); // the witnesses' stream is read as before
+    }
+  });
+
+  it('has about a third of those who saw smashed glass, nerve held, call it in, on the seeded stream', () => {
+    const roll = makeRnd(34),
+      n = 2000;
+    let calls = 0;
+    for (let i = 0; i < n; i++) if (callsAbout(DeedKind.VANDALISM, roll)) calls++;
+    expect(calls / n).toBeCloseTo(DEED_SPECS[DeedKind.VANDALISM].callShare, 1);
+    expect(DEED_SPECS[DeedKind.VANDALISM].callShare).toBeLessThan(1);
+  });
+
+  it('lets one who shrugs it off go back to what they did, calling nobody', () => {
+    const deed = new Deeds().raise(DeedKind.VANDALISM, doerAt(0, 0)).deed,
+      w = newWitness();
+    startSaw(w, deed, 0, 0);
+    // nerve 0.99 holds, then the call roll 0.99 is over the share: they let it be
+    expect(runUntilChange(w, deed, () => 0.99)).toBe(WitnessStep.DECLINED);
+    expect(w.mode).toBe(WitnessMode.NONE);
+    expect(witnessing(w)).toBe(false);
+    const caller = newWitness();
+    startSaw(caller, deed, 0, 0);
+    expect(runUntilChange(caller, deed, () => 0.2)).toBe(WitnessStep.CALLING); // 0.2 under both the nerve and the share
   });
 });
 

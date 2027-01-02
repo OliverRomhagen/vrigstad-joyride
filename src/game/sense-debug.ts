@@ -150,6 +150,8 @@ export interface SenseDebugDeps {
   readonly patrols: readonly { car: Watcher; mode: PoliceMode }[];
   /** you, as the senses look at you */
   you(out: SightTarget): SightTarget;
+  /** how much higher or lower the police look for you than anyone else does (m): less your crouch, while you crouch */
+  readonly policeLiftM: number;
   /** how lit the ground at (x, z) is, 0 dark … 1 day (light-at.ts) */
   lightAt(x: number, z: number): number;
   /** how dark it is, lightLevel's 0 day … 1 full dark: at night a police car's beam lights you */
@@ -188,6 +190,7 @@ export class SenseDebug {
   private castingCells = false;
   private readonly eye = newEye();
   private readonly target = newSightTarget();
+  private readonly policeTarget = newSightTarget();
   private readonly fans = Array.from({ length: POLICE_FANS }, () => newCellCast(POLICE_RAYS, POLICE_CELLS));
   private readonly pickedCells = newCellCast(PICKED_RAYS, PICKED_CELLS);
   /** how lit (x, z) is to a police car at `this.eye`, its beam included at night; and to anyone else */
@@ -310,7 +313,7 @@ export class SenseDebug {
     const light = policeLightAt(car, target.x, target.z, youLight, g.dark);
     if (i < POLICE_FANS) {
       const fan = this.fans[i]!;
-      this.castCells(car, spec, this.policeLight, POLICE_RAYS, fan);
+      this.castCells(car, spec, this.policeLight, POLICE_RAYS, fan, this.g.clearLineFrom(null), g.policeLiftM);
       // a car new to this slot shows only its outline until its cells are cast
       if (fan.of === car) this.drawCells(spec, POLICE_RAYS, POLICE_CELLS, fan, MODE_SHADE[mode]);
     }
@@ -326,9 +329,10 @@ export class SenseDebug {
       this.picked = null;
       return;
     }
-    const { g, eye, target } = this,
+    const { g, eye } = this,
       v = g.view(),
-      spec = this.sensesOf(p);
+      spec = this.sensesOf(p),
+      seen = this.seenBy(p.kind);
     this.eyeOf(p, eye);
     const light = this.lightFor(p, eye, youLight),
       isNew = this.pickedIsNew;
@@ -341,6 +345,7 @@ export class SenseDebug {
       PICKED_RAYS,
       cells,
       this.lineOf(p),
+      p.kind === PickKind.POLICE ? g.policeLiftM : 0,
     );
     if (cells.of === p.it) this.drawCells(spec, PICKED_RAYS, viewCellsPerRay(spec), cells, Shade.SIGHT);
     this.drawCone(eye.x, eye.z, eye.h, spec, light, Shade.SIGHT);
@@ -356,9 +361,9 @@ export class SenseDebug {
         this.hearing,
       );
     v.fan(p.it.x, p.it.z, this.hearing, HEARING_RAYS, true, Shade.HEARING, false);
-    const share = visibleShare(eye, spec, target, light, this.lineOf(p)),
+    const share = visibleShare(eye, spec, seen, light, this.lineOf(p)),
       shade = share >= PLAINLY_SEEN_SHARE ? Shade.CLEAR : share > 0 ? Shade.HEAD : Shade.BLOCKED;
-    v.line(eye.x, eye.y, eye.z, target.x, target.baseY + CHEST_M, target.z, shade);
+    v.line(eye.x, eye.y, eye.z, seen.x, seen.baseY + CHEST_M, seen.z, shade);
     v.cross(p.it.x, eye.y + 0.6, p.it.z, 0.8, Shade.SIGHT);
   }
 
@@ -372,14 +377,15 @@ export class SenseDebug {
     lightAt: (x: number, z: number) => number,
     rays: number,
     out: CellCast,
-    line: ClearLine = this.g.clearLineFrom(null),
+    line: ClearLine,
+    liftM: number,
   ) {
     if (!this.mayCast || (out.of === of && this.frame - out.frame < FAN_EVERY_FRAMES)) return;
     const { g, eye, target } = this;
     this.mayCast = false;
     this.castingCells = true;
     try {
-      viewCells(eye, spec, lightAt, rays, target.pose, line, g.groundAt, out.seen);
+      viewCells(eye, spec, lightAt, rays, target.pose, line, g.groundAt, out.seen, liftM);
     } finally {
       this.castingCells = false;
     }
@@ -420,6 +426,14 @@ export class SenseDebug {
       this.cone[i * 2 + 1] = z - Math.cos(a) * rangeM;
     }
     this.g.view().fan(x, z, this.cone, n, false, shade, false);
+  }
+
+  /** You as a `kind` looks at you: the police look lower while you crouch. */
+  private seenBy(kind: PickKind): Readonly<SightTarget> {
+    if (kind !== PickKind.POLICE) return this.target;
+    const t = Object.assign(this.policeTarget, this.target);
+    t.baseY += this.g.policeLiftM;
+    return t;
   }
 
   /** `p`'s senses: a person's own attentiveness while the witnesses run, otherwise their kind's */
@@ -508,7 +522,9 @@ export class SenseDebug {
           : '  seeing you here plainly counts at once',
       );
     }
-    lines.push(...explainSight(eye, spec, target, light, this.lineOf(p)).map(l => `  ${l}`));
+    if (p.kind === PickKind.POLICE && g.policeLiftM < 0)
+      lines.push(`  you're crouched: it looks ${(-g.policeLiftM).toFixed(1)} m lower`);
+    lines.push(...explainSight(eye, spec, this.seenBy(p.kind), light, this.lineOf(p)).map(l => `  ${l}`));
     const heard = newHeardNoise();
     if (g.noises.clearestHeard(p.it.x, p.it.z, spec.hearScale, NoiseSource.NONE, heard))
       lines.push(

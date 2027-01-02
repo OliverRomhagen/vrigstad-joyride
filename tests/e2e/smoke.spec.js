@@ -344,6 +344,8 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#kmenu')).toBeVisible();
     await page.keyboard.press('Digit3'); // "Hej! Trevligt att träffas."
     await expect.poll(async () => (await state(page)).pastorn.node).toBe('coffee');
+    // and that you've met is saved for the next visit (src/game/dialogue/memories.ts, #3029)
+    expect(await page.evaluate(() => localStorage.getItem('vrigstad-joyride.talks'))).toContain('"met":true');
     await page.keyboard.press('Escape');
     await expect.poll(async () => (await state(page)).pastorn.node).toBeNull();
     await expect(page.locator('#kmenu')).toBeHidden();
@@ -1116,6 +1118,27 @@ test.describe('game (index.html)', () => {
         aiming: true,
       });
     await expect(page.locator('#p-aim')).toHaveAttribute('aria-pressed', 'true');
+    expect(errors).toEqual([]);
+  });
+
+  test("a shot breaks a pane of a bus shelter's glass (#3057)", async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
+    // 6 m south of a shelter, facing it, the Pickadoll in your hands: the PR's playtest spot (#3088)
+    const lines = encodeURIComponent('give pickadoll;weapon pickadoll');
+    await page.goto(`/play/?dev&clouds=off&sunrays=off&veg=low&at=248.8,-100.6,0,0.35&time=12&cycle=off&cmd=${lines}`);
+    await pressStart(page);
+    // a shot meets the glass through Rapier's ray cast, which loads after the page
+    await expect
+      .poll(async () => (await state(page)).pickadoll?.throughPhysics ?? false, { timeout: 60_000 })
+      .toBe(true);
+    await expect.poll(async () => (await state(page)).pickadoll?.weapon).toBe('pickadoll');
+    await frames(page, 3); // the lab waits a frame after Start, and a pull before it is ready is dropped
+    expect((await state(page)).glassBroken).toBe(0);
+    await page.keyboard.down('KeyX');
+    await expect.poll(async () => (await state(page)).pickadoll.fired).toBeGreaterThan(0);
+    await page.keyboard.up('KeyX');
+    await expect.poll(async () => (await state(page)).glassBroken).toBeGreaterThan(0);
     expect(errors).toEqual([]);
   });
 
@@ -2011,6 +2034,33 @@ test.describe('game (index.html)', () => {
     await expect.poll(async () => (await state(page)).kr, { timeout: 60000 }).toBe(100);
     await expect(page.locator('#look')).toBeHidden();
     expect(errors).toEqual([]);
+  });
+
+  test('?mode=pizzeria stands you inside Nya Gondola, on its floor, with its room drawn (#133)', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    await page.goto('/play/?mode=pizzeria&clouds=off&sunrays=off&veg=low'); // no ?dev: a mode is for every player
+    await expectWebGL(page);
+    await pressStart(page);
+    await expect(page.locator('#mode-on')).toHaveText('Pizzeria');
+    // just in from the door (PIZZERIA_ENTRANCE, src/world/pizzeria.ts), on foot, on the room's floor: about 9.38 m,
+    // over ground that lies at about 9.03 m there, so a start on the terrain under it fails
+    await expect
+      .poll(
+        async () => {
+          const s = await state(page);
+          return Math.hypot(s.x + 119.24, s.z + 33.54);
+        },
+        { timeout: 60000 },
+      )
+      .toBeLessThan(0.5);
+    const s = await state(page);
+    expect(s.inCar).toBe(false);
+    expect(s.bridges.groundY).toBeGreaterThan(9.3);
+    // groundY is the floor's wherever you stand in the room, over it or under it (#3014): your own height over it is
+    // what a start on the terrain under the floor, about 0.35 m lower, gives away
+    expect(s.y).toBeGreaterThan(-0.1);
+    expect(errors).toEqual([]); // the room's printed canvas is painted while the page loads: unit tests have no canvas
   });
 
   test('?mode=vattenskoter puts you on the hire jetski on Slättsjön, and it rides off over the lake (#2786)', async ({

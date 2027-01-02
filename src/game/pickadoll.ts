@@ -48,6 +48,7 @@ import { AMMOS, type Ammo, AmmoId, accepts, ammoFor, EffectKind, effectOf, nextA
 import { type BodyKick, bodyRecoil } from './sim/body-recoil';
 import { PERSON_RADIUS_M, pushBodyOut } from './sim/car-body';
 import { damageFighter, FIGHTER, fighterHpLossOf, hpLossOf } from './sim/fighter';
+import type { Glass } from './sim/glass-panes';
 import { GUN_BUILDS, type GunBuild } from './sim/gun-builds';
 import {
   blastShake,
@@ -105,16 +106,19 @@ import {
   firesShot,
   fitWeapon,
   flightPath,
+  flyOnThrough,
   gunAt,
   HitKind,
-  heardAsShot,
   homingOf,
   isAimTarget,
+  isLoudShot,
+  keepShotBefore,
   knockbackOf,
   knocksDown,
   type LyingBody,
   muzzleAboveFeetM,
   newHit,
+  newShotBefore,
   onHead,
   PERSON_TALL_M,
   SHOTS_MAX,
@@ -504,8 +508,8 @@ export interface PickadollDeps {
   noises?: Pick<Noises, 'raise'>; // what NPCs hear (sim/senses.ts): your shots
   /** whether a shot of yours fired now is a crime: not on the range's firing line, nor in the arena (#34). Asked as it leaves */
   shootingIsCrime?(): boolean;
-  /** you fired a gun's shot, a crime for whoever sees it, and for whoever hears it when `heard` (heardAsShot): the witnesses' deed (#34) */
-  shotFired?(heard: boolean): void;
+  /** you fired a gun's shot, a crime for whoever sees or hears it; one that isn't `loud` (isLoudShot) is heard only close by: the witnesses' deed (#34) */
+  shotFired?(loud: boolean): void;
   /**
    * you fired a pull of `weapon`'s trigger, of `ammo`, from (x, y, z) (m) along yaw (from north) and pitch (rad): the
    * others in a multiplayer room see it (lab multiplayer, net/room-shots.ts)
@@ -531,6 +535,13 @@ export interface PickadollDeps {
    * with the shovel in your hands the trigger swings it. Left out, they do nothing there
    */
   readonly melee?: Pick<Melee, 'press'> | null;
+  /**
+   * a bus shelter's glass (#3057): a shot of yours breaks the first pane on its way this step, and the shelter it broke
+   * on stays standing, as does one whose frame a shot meets where a pane is already out. Left out, shots break no glass
+   */
+  readonly glass?: Pick<Glass, 'shot' | 'brokenPaneAt' | 'paneAt'> | null;
+  /** the id of the street furniture that prop i is, null for any other prop: which shelter a shot met (RapierLabState) */
+  propPlacementId?(i: number): string | null;
   /** each weapon's picture for the weapon plate and the wheel (render/weapon-icons.ts); left out, they show icons */
   pictures?: Pick<WeaponIcons, 'now' | 'want' | 'missing'>;
 }
@@ -601,6 +612,8 @@ export class Pickadoll {
   private headshots = 0; // for the test hook
   private punctures = 0; // tyres a shot burst, for the test hook
   private readonly hit = newHit();
+  private glassPlacement: string | null = null; // the shelter whose pane the shot landing now broke on its way, by id
+  private readonly before = newShotBefore(); // a shot as its step began, for one that flies on through a pane's opening
   private readonly lying: LyingBody[] = []; // those on the ground, as the shots meet them (syncLying)
   private readonly lyingPart: SplatBox = { box: null, halfX: 0, halfY: 0, halfZ: 0, topY: 0, isHead: false }; // what a shot paints on one
   private readonly from3: Point3 = { x: 0, y: 0, z: 0 }; // a toy's shot's way this frame, reused
@@ -767,6 +780,7 @@ export class Pickadoll {
       cars: [],
       movers: [],
       boards: [],
+      opening: hit => this.inOpening(hit, true), // the aim arc flies through a shelter's glass, as the throw will
     };
     this.spikeWorld = {
       cars: g.cars,
@@ -1881,8 +1895,19 @@ export class Pickadoll {
         { x, y, z } = s; // where it was when the frame began
       this.world.passCar = s.from;
       this.world.you = !s.isMine && s.hurtsYouHp && !this.g.game.ride ? this.youBody() : null;
-      const step = stepShot(s, dt, this.world, this.hit);
+      keepShotBefore(s, this.before);
+      let step = stepShot(s, dt, this.world, this.hit);
       this.world.you = null; // for this shot alone: a throw's aim arc steps through the same world
+      // your shot through a shelter's glass breaks the pane, along its way this step to where it is or what it hit
+      if (s.isMine && step !== ShotStep.GONE && this.g.glass) {
+        const to = step === ShotStep.HIT ? this.hit : s;
+        this.glassPlacement = this.g.glass.shot(x, y, z, to.x, to.y, to.z, firesShot(gunAt(s.weapon))); // a throw's or the hook's glass is vandalism
+      } else this.glassPlacement = null;
+      // where a shelter's pane is out, broken before or on this step's way, its frame's solid doesn't stop the shot
+      if (step === ShotStep.HIT && this.inOpening(this.hit, false)) {
+        flyOnThrough(s, this.before, this.hit);
+        step = ShotStep.FLYING;
+      }
       // an RC toy's missile's motor, heard while it burns; a bounce cuts it for good, as the motor tumbles
       if (s.burnS !== undefined && !s.isShard)
         this.g.sounds.missile(s, step === ShotStep.FLYING && s.lifeS <= s.burnS && !s.bounced);
@@ -2674,22 +2699,16 @@ export class Pickadoll {
       }
     }
     this.fired++;
-    // a suppressor's shot makes no bang, for you as for anyone: its muffled thud waits on Tysta Tora's sound (#1769)
+    // a suppressor's shot makes no bang, for you as for anyone near: its muffled thud waits on Tysta Tora's sound (#1769)
     if (!('suppressed' in weapon)) this.g.sounds.fired(weapon.id, this.muzzle.x, this.muzzle.y, this.muzzle.z);
     // the others in a room see it (lab multiplayer): as its gun as it comes, not this player's own build. Not a hook,
     // whose line runs from a hand they don't draw
     if (!('hook' in weapon)) this.g.firedShot?.(weapon.id, AMMOS[ammo].id, from.x, from.y, from.z, yaw, pitch);
     if (firesShot(weapon)) {
-      const heard = heardAsShot(weapon);
-      if (heard)
-        this.g.noises?.raise(
-          this.muzzle.x,
-          this.muzzle.z,
-          NOISE_RADIUS_M[NoiseKind.SHOT],
-          NoiseKind.SHOT,
-          NoiseSource.PLAYER,
-        );
-      this.g.shotFired?.(heard);
+      const loud = isLoudShot(weapon),
+        noise = loud ? NoiseKind.SHOT : NoiseKind.QUIET_SHOT;
+      this.g.noises?.raise(this.muzzle.x, this.muzzle.z, NOISE_RADIUS_M[noise], noise, NoiseSource.PLAYER);
+      this.g.shotFired?.(loud);
     }
     // the kick: up, and a little to one side, which side by the last shot's own roll, so it takes nothing from rnd
     const kick = kickOf(weapon),
@@ -2934,6 +2953,21 @@ export class Pickadoll {
     }
   }
 
+  /**
+   * Whether `hit` met a shelter's frame in the opening of a pane that is out (#3057), broken before or on this step's
+   * way, where a shot flies on through (flyOnThrough); with `wholeToo`, or of one still whole, as a throw's aim arc asks,
+   * since the throw breaks it on its way. A car is still stopped by the frame: the car's own test.
+   */
+  private inOpening(hit: ShotHit, wholeToo: boolean) {
+    const { glass, propPlacementId } = this.g;
+    if (hit.kind !== HitKind.PROP || !glass || !propPlacementId) return false;
+    const placementId = propPlacementId(hit.target);
+    return (
+      placementId !== null &&
+      (wholeToo ? glass.paneAt(hit.x, hit.y, hit.z) : glass.brokenPaneAt(hit.x, hit.y, hit.z)) === placementId
+    );
+  }
+
   // what a hit does: its ammo's effects, on who or what it landed on; a weapon with a blast then reaches everyone around it
   private land(s: FlyingShot, hit: ShotHit) {
     const { fx, crowd, rnd } = this.g,
@@ -3055,7 +3089,14 @@ export class Pickadoll {
       // only the round's gun as it comes sets a best: a bench build of it fires from a row of its own (countsForBest)
       const scored = isTarget && s.isMine && this.g.hitTarget(hit.target, hit.x, hit.y, hit.z, s.weapon),
         pushNs = scored ? Math.max(knockbackNs, TARGET_FALL_NS) : knockbackNs;
-      movedProp = !isTarget || scored || fellsTarget(knockbackNs) || !!this.g.physics?.isLoose(hit.target);
+      // a shelter whose pane this shot broke stays standing: the glass took the shot. So does one it met where a pane is
+      // out, whether a shot before broke it or this one did a frame ago: it went through the opening (#3057)
+      const placementId = this.g.propPlacementId?.(hit.target) ?? null,
+        throughGlass =
+          placementId !== null &&
+          (placementId === this.glassPlacement || this.g.glass?.brokenPaneAt(hit.x, hit.y, hit.z) === placementId);
+      movedProp =
+        !throughGlass && (!isTarget || scored || fellsTarget(knockbackNs) || !!this.g.physics?.isLoose(hit.target));
       if (movedProp)
         this.g.physics?.knockProp(
           hit.target,

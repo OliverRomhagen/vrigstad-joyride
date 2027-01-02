@@ -29,9 +29,8 @@ const GOLD = MARK_COLOUR[MarkPurpose.SHOP],
   HIGHLIGHT = '#f8d868'; // the relief's top, catching the light as worn brass does
 
 // What the obverse says: along the top clockwise, and along the foot, as the coin does. Blocks, not glyphs: at the size
-// of the icon only their rhythm shows. The top is filler in the rhythm of the real coin's: the king's name needs the
-// maintainers' go-ahead (#3085)
-const LEGEND_TOP = 'XXXX XXI XXXXXX·XXXXIXXX XXXXXX',
+// of the icon only their rhythm shows. The king's name is the real coin's, with the maintainers' go-ahead (#3085)
+const LEGEND_TOP = 'CARL XVI GUSTAF·SVERIGES KONUNG',
   LEGEND_FOOT = 'FÖR SVERIGE I TIDEN';
 /** how many letters' steps of blank ring part the top's legend from the foot's, at each end */
 const LEGEND_GAP_STEPS = 2;

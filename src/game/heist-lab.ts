@@ -83,7 +83,7 @@ export interface HeistLabDeps {
   readonly speed: number;
   /** on foot, not in a car: running is heard */
   readonly onFoot: boolean;
-  /** how high above the ground you are (m): on a roof or in the air on foot, a car's jump when you drive */
+  /** how high above the ground you are (m): on a roof or in the air on foot, a car's jump when you drive; crouched, less your crouch */
   readonly youLift: number;
   /** inside a safehouse: nobody sees you */
   readonly hidden: boolean;

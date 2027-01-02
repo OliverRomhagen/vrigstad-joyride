@@ -33,6 +33,12 @@ describe('stamina (#92)', () => {
     expect(staminaShare(s)).toBe(1);
   });
 
+  it('lasts 90 m of strokes, so the first warning comes 36 m out', () => {
+    const SWIM_MS = 1.5; // player.ts
+    expect(STAMINA_S * SWIM_MS).toBe(90);
+    expect(STAMINA_S * (1 - TIRED_SHARE) * SWIM_MS).toBeCloseTo(36);
+  });
+
   it('runs down a second a second while you stroke, and slower while you tread', () => {
     expect(run(undefined, 10, StaminaUse.STROKING).s.leftS).toBeCloseTo(STAMINA_S - 10);
     expect(run(undefined, 10, StaminaUse.TREADING).s.leftS).toBeCloseTo(STAMINA_S - 10 * TREAD_SHARE);

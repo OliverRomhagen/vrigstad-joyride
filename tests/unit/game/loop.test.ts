@@ -225,6 +225,30 @@ describe('GameLoop', () => {
     expect(update.mock.lastCall?.[3]).toBe(true);
   });
 
+  it('tells the police only the door of the room you are in, standing still there and out of their catch (#2946)', () => {
+    const update = vi.fn(
+        (_dt: number, _target: unknown, _speed: number, _onFoot: boolean, _onRoof: boolean, _atDoor: boolean) => false,
+      ),
+      door = { x: 7, z: 8 },
+      player = { x: 0, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 3, phase: 0, emote: null },
+      { loop, game, deps } = makeLoop({
+        wanted: { update },
+        doorstep: () => door,
+        cars: [],
+        player,
+      } as unknown as Partial<GameLoopDeps>),
+      step = (loop as unknown as { step(dt: number, mx: number, my: number): void }).step.bind(loop);
+    game.inCar = false;
+    game.ride = null;
+    game.pcar = null;
+    step(STEP_S, 0, 0);
+    expect(update.mock.lastCall?.slice(1)).toEqual([door, 0, false, true, true]);
+    deps.doorstep = () => null; // out through it
+    step(STEP_S, 0, 0);
+    expect(update.mock.lastCall?.[1]).toBe(player);
+    expect(update.mock.lastCall?.slice(3)).toEqual([true, false, false]);
+  });
+
   it('knows when you are up on a high roof, so the police wait under you, until you land off it', () => {
     const update = vi.fn((_dt: number, _target: unknown, _speed: number, _onFoot: boolean, _onRoof: boolean) => false),
       roof = { m: 5 },
