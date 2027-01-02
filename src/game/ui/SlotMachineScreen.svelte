@@ -323,6 +323,9 @@ const focusTile = (i: number) => (el: HTMLElement) => {
 }
 .strip .led.gold {
   margin-left: 0;
+  /* room for the ghost 888, which would otherwise print over INSATS */
+  min-width: calc(3ch + 0.24em);
+  text-align: right;
   color: #ffd23a;
   text-shadow:
     0 0 3px rgba(255, 210, 58, 0.7),
@@ -472,10 +475,18 @@ const focusTile = (i: number) => (el: HTMLElement) => {
     font-size: 18px;
   }
   .crt {
-    min-height: 220px;
+    /* the win table, the reels, VINST and the strip all show; the backdrop scrolls a little where they don't fit */
+    min-height: min-content;
   }
   .cabinet :global(.key) {
     min-height: 44px;
+  }
+}
+/* a narrow phone: the name stands to the left, clear of LÄMNA on the right */
+@media (max-width: 480px) {
+  .topper {
+    justify-content: flex-start;
+    padding-left: 16px;
   }
 }
 /* a phone held sideways: the deck stands beside the tube, not under it */

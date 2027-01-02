@@ -631,6 +631,12 @@ const card = $derived(
     min-height: 44px;
   }
 }
+/* a phone held sideways: lower reels leave VINST clear of the KREDIT strip */
+@media (max-height: 500px) {
+  .reels {
+    min-height: 90px;
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
   /* the strip runs down past the window; each reel's stop swaps it for the result */
   .reel.turning .strip {
