@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { CAM_PITCH_MAX_RAD, CameraRig } from '#game/render/camera-rig';
+import { CAM_PITCH_MAX_RAD, CAM_PITCH_MIN_RAD, CAM_PITCH_UP_MIN_RAD, CameraRig } from '#game/render/camera-rig';
 import type { Sky } from '#game/render/sky';
 import { CAMERA_FOV_DEG } from '#game/render/stage';
 import { newGameState, newViewState } from '#game/state';
@@ -79,6 +79,23 @@ describe('CameraRig', () => {
     const you = { x: 2, z: 0.5, floor: 0 }; // your centre as near the front wall as it comes (player.ts WALL_R_M)
     for (let t = 0; t < 1; t += DT) r.update(you, 0, DT);
     expect(camera.position.z).toBeGreaterThan(0.39); // inside the box, ROOM_CLEAR_M from the wall, not behind it
+  });
+
+  it('looks up in a room with your back to its wall as far as the look asks, not at the ceiling (#3141)', () => {
+    const { r, camera, view } = rig(false, false, undefined, undefined, 0, undefined, undefined, inTheRoom);
+    view.camYaw = Math.PI;
+    const you = { x: 2, z: 0.5, floor: 0 }, // as near the front wall as you can stand, the camera clamped in front of it
+      viewPitch = () => {
+        camera.updateMatrixWorld();
+        return Math.asin(camera.getWorldDirection(new THREE.Vector3()).y);
+      };
+    for (let t = 0; t < 1; t += DT) r.update(you, 0, DT);
+    view.camPitch = -0.05; // a few pixels of mouse past level
+    for (let t = 0; t < 1; t += DT) r.update(you, 0, DT);
+    expect(viewPitch()).toBeLessThan(0.15);
+    view.camPitch = CAM_PITCH_UP_MIN_RAD; // all the way up
+    for (let t = 0; t < 1; t += DT) r.update(you, 0, DT);
+    expect(viewPitch()).toBeLessThan(0.8);
   });
 
   it("stays behind you in a room's doorway, facing in (#2924)", () => {
@@ -225,6 +242,61 @@ describe('CameraRig', () => {
       b.r.update(you, 0, DT);
     }
     expect(a.camera.position.toArray()).toEqual(b.camera.position.toArray());
+  });
+
+  it('looks above level on foot, staying over the ground, with your head still in the picture', () => {
+    const { r, camera, view } = rig();
+    camera.aspect = 16 / 9;
+    camera.updateProjectionMatrix();
+    view.camPitch = CAM_PITCH_UP_MIN_RAD;
+    r.update({ x: 0, z: 0, floor: 0 }, 0, DT);
+    camera.updateMatrixWorld();
+    const ahead = camera.getWorldDirection(new THREE.Vector3());
+    expect(Math.asin(ahead.y)).toBeGreaterThan(0.45); // the middle of the picture well above level
+    expect(camera.position.y).toBeGreaterThanOrEqual(0.8); // not under the ground
+    const head = new THREE.Vector3(0, 1.75, 0).project(camera);
+    expect(head.y).toBeGreaterThan(-1); // on the screen, at its bottom
+    expect(head.y).toBeLessThan(-0.5);
+  });
+
+  it('looking up zoomed out, comes down no further below its level height than it does close in', () => {
+    const { r, camera, view } = rig();
+    r.zoom(10); // all the way out
+    view.camPitch = CAM_PITCH_UP_MIN_RAD;
+    r.update({ x: 0, z: 0, floor: 0 }, 0, DT);
+    expect(camera.position.y).toBeGreaterThanOrEqual(1.5 - 0.45 - 1e-6); // its level height, less LOOK_UP_DROP_M
+  });
+
+  it('looking up in water, stays over its surface behind you', () => {
+    // wading 1 m deep, the jetty ahead of you and the camera behind, to the north
+    const { r, camera, view } = rig(true, false, undefined, jetty, -1);
+    view.camYaw = Math.PI;
+    view.camPitch = CAM_PITCH_UP_MIN_RAD;
+    r.update({ x: 0, z: 0, floor: 0 }, 0, DT);
+    expect(camera.position.z).toBeLessThan(0);
+    expect(camera.position.y).toBeGreaterThanOrEqual(0.3 - 1e-6); // EYE_ABOVE_WATER_M over the surface, at 0
+  });
+
+  it('keeps the look above level in the character builder, where the camera has no stop below it', () => {
+    const { r, view, camY } = rig(true, true);
+    view.camPitch = CAM_PITCH_UP_MIN_RAD;
+    r.update({ x: 0, z: 0, floor: 0 }, 0, DT);
+    expect(view.camPitch).toBe(CAM_PITCH_MIN_RAD);
+    expect(camY()).toBeGreaterThan(1.5); // over your head, not under your chin
+  });
+
+  it('stands where it did before at a pitch the look had before, and tilts no further than the look asks', () => {
+    const { r, camera, view } = rig();
+    view.camPitch = CAM_PITCH_MIN_RAD;
+    r.update({ x: 0, z: 0, floor: 0 }, 0, DT);
+    const dist = Math.hypot(camera.position.x, camera.position.z);
+    expect(dist).toBeCloseTo(6.2 * Math.cos(CAM_PITCH_MIN_RAD), 5);
+    expect(camera.position.y).toBeCloseTo(1.5 + 6.2 * Math.sin(CAM_PITCH_MIN_RAD), 5);
+    // a little above level, the camera only comes down its arc, and in a little; it turns up about itself past that
+    view.camPitch = -0.05;
+    r.update({ x: 0, z: 0, floor: 0 }, 0, DT);
+    camera.updateMatrixWorld();
+    expect(camera.getWorldDirection(new THREE.Vector3()).y).toBeLessThan(0.05);
   });
 
   it('eases up to what you stand on, rather than jumping up in one frame (#451)', () => {

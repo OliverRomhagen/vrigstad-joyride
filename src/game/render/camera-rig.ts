@@ -39,6 +39,20 @@ export const LOOK_PITCH_MAX_RAD = 1.25;
 export const CAM_PITCH_MIN_RAD = 0.06,
   CAM_PITCH_MAX_RAD = 1.25;
 /**
+ * On foot the look goes on past CAM_PITCH_MIN_RAD, up to this far above level (rad; negative, as the pitch is down), so a
+ * shot or Entrahaken's hook from the hip can go up at a roof or a tree: about 34°, with your head still at the bottom of
+ * the picture. Aiming over the shoulder goes higher (LOOK_PITCH_MAX_RAD). In a car the camera stays above level
+ */
+export const CAM_PITCH_UP_MIN_RAD = -0.6;
+// looking up on foot, the camera comes down behind you to this pitch (rad) at most, and no more than this far (m) below
+// where it looks from level, however far you've zoomed out, so it stays well off the floor or roof you stand on; it
+// turns up about itself for the rest; it comes in by this share of its distance at the top of the look, so more of you
+// stays in the picture; and its view turns up no further than this (rad above level)
+const LOOK_UP_ORBIT_RAD = -0.1,
+  LOOK_UP_DROP_M = 0.45,
+  LOOK_UP_IN = 0.3,
+  LOOK_UP_VIEW_MAX_RAD = 1.3;
+/**
  * m an eye stays above the water's surface at least, while you wade or aim over the water: clear of first person's
  * 0.1 m near plane even looking steeply down, so the surface isn't cut away and the lake bed seen through it
  */
@@ -299,6 +313,7 @@ export class CameraRig {
     this.isRiseCut = false;
     this.rise += (floor + hop - this.rise) * (1 - Math.exp(-RISE_K * dt));
     let dist: number,
+      canLookUp = false, // on foot, where the look goes above level (CAM_PITCH_UP_MIN_RAD)
       lookY = 1.5, // m over the ground the camera aims at
       up = 1.5, // m over T the camera rides, before its pitch lifts it
       clear = 0.8, // m over the terrain it stays at least
@@ -357,6 +372,7 @@ export class CameraRig {
       this.showing = true;
     } else if (game.inCar && game.pcar) {
       if (this.showing) this.leaveShowroom();
+      view.camPitch = Math.max(view.camPitch, CAM_PITCH_MIN_RAD); // a look up on foot comes down to level in the car
       view.lookIdle += dt;
       if (view.lookIdle > 1.2 && !this.g.dragging) view.lookOff *= 0.02 ** dt;
       view.camYaw += wrap(game.pcar.h - game.pcar.slip * 0.6 + view.lookOff - view.camYaw) * Math.min(1, dt * 4.5);
@@ -366,6 +382,7 @@ export class CameraRig {
       if (this.showing) this.leaveShowroom();
       const r = game.ride,
         rv = this.g.rideView()!;
+      view.camPitch = Math.max(view.camPitch, CAM_PITCH_MIN_RAD); // as in a car
       view.lookIdle += dt;
       if (view.lookIdle > 1.2 && !this.g.dragging) view.lookOff *= 0.02 ** dt;
       view.camYaw += wrap(r.h + view.lookOff - view.camYaw) * Math.min(1, dt * RIDE_FOLLOW_PER_S);
@@ -387,6 +404,9 @@ export class CameraRig {
       clear = toy.clearM;
     } else {
       if (this.showing) this.leaveShowroom(); // out of the car with the garage open, as a sale or a respawn does
+      canLookUp = game.started && !this.g.posing;
+      // in the character builder or before Start the look stays above level, as the mouse look can't tell
+      if (!canLookUp) view.camPitch = Math.max(view.camPitch, CAM_PITCH_MIN_RAD);
       dist = this.g.posing
         ? POSE_DIST_M
         : this.g.inside
@@ -394,6 +414,10 @@ export class CameraRig {
           : FOOT_FOLLOW_M + (ROOM_FOLLOW_M - FOOT_FOLLOW_M) * this.roomShare;
     }
     if (game.started && !this.showing) dist *= view.zoom; // the showroom keeps its distance: zoomed out, the camera would leave the room
+    if (canLookUp) dist *= 1 - LOOK_UP_IN * clamp(view.camPitch / CAM_PITCH_UP_MIN_RAD, 0, 1);
+    // the least pitch the camera orbits down to (LOOK_UP_ORBIT_RAD and LOOK_UP_DROP_M): every check of where the
+    // camera stands takes it from the look pitch held to this
+    const upStop = canLookUp ? Math.max(LOOK_UP_ORBIT_RAD, -Math.asin(Math.min(1, LOOK_UP_DROP_M / dist))) : -Infinity;
     if (this.g.posing && game.started && !game.ride) {
       const k = clamp((dist - POSE_FACE_DIST_M) / (POSE_BODY_DIST_M - POSE_FACE_DIST_M), 0, 1);
       lookY = POSE_FACE_Y_M + (POSE_BODY_Y_M - POSE_FACE_Y_M) * k;
@@ -421,7 +445,7 @@ export class CameraRig {
         shoulders = this.g.swimming && surface > -Infinity ? surface : ty + SHOULDERS_M * (this.g.bodySizeK ?? 1),
         // asked from where the camera stands untilted, its furthest reach: from the tilted spot the answer fed back on
         // itself, and with the near edge in between, the camera cut back and forth every frame
-        reach = dist * Math.cos(view.camPitch),
+        reach = dist * Math.cos(Math.max(view.camPitch, upStop)),
         s = this.g.slopeOver(
           T.x,
           shoulders,
@@ -438,7 +462,7 @@ export class CameraRig {
         const towerAt = this.g.towerTopAt;
         if (towerAt)
           for (const k of TOWER_CHECK_SHARES) {
-            const pk = view.camPitch + tiltTo * k;
+            const pk = Math.max(view.camPitch + tiltTo * k, upStop);
             if (
               towerAt(
                 T.x - Math.sin(view.camYaw) * dist * Math.cos(pk),
@@ -462,12 +486,19 @@ export class CameraRig {
         );
     if (this.deckTilt < 1e-4 && tiltTo === 0) this.deckTilt = 0;
     // capped as they add up: a flick of the mouse while tilted would take the camera past straight up, over to your far side
-    const pitch = Math.min(view.camPitch + this.deckTilt, CAM_PITCH_MAX_RAD),
+    // looking up on foot, the camera stops coming down at upStop, and the view turns up the rest of the way
+    const pitched = Math.min(view.camPitch + this.deckTilt, CAM_PITCH_MAX_RAD),
+      pitch = Math.max(pitched, upStop),
+      tiltUp = pitch - pitched,
       cp = Math.cos(pitch),
       cx = T.x - Math.sin(view.camYaw) * dist * cp,
       cz = T.z + Math.cos(view.camYaw) * dist * cp;
     // behind a plane over the village the camera can come down on a house: it stays over its roof as over the ground
-    const under = Math.max(hAt(cx, cz), toy && this.g.roofTopAt ? this.g.roofTopAt(cx, cz) : -Infinity) + clear;
+    // and looking up on foot, come down low behind you, it stays over the water you wade or swim in
+    const under = Math.max(
+      Math.max(hAt(cx, cz), toy && this.g.roofTopAt ? this.g.roofTopAt(cx, cz) : -Infinity) + clear,
+      canLookUp ? (this.g.waterLevelAt?.(cx, cz) ?? -Infinity) + EYE_ABOVE_WATER_M : -Infinity,
+    );
     const wanted = ty + up + dist * Math.sin(pitch),
       // over you, over the camera or halfway: a roof between the two would hide you
       ceilingAt = toy ? undefined : this.g.ceilingAt,
@@ -500,6 +531,14 @@ export class CameraRig {
         py + (tyy / toToy) * (1 - k) + (ay / toAim) * k,
         pz + (tz / toToy) * (1 - k) + (az / toAim) * k,
       );
+    } else if (tiltUp > 0 || (canLookUp && camera.position.y < ty + lookY)) {
+      // from the line to you, turned up by what the orbit didn't take: you sink towards the bottom of the picture.
+      // Measured over the orbit's own distance at least: against a room's wall the camera is clamped to a hand's
+      // breadth behind you, where the line to your head is near upright and a look just past level would face the ceiling
+      const { x: px, y: py, z: pz } = camera.position,
+        across = Math.max(0.01, Math.hypot(T.x - px, T.z - pz)),
+        upRad = Math.min(Math.atan2(ty + lookY - py, Math.max(across, dist * cp)) + tiltUp, LOOK_UP_VIEW_MAX_RAD);
+      camera.lookAt(T.x, py + across * Math.tan(upRad), T.z);
     } else camera.lookAt(T.x, ty + lookY, T.z);
     const shot = game.started && !game.ride && !toy ? this.g.shot : null;
     if (shot) {

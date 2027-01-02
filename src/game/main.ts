@@ -54,7 +54,7 @@ import { hopIfFitted } from './hop';
 import { BodyMotion } from './render/body-motion';
 import { CarDamageFx } from './render/car-damage';
 import { CarMeshes, type RenderedCar } from './render/car-meshes';
-import { CAM_PITCH_MAX_RAD, CAM_PITCH_MIN_RAD, CameraRig, LOOK_PITCH_K, LOOK_YAW_K } from './render/camera-rig';
+import { CAM_PITCH_MAX_RAD, CAM_PITCH_MIN_RAD, CAM_PITCH_UP_MIN_RAD, CameraRig, LOOK_PITCH_K, LOOK_YAW_K } from './render/camera-rig';
 import { Cockpit } from './render/cockpit';
 import { FirstPerson } from './render/first-person';
 import data from '../../data/vrigstad.json';
@@ -1647,7 +1647,7 @@ const input: Input = new Input({ win: window, doc: document, canvas, $, coarse, 
     if (firstPerson.look(dx, dy)) return;
     if (rc?.aiming) { rc.aimBy(dx * LOOK_YAW_K, dy * LOOK_PITCH_K); return; }   // flying the RC plane with the mouse: it points where to fly (the camera follows the aim)
     if (game.ride || rc?.steering) { view.lookOff = wrap(view.lookOff + dx * LOOK_YAW_K); view.lookIdle = 0; } else view.camYaw = wrap(view.camYaw + dx * LOOK_YAW_K);   // steering a toy looks round it as in a car
-    view.camPitch = clamp(view.camPitch + dy * LOOK_PITCH_K, CAM_PITCH_MIN_RAD, CAM_PITCH_MAX_RAD); },
+    view.camPitch = clamp(view.camPitch + dy * LOOK_PITCH_K, game.ride || rc?.steering ? CAM_PITCH_MIN_RAD : CAM_PITCH_UP_MIN_RAD, CAM_PITCH_MAX_RAD); },   // on foot the look goes above level too, so a shot or the hook from the hip can go up
   zoom: (f, at) => { if (buildMode.active) { buildMode.zoomBy(f, at); return; }   // build mode's camera, toward the pointer
     if (!pickadoll.zoomScope(f) && !(!inGarage() && cockpit.zoom(f)) && !firstPerson.zoom(f)) cameraRig.zoom(f); },   // through a weapon's scope the wheel zooms the scope; at the closest camera it enters the driver's seat in a car, first person on foot
   lockLost: () => pause.open(true), pause: () => pause.open() });
