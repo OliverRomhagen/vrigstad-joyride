@@ -126,7 +126,8 @@ export class KioskCatMenus {
   private nearMenuCat = (k: Cat) => () => canTend(k, this.g.player, !!this.g.game.ride);
   // petting plays out first (cat-petting.ts): `petted` comes when your hand gets there
   petCat = (k: Cat) => {
-    this.g.colony.pet(k);
+    // your own cat's menu stays open out of reach (CAT_MENU_M), so Klappa can be chosen from where a pet can't start
+    if (!this.g.colony.pet(k)) this.g.toast(`Go closer to pet ${k.name}.`, 2.5);
   };
   // the pet landed: the heart, and on the good pet that makes a cat ready to be adopted, whether it comes home with you
   petted = (k: Cat, ready: boolean) => {

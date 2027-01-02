@@ -12,7 +12,15 @@ import { newGameState } from '#game/state';
 
 // The menus with a stub plate: `open` holds the last menu opened, and `choose` picks from it.
 function menus(
-  o: { hp?: number; treats?: number; kr?: number; side?: KioskSide; atKiosk?: boolean; stars?: number } = {},
+  o: {
+    hp?: number;
+    treats?: number;
+    kr?: number;
+    side?: KioskSide;
+    atKiosk?: boolean;
+    stars?: number;
+    outOfReach?: boolean;
+  } = {},
 ) {
   const calls: string[] = [];
   const hours = { side: o.side ?? KioskSide.DAY };
@@ -33,7 +41,10 @@ function menus(
   give(items, game.inventory, CAT_TREAT.id, o.treats ?? 0);
   const treats = () => treatsOf(game.inventory);
   const colony = {
-    pet: () => void calls.push('pet'),
+    pet: () => {
+      calls.push('pet');
+      return !o.outOfReach; // whether the pet started: not past E's reach (cats.ts)
+    },
     adopt: () => void calls.push('adopt'),
     decline: () => void calls.push('decline'),
     treat: () => true,
@@ -186,6 +197,12 @@ describe('the cat menus', () => {
     t.m.petCat(cat());
     expect(t.calls).toEqual(['pet']);
     expect(t.menu()).toBe(null);
+  });
+
+  it("says to go closer when Klappa is chosen from your own cat's menu out of reach", () => {
+    const t = menus({ outOfReach: true });
+    t.m.petCat(cat({ owned: true }));
+    expect(t.calls).toEqual(['pet', 'toast Go closer to pet Misse.']);
   });
 
   it('a pet that lands shows the heart, and asks nothing unless the cat is ready', () => {

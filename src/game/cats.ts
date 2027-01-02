@@ -474,9 +474,10 @@ export class CatColony {
    * whatever happens next (your own cat gets treats from its menu instead), and, on the good pet that makes the cat
    * ready to be adopted, `petted`'s question. On the move, it all happens at once, as it did before it was played out.
    * Only within the reach E has (CAT_PET_M): your own cat's menu stays open further off, and from there it couldn't come.
+   * Returns whether the pet started, so the menu can say why it didn't.
    */
-  pet(k: Cat) {
-    if (Math.hypot(k.x - this.g.player.x, k.z - this.g.player.z) >= CAT_PET_M) return;
+  pet(k: Cat): boolean {
+    if (Math.hypot(k.x - this.g.player.x, k.z - this.g.player.z) >= CAT_PET_M) return false;
     this.endPet();
     const g = this.g,
       { player } = g,
@@ -521,13 +522,14 @@ export class CatColony {
     if (player.speed > 0) {
       this.landPet(p);
       if (k.state !== CatState.FLEE) this.sitAfter(p);
-      return;
+      return true;
     }
     k.state = CatState.PET;
     k.speed = 0;
     k.pounce = null;
     k.epa = null;
     this.petting = p;
+    return true;
   }
 
   /** Calls the pet off, or ends it once played out: before the beat, nothing has happened, and the cat sits a moment. */
