@@ -31,7 +31,7 @@ import { CROUCH_DROP_M, type PlayerState } from './player';
 import { JoltBy, type Ragdolls } from './ragdolls';
 import {
   CAM_PITCH_MAX_RAD,
-  CAM_PITCH_MIN_RAD,
+  CAM_PITCH_UP_MIN_RAD,
   EYE_ABOVE_WATER_M,
   EYE_M,
   LOOK_PITCH_K,
@@ -2679,7 +2679,8 @@ export class Pickadoll {
       if (fp.on) fp.pitch = this.aimPitch;
     } else if (look === RecoilLook.FIRST_PERSON)
       this.aimPitch = fp.pitch = clamp(was + up, -LOOK_PITCH_MAX_RAD, LOOK_PITCH_MAX_RAD);
-    else if (look === RecoilLook.HIP) view.camPitch = clamp(view.camPitch - up, CAM_PITCH_MIN_RAD, CAM_PITCH_MAX_RAD);
+    else if (look === RecoilLook.HIP)
+      view.camPitch = clamp(view.camPitch - up, CAM_PITCH_UP_MIN_RAD, CAM_PITCH_MAX_RAD);
     else return 0;
     view.camYaw = wrap(view.camYaw + side);
     return this.pitchOf(look) - was;

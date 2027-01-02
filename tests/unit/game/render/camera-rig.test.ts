@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { CAM_PITCH_MAX_RAD, CameraRig } from '#game/render/camera-rig';
+import { CAM_PITCH_MAX_RAD, CAM_PITCH_MIN_RAD, CAM_PITCH_UP_MIN_RAD, CameraRig } from '#game/render/camera-rig';
 import type { Sky } from '#game/render/sky';
 import { CAMERA_FOV_DEG } from '#game/render/stage';
 import { newGameState, newViewState } from '#game/state';
@@ -225,6 +225,35 @@ describe('CameraRig', () => {
       b.r.update(you, 0, DT);
     }
     expect(a.camera.position.toArray()).toEqual(b.camera.position.toArray());
+  });
+
+  it('looks above level on foot, staying over the ground, with your head still in the picture', () => {
+    const { r, camera, view } = rig();
+    camera.aspect = 16 / 9;
+    camera.updateProjectionMatrix();
+    view.camPitch = CAM_PITCH_UP_MIN_RAD;
+    r.update({ x: 0, z: 0, floor: 0 }, 0, DT);
+    camera.updateMatrixWorld();
+    const ahead = camera.getWorldDirection(new THREE.Vector3());
+    expect(Math.asin(ahead.y)).toBeGreaterThan(0.45); // the middle of the picture well above level
+    expect(camera.position.y).toBeGreaterThanOrEqual(0.8); // not under the ground
+    const head = new THREE.Vector3(0, 1.75, 0).project(camera);
+    expect(head.y).toBeGreaterThan(-1); // on the screen, at its bottom
+    expect(head.y).toBeLessThan(-0.5);
+  });
+
+  it('stands where it did before at a pitch the look had before, and tilts no further than the look asks', () => {
+    const { r, camera, view } = rig();
+    view.camPitch = CAM_PITCH_MIN_RAD;
+    r.update({ x: 0, z: 0, floor: 0 }, 0, DT);
+    const dist = Math.hypot(camera.position.x, camera.position.z);
+    expect(dist).toBeCloseTo(6.2 * Math.cos(CAM_PITCH_MIN_RAD), 5);
+    expect(camera.position.y).toBeCloseTo(1.5 + 6.2 * Math.sin(CAM_PITCH_MIN_RAD), 5);
+    // a little above level, the camera only comes down its arc, and in a little; it turns up about itself past that
+    view.camPitch = -0.05;
+    r.update({ x: 0, z: 0, floor: 0 }, 0, DT);
+    camera.updateMatrixWorld();
+    expect(camera.getWorldDirection(new THREE.Vector3()).y).toBeLessThan(0.05);
   });
 
   it('eases up to what you stand on, rather than jumping up in one frame (#451)', () => {
