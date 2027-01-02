@@ -55,6 +55,9 @@ const TRAIL_GAP_M = 0.5, // a ball about this far apart along the way: one a fra
 const FLASH_BLADES = 4,
   FLASH_GAP_M = 0.1,
   FLASH_NEAR_SIDES = 8, // round enough, before your eyes, that no blade shows as a square
+  // a hot ball where the blades meet: seen down the barrel, four blades from one point with their rims between read as
+  // a wedged logo, and a round core over that point makes them rays out of a burst
+  FLASH_CORE_M = 0.07,
   FLASH_LEN_M = 0.34,
   FLASH_THICK_M = 0.06,
   FLASH_STEPS = 2,
@@ -230,6 +233,8 @@ export class ShotFx {
   private readonly blades: CelBlades;
   private readonly halos: (CelShown & { halo: THREE.Sprite })[] = [];
   private readonly nearBlades: CelBlades; // your own flash in first person, over the gun drawn before your eyes
+  private readonly cores: CelBlades; // the flash's hot core, and your own in first person
+  private readonly nearCores: CelBlades;
   private flashedStep = -1; // the step the last flash was made on: one a step, so a fast gun's don't pile up
   private nextHalo = 0;
   /** splats left so far, the painted-over ones included */
@@ -246,6 +251,8 @@ export class ShotFx {
     nearOrder.renderOrder = VIEW_ORDER + 1;
     g.scene.add(nearOrder);
     this.nearBlades = new CelBlades(nearOrder, FLASH_BLADES * 2, FLASH_NEAR_SIDES);
+    this.cores = new CelBlades(g.scene, HALOS_MAX, 0, true);
+    this.nearCores = new CelBlades(nearOrder, 2, 0, true);
     const glowLook = new GlowLook(document);
     for (let i = 0; i < HALOS_MAX; i++) {
       const halo = glowLook.halo(col(HOT.ORANGE));
@@ -482,6 +489,8 @@ export class ShotFx {
       this.celWarmed = true;
       this.blades.warm();
       this.nearBlades.warm();
+      this.cores.warm();
+      this.nearCores.warm();
       for (const { halo } of this.halos) {
         halo.position.copy(WARM_AT);
         halo.material.opacity = 0; // clear: drawn nearer the camera, a halo could reach out of the ground
@@ -491,6 +500,8 @@ export class ShotFx {
     }
     this.blades.update(this.celS, this.g.calmMotion.matches);
     this.nearBlades.update(this.celS);
+    this.cores.update(this.celS);
+    this.nearCores.update(this.celS);
     const step = Math.floor(this.celS / STEP_S);
     const dark = this.g.dark();
     for (const h of this.halos) {
@@ -727,6 +738,21 @@ export class ShotFx {
         ride,
       );
     }
+    (isNear ? this.nearCores : this.cores).add(
+      this.celS,
+      bx,
+      by,
+      bz,
+      dx,
+      dy,
+      dz,
+      FLASH_CORE_M * k,
+      FLASH_CORE_M * k,
+      FLASH_STEPS,
+      FLASH_COLOURS,
+      0,
+      ride,
+    );
     if (isNear || !this.g.glow()) return;
     const h = this.halos[this.nextHalo];
     this.nextHalo = (this.nextHalo + 1) % HALOS_MAX;
