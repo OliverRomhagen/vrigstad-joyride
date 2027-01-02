@@ -1,6 +1,6 @@
 # Cel-shaded effects: the flash, the impact, the bass wave and the slam
 
-Spec, not built. The game's drift sparks and boost fire are drawn cel-shaded (#2792): flat hot shapes stepped on twos (`STEP_S`, 1/12 s), an ink rim, and a faked glow (`GlowLook`, `src/game/render/drift-look.ts`). This brings four more effects onto the same base, so the game's effects read as one style.
+Built: the shared ring and blade are in `src/game/render/cel-shapes.ts`, beside `drift-look.ts`. Not built: the muzzle flash on your own shot in first person, where the gun is drawn at the view's scale over the world, and the optional stink ticks. The game's drift sparks and boost fire are drawn cel-shaded (#2792): flat hot shapes stepped on twos (`STEP_S`, 1/12 s), an ink rim, and a faked glow (`GlowLook`, `src/game/render/drift-look.ts`). This brings four more effects onto the same base, so the game's effects read as one style.
 
 **Decided (2027-01-02):** the smoke stays as it is now: shot smoke, tyre smoke, damage smoke and Conny's gas cloud. Three cel styles for smoke were drafted (ink curls, opening donuts, cel puffs) and none beat today's puffs. Only the four effects below change.
 

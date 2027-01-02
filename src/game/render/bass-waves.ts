@@ -3,13 +3,17 @@
 // go; a faint ring on the ground where it will land that firms up as it comes, so you see where not to stand; and on
 // landing a flat green shockwave as wide as its burst. With less motion asked for, the shockwave shows at its full size
 // and fades. Pools of three waves and two bursts: the cannon sends one a loop (6.4 s), so even two crews fit. Rendering
-// only: it reads the waves, never moves them. Its rings share their shaders with the bass box's beat
-// (render/bass-box-beat.ts), which builds them at the start: were that to change, warm these the way it does.
+// only: it reads the waves, never moves them. Drawn in the cel style the drift's sparks set (docs/plans/cel-fx.md): a
+// hoop's radius and the shockwave's jump a step at a time, the shockwave is banded with its ink outside, and at night
+// its landing lights the ground green for a step. Its hoops share their shaders with the bass box's beat
+// (render/bass-box-beat.ts); the shockwave and the pool are warmed on the first frame.
 import * as THREE from 'three';
 import { EPA_GREEN } from '#game/cast/epa-gang';
 import { BASS_WAVE, type BassWave, waveAt } from '#game/sim/bass-cannon';
 import { col } from '#world/three-legacy';
+import { CelRing, steppedShare } from './cel-shapes';
 import { disposeTrees } from './dispose-tree';
+import { GlowLook, glowOpacity, STEP_S, WARM_AT } from './drift-look';
 import { INK_COLOR } from './ink-flag';
 
 const WAVES = 3; // in flight at once
@@ -18,16 +22,22 @@ const HOOPS = 3; // in each wave's train
 const HOOP_TRAIL_S = 0.07; // each hoop follows the one ahead this much later along the path
 const HOOP_FROM_M = 0.35; // a hoop's radius as it leaves the speakers…
 const HOOP_TO_M = 1.2; // …and as it lands
+const HOOP_STEPS = 8; // it jumps from one to the other in this many steps over its flight
 const HOOP_INNER = 0.8; // its hole, as a share of its radius: a thick band, so it reads from far off
 const HOOP_OPACITY = 0.85;
 const HOOP_LAST = 0.5; // the train's last hoop is this share as solid as its first
 const MARK_OPACITY = 0.45; // the landing ring, as it lands; it starts unseen
 const MARK_INNER = 0.88; // the hole of the landing ring and the shockwave, as a share of their radius
-const BURST_S = 0.45;
-const BURST_FROM = 0.25; // the shockwave grows from this share of the burst's radius…
-const BURST_TO = 1.15; // …to this, just past it
-const BURST_OPACITY = 0.8;
+const BURST_FROM_M = 0.6; // the shockwave's radius as it lands…
+const BURST_TO_M = 3.4; // …and at its last step
+const BURST_STEPS = 5;
+const BURST_INNER = 0.7, // its hole, its bright inner edge and its body, as shares of its radius
+  BURST_EDGE = 0.8;
+const BURST_EDGE_GREEN = '#b8ff6a';
+const BURST_OPACITY = 0.85;
 const CALM_BURST_S = 0.6;
+const POOL_M = 5, // at night, the light its landing throws on the ground, for one step
+  POOL_OPACITY = [0, 0.6]; // by day, in the dark
 const RING_INK = 0.06; // the outline either side of a ring, as a share of its radius
 const OFF_GROUND_M = 0.15; // rings lie this far above the ground at their middle, so a slope doesn't cut their edge
 const MARK_INK_OPACITY = 0.8; // the landing ring's outline, more solid than its green: it reads by light and dark, not by hue alone
@@ -43,6 +53,11 @@ const holdThenFade = (u: number) => (u < 0.4 ? 1 : (1 - u) / 0.6);
 
 export interface BassWavesDeps {
   scene: THREE.Scene;
+  doc: Pick<Document, 'createElement'>;
+  /** the "Spark and fire glow" setting: the shockwave's pool of light at night */
+  glow(): boolean;
+  /** how dark it is, 0 by day to 1 at night */
+  dark(): number;
   /** prefers-reduced-motion: reduce */
   calmMotion: { readonly matches: boolean };
   /** a phone: fewer segments */
@@ -50,13 +65,20 @@ export interface BassWavesDeps {
 }
 
 interface Burst {
-  ring: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
-  ink: THREE.MeshBasicMaterial;
+  ring: CelRing;
+  pool: THREE.Mesh;
   ageS: number;
 }
 
 // a green ring, with an ink ring behind it, unseen until shown: flat on the ground, or standing to face +z
-function greenRing(scene: THREE.Scene, segments: number, opacity: number, inner = MARK_INNER, lying = true) {
+function greenRing(
+  scene: THREE.Scene,
+  segments: number,
+  opacity: number,
+  inner = MARK_INNER,
+  lying = true,
+  inkInside = true,
+) {
   const flat = (geo: THREE.RingGeometry) => (lying ? geo.rotateX(-Math.PI / 2) : geo);
   const basic = (color: THREE.Color) =>
     new THREE.MeshBasicMaterial({
@@ -71,7 +93,11 @@ function greenRing(scene: THREE.Scene, segments: number, opacity: number, inner 
     });
   const ring = new THREE.Mesh(flat(new THREE.RingGeometry(inner, 1, segments)), basic(GREEN));
   const ink = basic(INK);
-  const under = new THREE.Mesh(flat(new THREE.RingGeometry(inner - RING_INK, 1 + RING_INK, segments)), ink);
+  // the ink either side of the landing mark; a hoop's only outside it, as the cel style inks a ring
+  const under = new THREE.Mesh(
+    flat(new THREE.RingGeometry(inkInside ? inner - RING_INK : inner, 1 + RING_INK, segments)),
+    ink,
+  );
   under.renderOrder = 1;
   ring.renderOrder = 2;
   ring.frustumCulled = under.frustumCulled = false; // they move; drawn only while shown
@@ -87,6 +113,7 @@ export class BassWaves {
   private readonly marks: ReturnType<typeof greenRing>[] = [];
   private readonly bursts: Burst[] = [];
   private next = 0;
+  private warmed = false; // whether the first frame has drawn the shockwaves once, unseen (drift-look.ts WARM_AT)
 
   constructor(private readonly deps: BassWavesDeps) {
     const { scene, coarse } = deps;
@@ -94,21 +121,36 @@ export class BassWaves {
     for (let i = 0; i < WAVES; i++) {
       const train = [];
       for (let j = 0; j < HOOPS; j++) {
-        const hoop = greenRing(scene, segments, 0, HOOP_INNER, false);
+        const hoop = greenRing(scene, segments, 0, HOOP_INNER, false, false);
         hoop.ring.name = 'basswave';
         train.push(hoop);
       }
       this.hoops.push(train);
       this.marks.push(greenRing(scene, segments, 0));
     }
-    for (let i = 0; i < BURSTS; i++) this.bursts.push({ ...greenRing(scene, segments, 0), ageS: Infinity });
+    const glow = new GlowLook(deps.doc);
+    for (let i = 0; i < BURSTS; i++) {
+      const ring = new CelRing(scene, {
+        bands: [
+          { from: BURST_INNER, to: BURST_EDGE, colour: BURST_EDGE_GREEN },
+          { from: BURST_EDGE, to: 1, colour: EPA_GREEN },
+        ],
+        lying: true,
+        segments,
+      });
+      const pool = glow.pool(GREEN.clone());
+      pool.visible = false;
+      scene.add(pool);
+      this.bursts.push({ ring, pool, ageS: Infinity });
+    }
   }
 
   /** A bomb burst at (x, y, z) (m): its shockwave starts. */
   burst(x: number, y: number, z: number) {
     const b = this.bursts[this.next];
     this.next = (this.next + 1) % this.bursts.length;
-    b.ring.position.set(x, y + OFF_GROUND_M, z);
+    b.ring.root.position.set(x, y + OFF_GROUND_M, z);
+    b.pool.position.set(x, y + 0.05, z);
     b.ageS = 0;
   }
 
@@ -116,6 +158,15 @@ export class BassWaves {
    * last step left them (the share of a step the frame is yet to reach), and the shockwaves on. */
   update(waves: readonly BassWave[], dt: number, behindS: number) {
     const calm = this.deps.calmMotion.matches;
+    const warming = !this.warmed;
+    if (warming) {
+      this.warmed = true;
+      for (const b of this.bursts) {
+        b.ring.warm();
+        b.pool.position.copy(WARM_AT);
+        b.pool.visible = true;
+      }
+    }
     for (let i = 0; i < WAVES; i++) {
       const b = waves[i],
         { ring, ink } = this.marks[i];
@@ -129,20 +180,35 @@ export class BassWaves {
       ring.material.opacity = MARK_OPACITY * coming;
       ink.opacity = MARK_INK_OPACITY * coming;
     }
+    const dark = this.deps.dark(),
+      glow = this.deps.glow();
     for (const b of this.bursts) {
+      if (warming) continue; // drawn once under the ground this frame, unseen
       b.ageS += dt;
-      const u = b.ageS / (calm ? CALM_BURST_S : BURST_S);
-      b.ring.visible = u < 1;
+      const lifeS = calm ? CALM_BURST_S : BURST_STEPS * STEP_S,
+        u = b.ageS / lifeS;
+      b.ring.root.visible = u < 1;
+      // the pool: the landing's first step only, and only where it shows, in the dark
+      b.pool.visible = glow && b.ageS < STEP_S && dark > 0;
+      if (b.pool.visible) {
+        b.pool.scale.setScalar(POOL_M);
+        (b.pool.material as THREE.MeshBasicMaterial).opacity = glowOpacity(dark, POOL_OPACITY[0], POOL_OPACITY[1]);
+      }
       if (u >= 1) continue;
-      const grown = calm ? 1 : BURST_FROM + (BURST_TO - BURST_FROM) * (1 - (1 - u) ** 3);
-      b.ring.scale.setScalar(BASS_WAVE.RADIUS_M * grown);
-      b.ring.material.opacity = b.ink.opacity = BURST_OPACITY * holdThenFade(u);
+      // on twos: the radius jumps each step; with less motion asked for, it shows at its full size and fades
+      b.ring.root.scale.setScalar(
+        calm ? BURST_TO_M : BURST_FROM_M + (BURST_TO_M - BURST_FROM_M) * steppedShare(b.ageS, BURST_STEPS),
+      );
+      b.ring.opacity = BURST_OPACITY * (calm ? holdThenFade(u) : 1);
     }
   }
 
   /** Takes its rings out of the scene and frees their geometries and materials. */
   dispose() {
-    disposeTrees([...this.hoops.flat(), ...this.marks, ...this.bursts].map(r => r.ring));
+    disposeTrees([
+      ...[...this.hoops.flat(), ...this.marks].map(r => r.ring),
+      ...this.bursts.flatMap(b => [b.ring.root, b.pool]),
+    ]);
   }
 
   // the `j`th hoop of wave `b`'s train, drawn `waveS` (s) into its flight, HOOP_TRAIL_S behind the one ahead, facing along
@@ -157,7 +223,11 @@ export class BassWaves {
     ring.position.set(_at.x, _at.y, _at.z);
     _dir.set(_ahead.x - _at.x, _ahead.y - _at.y, _ahead.z - _at.z);
     if (_dir.lengthSq() > 1e-10) ring.quaternion.setFromUnitVectors(FACING, _dir.normalize());
-    ring.scale.setScalar(HOOP_FROM_M + (HOOP_TO_M - HOOP_FROM_M) * u);
+    // on twos: the radius jumps a step at a time over the flight; with less motion asked for, it keeps one size
+    const grown = this.deps.calmMotion.matches
+      ? 1
+      : Math.min(HOOP_STEPS - 1, Math.floor(u * HOOP_STEPS)) / (HOOP_STEPS - 1);
+    ring.scale.setScalar(HOOP_FROM_M + (HOOP_TO_M - HOOP_FROM_M) * grown);
     ring.material.opacity = ink.opacity =
       HOOP_OPACITY * Math.min(1, t / HOOP_IN_S) * (1 - ((1 - HOOP_LAST) * j) / (HOOPS - 1));
   }

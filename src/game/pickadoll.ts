@@ -1938,8 +1938,11 @@ export class Pickadoll {
           (hit.kind === HitKind.GROUND || hit.kind === HitKind.WALL) &&
           !hit.wentOff &&
           !effectOf(AMMOS[s.ammo], EffectKind.SPIKES)
-        )
+        ) {
           fx.impact(hit, this.radiusOf(s), this.flightColourOf(s)); // at the size it flew, a scattered pea's smaller
+          // the cel-shaded impact: a paint ring out of the splat, or a hard round's hot chips (docs/plans/cel-fx.md)
+          fx.celImpact(hit, this.colourOf(s), !!effectOf(AMMOS[s.ammo], EffectKind.DAMAGE));
+        }
         // a few droplets fly off whatever it hit, in its splat's colour; not off one that went off, nor a fotangel
         if (!hit.wentOff && !effectOf(AMMOS[s.ammo], EffectKind.SPIKES)) fx.spray(hit, this.colourOf(s), s.sizeK);
       }
@@ -2138,6 +2141,7 @@ export class Pickadoll {
       flare.puffM,
       this.colourOf(s),
     );
+    this.g.fx.flash(shot.x, shot.y, shot.z, shot.vx / speed, shot.vy / speed, shot.vz / speed);
   }
 
   /**
@@ -2609,7 +2613,18 @@ export class Pickadoll {
       at = car ? null : this.barrel;
     // a suppressed weapon's shot leaves no puff, so nobody sees where it came from. Through the scope none either: its
     // shot leaves half a metre before your eye (scopedBarrel), where a puff magnified twelve times would hide the hit
-    if (!('suppressed' in weapon && weapon.suppressed) && !this.isScoped)
+    if (!('suppressed' in weapon && weapon.suppressed) && !this.isScoped) {
+      const near = at !== null && this.isBarrelInView;
+      // the cel-shaded flash at the muzzle (docs/plans/cel-fx.md); not before your eyes, where the gun is drawn at the view's scale
+      if (!near)
+        this.g.fx.flash(
+          at ? at.x : muzzle.x + dx * PUFF_FROM_CAR_M,
+          at ? at.y : muzzle.y + dy * PUFF_FROM_CAR_M,
+          at ? at.z : muzzle.z + dz * PUFF_FROM_CAR_M,
+          dx,
+          dy,
+          dz,
+        );
       this.g.fx.puff(
         at ? at.x : muzzle.x + dx * PUFF_FROM_CAR_M,
         at ? at.y : muzzle.y + dy * PUFF_FROM_CAR_M,
@@ -2620,8 +2635,9 @@ export class Pickadoll {
         puffOf(weapon),
         this.colourOf({ seed: last?.seed ?? 0, ammo }),
         at, // on foot it rides with the barrel, which aiming moves every frame
-        at !== null && this.isBarrelInView, // and before your eyes, at the gun's scale there
+        near, // and before your eyes, at the gun's scale there
       );
+    }
     // feel() ran before this shot, so the gun jerks back now, in the frame the arm tips up and the puff shows
     this.g.fx.kickGun(this.kickUp * GUN_FEEL.GUN_BACK_M_PER_RAD);
     // last, so the shot has left before your body moves

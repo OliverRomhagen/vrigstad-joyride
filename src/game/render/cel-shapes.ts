@@ -1,0 +1,231 @@
+// The shapes the cel-shaded effects share (docs/plans/cel-fx.md), beside the drift's look (drift-look.ts): a flat ring
+// drawn in bands with its ink outside, whose radius jumps a step at a time, and a blade, a thin hot shard that lives a
+// step or two. The muzzle flash, the paint impact, the bass wave and Conny's slam are drawn with them, on twos as the
+// drift's sparks are (STEP_S).
+import * as THREE from 'three';
+import { col } from '#world/three-legacy';
+import { neverCulled, STEP_S, WARM_AT } from './drift-look';
+import { INK_COLOR } from './ink-flag';
+
+/** Hot things' colours (sRGB): white, orange and red, rimmed in dark red as the drift's fire is, not inked. */
+export const HOT = { WHITE: '#fff2c0', ORANGE: '#ffa51f', RED: '#f2401c', RIM: '#5a1208' } as const;
+/** A ring's ink, outside its last band, as a share of its radius. */
+const RING_INK = 0.07;
+const INK = col(INK_COLOR);
+
+/**
+ * How far along its way (0 to 1) a thing that jumps a step at a time has come `ageS` (s) into a life of `steps` steps:
+ * 0 for its first step, 1 for its last, and nothing between steps.
+ */
+export const steppedShare = (ageS: number, steps: number) =>
+  steps < 2 ? 1 : Math.min(steps - 1, Math.floor(Math.max(0, ageS) / STEP_S)) / (steps - 1);
+
+/** A ring's band: from and to as shares of its radius, in a colour (sRGB). */
+export interface RingBand {
+  readonly from: number;
+  readonly to: number;
+  readonly colour: string;
+}
+
+/** How a ring is drawn. */
+export interface RingLook {
+  /** its bands, inner to outer; the ink goes outside the last */
+  readonly bands: readonly RingBand[];
+  /** lobes round its edge, for a wobbly one, and how deep they are as a share of its radius */
+  readonly lobes?: number;
+  readonly lobeK?: number;
+  readonly segments?: number;
+  /** flat on the ground (true), or standing to face +z, turned by its root to face where it should */
+  readonly lying: boolean;
+  /** drawn over what stands in front of it: a wave on the ground that a slope or a road's ribbon would cut */
+  readonly always?: boolean;
+}
+
+// one band of a ring, a share `from` to `to` of a radius of 1, each edge pushed out and in by its lobes
+function bandGeometry(from: number, to: number, look: RingLook) {
+  const segments = look.segments ?? 48,
+    lobes = look.lobes ?? 0,
+    lobeK = look.lobeK ?? 0,
+    pos: number[] = [],
+    index: number[] = [];
+  for (let i = 0; i <= segments; i++) {
+    const a = (i / segments) * Math.PI * 2,
+      m = 1 + lobeK * Math.sin(lobes * a),
+      c = Math.cos(a) * m,
+      s = Math.sin(a) * m;
+    pos.push(c * from, s * from, 0, c * to, s * to, 0);
+    if (i < segments) {
+      const k = i * 2;
+      index.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(index);
+  return look.lying ? geo.rotateX(-Math.PI / 2) : geo;
+}
+
+/** A flat ring in bands with its ink outside, unseen until shown: place, turn and size it by its root. */
+export class CelRing {
+  readonly root = new THREE.Group();
+  private readonly mats: THREE.MeshBasicMaterial[] = [];
+
+  constructor(scene: THREE.Object3D, look: RingLook) {
+    const last = look.bands[look.bands.length - 1],
+      inner = look.bands[0].from;
+    // the ink drawn first and under the bands, across the whole ring and out past it, so only its outside shows
+    const parts: [number, number, THREE.Color][] = [
+      [inner, last.to * (1 + RING_INK), INK],
+      ...look.bands.map((b): [number, number, THREE.Color] => [b.from, b.to, col(b.colour)]),
+    ];
+    parts.forEach(([from, to, colour], i) => {
+      const mat = new THREE.MeshBasicMaterial({
+        color: colour.clone(),
+        transparent: true,
+        depthWrite: false,
+        depthTest: !look.always,
+        side: THREE.DoubleSide,
+        forceSinglePass: true, // a flat ring hides nothing of itself: one pass, not a back and a front
+        toneMapped: false,
+        fog: false,
+      });
+      const mesh = neverCulled(new THREE.Mesh(bandGeometry(from, to, look), mat));
+      mesh.renderOrder = 1 + i * 0.01; // the ink under the bands, each band over the one inside it
+      this.mats.push(mat);
+      this.root.add(mesh);
+    });
+    this.root.visible = false;
+    scene.add(this.root);
+  }
+
+  /** How solid the whole ring is (0 to 1). */
+  set opacity(v: number) {
+    for (const m of this.mats) m.opacity = v;
+  }
+
+  /** Sets band `i`'s colour (inner to outer, not counting the ink). */
+  tint(i: number, colour: THREE.Color) {
+    this.mats[i + 1].color.copy(colour);
+  }
+
+  /** Draws it once under the ground, clear, so its shaders are built now (drift-look.ts WARM_AT). */
+  warm() {
+    this.root.position.copy(WARM_AT);
+    this.opacity = 0;
+    this.root.visible = true;
+  }
+}
+
+const _p = new THREE.Vector3(),
+  _q = new THREE.Quaternion(),
+  _s = new THREE.Vector3(),
+  _d = new THREE.Vector3(),
+  _m = new THREE.Matrix4(),
+  _z = new THREE.Vector3(0, 0, 1);
+
+interface Blade {
+  on: boolean;
+  step: number; // the step it was made on
+  steps: number; // how many it lives
+  p: THREE.Vector3;
+  q: THREE.Quaternion;
+  len: number;
+  thick: number;
+  colours: readonly THREE.Color[]; // one for each step it lives, the last kept if there are fewer
+}
+
+/** Thin hot shards, each along a direction for a step or two, rimmed in dark red. */
+export class CelBlades {
+  private readonly blades: Blade[];
+  private readonly mesh: THREE.InstancedMesh;
+  private readonly rims: THREE.InstancedMesh;
+  private next = 0;
+
+  constructor(scene: THREE.Object3D, max: number) {
+    // thickest at the root, pointed at the far end: a cone along +z, its base at the root
+    const geo = new THREE.ConeGeometry(1, 1, 4).rotateX(Math.PI / 2).translate(0, 0, 0.5);
+    this.mesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ toneMapped: false, fog: false }), max);
+    this.rims = new THREE.InstancedMesh(
+      geo,
+      new THREE.MeshBasicMaterial({ color: col(HOT.RIM), side: THREE.BackSide, toneMapped: false, fog: false }),
+      max,
+    );
+    this.mesh.setColorAt(0, col(HOT.WHITE)); // made now: made later, it changes the shader the renderer built
+    for (const m of [this.rims, this.mesh]) {
+      m.count = 0;
+      m.frustumCulled = false;
+      scene.add(m);
+    }
+    this.blades = Array.from({ length: max }, () => ({
+      on: false,
+      step: 0,
+      steps: 1,
+      p: new THREE.Vector3(),
+      q: new THREE.Quaternion(),
+      len: 0,
+      thick: 0,
+      colours: [],
+    }));
+  }
+
+  /** A blade from (x, y, z) along (dx, dy, dz), a unit vector, `lenM` long and `thickM` thick, for `steps` steps from `timeS`. */
+  add(
+    timeS: number,
+    x: number,
+    y: number,
+    z: number,
+    dx: number,
+    dy: number,
+    dz: number,
+    lenM: number,
+    thickM: number,
+    steps: number,
+    colours: readonly THREE.Color[],
+  ) {
+    const b = this.blades[this.next];
+    this.next = (this.next + 1) % this.blades.length;
+    b.on = true;
+    b.step = Math.floor(timeS / STEP_S);
+    b.steps = steps;
+    b.p.set(x, y, z);
+    b.q.setFromUnitVectors(_z, _d.set(dx, dy, dz));
+    b.len = lenM;
+    b.thick = thickM;
+    b.colours = colours;
+  }
+
+  /** Draws the blades still in their steps at `timeS`, the effects' own clock (s). */
+  update(timeS: number) {
+    const step = Math.floor(timeS / STEP_S);
+    let k = 0;
+    for (const b of this.blades) {
+      if (!b.on) continue;
+      const age = step - b.step;
+      if (age >= b.steps) {
+        b.on = false;
+        continue;
+      }
+      const rim = b.thick * 0.45; // the rim's margin round the blade
+      this.mesh.setMatrixAt(k, _m.compose(b.p, b.q, _s.set(b.thick, b.thick, b.len)));
+      _p.set(0, 0, -rim).applyQuaternion(b.q).add(b.p); // a little behind the root, so the rim closes its base
+      this.rims.setMatrixAt(k, _m.compose(_p, _q.copy(b.q), _s.set(b.thick + rim, b.thick + rim, b.len + rim * 2.5)));
+      this.mesh.setColorAt(k, b.colours[Math.min(age, b.colours.length - 1)]);
+      k++;
+    }
+    if (k || this.mesh.count) {
+      this.mesh.instanceMatrix.needsUpdate = this.rims.instanceMatrix.needsUpdate = true;
+      this.mesh.instanceColor!.needsUpdate = true;
+    }
+    this.mesh.count = this.rims.count = k;
+  }
+
+  /** Draws one blade under the ground, so the shaders are built now (drift-look.ts WARM_AT). Only for one frame. */
+  warm() {
+    _m.makeTranslation(WARM_AT);
+    for (const m of [this.mesh, this.rims]) {
+      m.setMatrixAt(0, _m);
+      m.count = 1;
+      m.instanceMatrix.needsUpdate = true;
+    }
+  }
+}

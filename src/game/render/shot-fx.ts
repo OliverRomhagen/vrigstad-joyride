@@ -4,8 +4,11 @@ import * as THREE from 'three';
 import { AMMOS, AmmoId } from '#game/sim/ammo';
 import { HitKind, SHOTS_MAX, type Shot, type ShotHit } from '#game/sim/shots';
 import { SPIKES_MAX } from '#game/sim/spikes';
-import { ColourCache } from '#world/three-legacy';
+import { ColourCache, col } from '#world/three-legacy';
+import { CelBlades, CelRing, HOT, steppedShare } from './cel-shapes';
+import { GlowLook, glowOpacity, STEP_S, WARM_AT } from './drift-look';
 import { VIEW_ORDER, VIEW_SCALE } from './gun-view';
+import { INK_COLOR } from './ink-flag';
 
 const SPLATS_MAX = 600,
   SPLATS_MAX_COARSE = 220; // splats on the ground and the walls; the oldest is painted over first. On a touch screen
@@ -66,6 +69,27 @@ const TRAIL_GAP_M = 0.5, // a ball about this far apart along the way: one a fra
   TRAIL_K = 0.6, // starting at this share of the pea's radius
   TRAIL_BRIGHT_K = 0.85, // or larger, on the new line a pea locked onto off a bounce (at 1 the newest dot pokes through the pea),
   TRAIL_BRIGHT_PALE = 0.75; // and paled further, towards white: lighter, whatever its hue
+// the cel-shaded flash and impacts (docs/plans/cel-fx.md), on twos as the drift's sparks are: five hot blades out of the
+// muzzle for a step, fanned round the barrel's axis, with a halo; a paint ring jumping out of a paint ball's splat; and
+// three small blades off a hard round's soot mark, white then orange, with no glow
+const FLASH_BLADES = 5,
+  FLASH_LEN_M = 0.25,
+  FLASH_THICK_M = 0.045,
+  FLASH_FAN_RAD = 0.55, // each blade this far off the barrel's axis
+  FLASH_HALO_M = 0.6,
+  FLASH_HALO_OPACITY = [0.35, 0.8], // by day, in the dark
+  HALOS_MAX = 4;
+const RING_FROM_M = 0.3,
+  RING_TO_M = 0.6,
+  RING_STEPS = 3,
+  RING_INNER = 0.78, // the ring's hole, as a share of its radius
+  RINGS_MAX = 8;
+const CHIPS = 3,
+  CHIP_LEN_M = [0.1, 0.18],
+  CHIP_THICK_M = 0.025,
+  CHIP_FAN_RAD = 0.7, // how far off the surface's normal a chip flies
+  CHIP_STEPS = 2;
+const BLADES_MAX = 48;
 const ARC_MAX = 64, // dots in a throw's arc
   ARC_DOT_M = 0.045;
 /** How a gun model sits in the hand (ShotFx.lookGun). */
@@ -95,6 +119,7 @@ const SPIKE_M = 0.16;
 const FOTANGEL_COLOUR = AMMOS.find(a => a.id === AmmoId.FOTANGLAR)?.colours[0] ?? '#b4bcc3'; // as it flew
 const SLOPE_STEP_M = 0.5; // the ground's slope under a splat is read over this distance
 const TEX_PX = 128;
+const SPLAT_INK_PX = 3; // the splat's ink edge, in the texture's pixels: about 5 % of a splat's radius
 // where a splat lands on a person: on the front, the back or a side of the body's box (m, as personParts builds it)
 const BODY_HALF_DEPTH_M = 0.15,
   BODY_HALF_WIDTH_M = 0.26,
@@ -118,6 +143,13 @@ export interface ShotFxDeps {
   readonly jolt: Readonly<{ x: number; y: number; z: number }>; // m the game's camera shakes this frame (camera-rig.ts)
   viewScale(): number; // the scale first person's gun is drawn at (GunView.scale): your puff there is drawn at it
   viewHeightPx(): number; // how tall the picture is drawn, in device pixels: a shot keeps SHOT_MIN_PX of it
+  glow(): boolean; // the "Spark and fire glow" setting: the muzzle flash's halo
+  dark(): number; // how dark it is, 0 by day to 1 at night: the halo is strongest in the dark
+}
+
+/** A paint ring jumping out of a splat, or a muzzle's halo: shown from `timeS`, the effects' own clock (s). */
+interface CelShown {
+  bornS: number;
 }
 
 /** A box someone lying down is drawn with, for a splat to sit on one of its faces (RagdollMeshes.partNear). */
@@ -196,6 +228,13 @@ const _m = new THREE.Matrix4(),
   _c = new THREE.Color(),
   Z = new THREE.Vector3(0, 0, 1),
   UP = new THREE.Vector3(0, 1, 0);
+const _side = new THREE.Vector3(),
+  _up = new THREE.Vector3(),
+  _dir = new THREE.Vector3();
+// a blade's colour for each step it lives: the flash's alternate white and orange, a chip goes white to orange
+const HOT_WHITE = [col(HOT.WHITE)],
+  HOT_ORANGE = [col(HOT.ORANGE)],
+  CHIP_COLOURS = [col(HOT.WHITE), col(HOT.ORANGE)];
 
 /** Shots, splats and the aim mark. */
 export class ShotFx {
@@ -247,6 +286,13 @@ export class ShotFx {
   private minPerM = 0; // the radius per metre away a shot keeps on screen this frame (minRadiusPerM)
   private readonly fov: number; // the camera's usual field of view
   private next = 0; // the splat painted over next
+  private celS = 0; // the cel-shaded flash and impacts' own clock (s), which their steps count
+  private celWarmed = false; // whether the first frame has drawn them once, unseen (drift-look.ts WARM_AT)
+  private readonly blades: CelBlades;
+  private readonly rings: (CelShown & { ring: CelRing })[] = [];
+  private nextRing = 0;
+  private readonly halos: (CelShown & { halo: THREE.Sprite })[] = [];
+  private nextHalo = 0;
   /** splats left so far, the painted-over ones included */
   splatted = 0;
 
@@ -254,6 +300,19 @@ export class ShotFx {
     this.g = g;
     this.fov = g.camera.fov;
     this.texture = splatTexture(g.rnd);
+    this.blades = new CelBlades(g.scene, BLADES_MAX);
+    for (let i = 0; i < RINGS_MAX; i++)
+      this.rings.push({
+        bornS: -Infinity,
+        ring: new CelRing(g.scene, { bands: [{ from: RING_INNER, to: 1, colour: HOT.WHITE }], lying: false }),
+      });
+    const glowLook = new GlowLook(document);
+    for (let i = 0; i < HALOS_MAX; i++) {
+      const halo = glowLook.halo(col(HOT.ORANGE));
+      halo.visible = false;
+      g.scene.add(halo);
+      this.halos.push({ bornS: -Infinity, halo });
+    }
     const max = g.coarse ? SPLATS_MAX_COARSE : SPLATS_MAX;
     this.stuckMax = g.coarse ? STUCK_MAX_COARSE : STUCK_MAX;
     this.shots = new THREE.InstancedMesh(
@@ -396,6 +455,7 @@ export class ShotFx {
     this.flyDrops(dt);
     this.swellPuffs(dt);
     this.fadeTrail(dt);
+    this.drawCel(dt);
     this.minPerM = this.minRadiusPerM();
     const n = Math.min(shots.length, SHOTS_MAX);
     if (!n && !this.shots.count) return; // nothing in the air, and nothing was: no buffers to send
@@ -643,6 +703,41 @@ export class ShotFx {
     this.trailMesh.visible = true;
   }
 
+  // the flash's blades and halos, the paint rings and the chips, on the effects' own clock; each jumps a step at a time,
+  // and with less motion asked for a ring shows at its full size and only fades
+  private drawCel(dt: number) {
+    this.celS += dt;
+    if (!this.celWarmed) {
+      this.celWarmed = true;
+      this.blades.warm();
+      for (const { ring } of this.rings) ring.warm();
+      for (const { halo } of this.halos) {
+        halo.position.copy(WARM_AT);
+        halo.material.opacity = 0; // clear: drawn nearer the camera, a halo could reach out of the ground
+        halo.visible = true;
+      }
+      return;
+    }
+    this.blades.update(this.celS);
+    const calm = this.g.calmMotion.matches,
+      step = Math.floor(this.celS / STEP_S);
+    for (const e of this.rings) {
+      const ageS = this.celS - e.bornS,
+        lifeS = RING_STEPS * STEP_S;
+      e.ring.root.visible = ageS < lifeS;
+      if (ageS >= lifeS) continue;
+      e.ring.root.scale.setScalar(
+        calm ? RING_TO_M : RING_FROM_M + (RING_TO_M - RING_FROM_M) * steppedShare(ageS, RING_STEPS),
+      );
+      e.ring.opacity = calm ? 1 - ageS / lifeS : 1;
+    }
+    const dark = this.g.dark();
+    for (const h of this.halos) {
+      h.halo.visible = Math.floor(h.bornS / STEP_S) === step && this.g.glow();
+      if (h.halo.visible) h.halo.material.opacity = glowOpacity(dark, FLASH_HALO_OPACITY[0], FLASH_HALO_OPACITY[1]);
+    }
+  }
+
   private fadeTrail(dt: number) {
     const mesh = this.trailMesh;
     if (!mesh.visible) return;
@@ -867,6 +962,95 @@ export class ShotFx {
     }
     this.spikes.count = n;
     this.spikes.instanceMatrix.needsUpdate = true;
+  }
+
+  /**
+   * A shot leaves the muzzle at (x, y, z) along (dx, dy, dz), a unit vector: five hot blades fanned round the barrel's
+   * axis for a step, and a halo when the glow setting is on. Not for your own shot in first person, where the gun is
+   * drawn at the view's scale over the world.
+   */
+  flash(x: number, y: number, z: number, dx: number, dy: number, dz: number) {
+    _n.set(dx, dy, dz);
+    _side.set(-dz, 0, dx);
+    if (_side.lengthSq() < 1e-6) _side.set(1, 0, 0); // straight up or down: any side will do
+    _side.normalize();
+    _up.crossVectors(_side, _n);
+    const twist = this.g.rnd() * Math.PI * 2;
+    for (let i = 0; i < FLASH_BLADES; i++) {
+      const a = twist + (i / FLASH_BLADES) * Math.PI * 2,
+        off = Math.sin(FLASH_FAN_RAD),
+        on = Math.cos(FLASH_FAN_RAD);
+      _dir
+        .copy(_n)
+        .multiplyScalar(on)
+        .addScaledVector(_side, Math.cos(a) * off)
+        .addScaledVector(_up, Math.sin(a) * off);
+      this.blades.add(
+        this.celS,
+        x,
+        y,
+        z,
+        _dir.x,
+        _dir.y,
+        _dir.z,
+        FLASH_LEN_M,
+        FLASH_THICK_M,
+        1,
+        i % 2 ? HOT_ORANGE : HOT_WHITE,
+      );
+    }
+    if (!this.g.glow()) return;
+    const h = this.halos[this.nextHalo];
+    this.nextHalo = (this.nextHalo + 1) % HALOS_MAX;
+    h.bornS = this.celS;
+    h.halo.position.set(x + dx * FLASH_HALO_M * 0.3, y + dy * FLASH_HALO_M * 0.3, z + dz * FLASH_HALO_M * 0.3);
+    h.halo.scale.setScalar(FLASH_HALO_M);
+  }
+
+  /**
+   * A shot stopped on the ground or a wall: a paint ball throws a ring of its `colour` out of its splat, and a `hard`
+   * round (one that damages) throws three small hot chips off its soot mark instead.
+   */
+  celImpact(hit: Pick<ShotHit, 'x' | 'y' | 'z' | 'nx' | 'ny' | 'nz'>, colour: string, hard: boolean) {
+    if (hard) {
+      _n.set(hit.nx, hit.ny, hit.nz);
+      _side.set(-hit.nz, 0, hit.nx);
+      if (_side.lengthSq() < 1e-6) _side.set(1, 0, 0);
+      _side.normalize();
+      _up.crossVectors(_side, _n);
+      for (let i = 0; i < CHIPS; i++) {
+        const a = this.g.rnd() * Math.PI * 2,
+          off = Math.sin(CHIP_FAN_RAD * (0.5 + this.g.rnd() * 0.5)),
+          on = Math.sqrt(1 - off * off);
+        _dir
+          .copy(_n)
+          .multiplyScalar(on)
+          .addScaledVector(_side, Math.cos(a) * off)
+          .addScaledVector(_up, Math.sin(a) * off);
+        const len = CHIP_LEN_M[0] + this.g.rnd() * (CHIP_LEN_M[1] - CHIP_LEN_M[0]);
+        this.blades.add(
+          this.celS,
+          hit.x,
+          hit.y,
+          hit.z,
+          _dir.x,
+          _dir.y,
+          _dir.z,
+          len,
+          CHIP_THICK_M,
+          CHIP_STEPS,
+          CHIP_COLOURS,
+        );
+      }
+      return;
+    }
+    const e = this.rings[this.nextRing];
+    this.nextRing = (this.nextRing + 1) % RINGS_MAX;
+    const ring: CelRing = e.ring;
+    e.bornS = this.celS;
+    ring.tint(0, this.colours.get(colour));
+    ring.root.position.set(hit.x + hit.nx * LIFT_M, hit.y + hit.ny * LIFT_M, hit.z + hit.nz * LIFT_M);
+    ring.root.quaternion.setFromUnitVectors(Z, _n.set(hit.nx, hit.ny, hit.nz));
   }
 
   /** Leaves a splat of radius `r` (m) where a shot hit the ground or a wall; `turn` (0..1) turns it, so no two look the same. */
@@ -1106,13 +1290,9 @@ function splatTexture(rnd: () => number) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = TEX_PX;
   const ctx = canvas.getContext('2d')!,
-    mid = TEX_PX / 2;
-  ctx.fillStyle = '#fff';
-  const dot = (x: number, y: number, r: number) => {
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-  };
+    mid = TEX_PX / 2,
+    dots: [number, number, number][] = [];
+  const dot = (x: number, y: number, r: number) => dots.push([x, y, r]);
   dot(mid, mid, TEX_PX * 0.24);
   for (let i = 0; i < 11; i++) {
     const a = (i / 11) * Math.PI * 2 + rnd() * 0.4,
@@ -1124,6 +1304,18 @@ function splatTexture(rnd: () => number) {
       reach = TEX_PX * (0.36 + rnd() * 0.1);
     dot(mid + Math.cos(a) * reach, mid + Math.sin(a) * reach, TEX_PX * (0.012 + rnd() * 0.025));
   }
+  // the ink edge (docs/plans/cel-fx.md): every dot drawn a little bigger in ink first, then in white over it. The splat's
+  // colour tints the white and leaves the ink dark, so each splat keeps its edge whatever its paint
+  const fill = (colour: string, grow: number) => {
+    ctx.fillStyle = colour;
+    for (const [x, y, r] of dots) {
+      ctx.beginPath();
+      ctx.arc(x, y, r + grow, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
+  fill(`#${INK_COLOR.toString(16).padStart(6, '0')}`, SPLAT_INK_PX); // the ink as written: a canvas is sRGB
+  fill('#fff', 0);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
