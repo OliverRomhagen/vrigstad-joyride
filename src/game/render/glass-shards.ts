@@ -5,8 +5,8 @@
 // village: a shard keeps its slot from its burst until it goes, so one lying for good is written once when it lands and
 // costs nothing after; a free slot draws nothing.
 import * as THREE from 'three';
+import type { Pane, PaneBreak } from '#game/sim/glass-panes';
 import { makeRnd } from '#world/random';
-import type { Pane, PaneBreak } from '../sim/glass-panes';
 
 /** shards a pane bursts into, and of them those that lie until the pane is mended */
 export const SHARDS_PER_PANE = 20;

@@ -806,7 +806,7 @@ export class StreetFurniture {
     mesh.matrixAutoUpdate = false;
     mesh.computeBoundingSphere();
     this.meshes.push(mesh);
-    return (geometry.getAttribute('position').count / 3) * list.length * n;
+    return ((geometry.index?.count ?? geometry.getAttribute('position').count) / 3) * list.length * n;
   }
 
   /**
