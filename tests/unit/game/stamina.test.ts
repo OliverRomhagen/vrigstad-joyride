@@ -47,7 +47,6 @@ describe('stamina (#92)', () => {
   });
 
   it('lasts 90 m of strokes, so the first warning comes 36 m out', () => {
-    const SWIM_MS = 1.5; // player.ts
     expect(STAMINA_S * SWIM_MS).toBe(90);
     expect(STAMINA_S * (1 - TIRED_SHARE) * SWIM_MS).toBeCloseTo(36);
   });
