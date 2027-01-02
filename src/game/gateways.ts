@@ -252,8 +252,9 @@ export class Gateways {
 
   /**
    * Gripen!, a knock-out or R: the mode ends where you are put, with its host's laugh when you were caught, unless
-   * they're away. A mode with no gateway is tidied here by its end lines (police-chase's god mode off), as nothing else
-   * of it would; not its leave lines, as this runs inside the bust or the respawn, which clear the stars themselves.
+   * they're away. Walking off from a mode that is kept near a place ends it the same way. A mode with no gateway is
+   * tidied here by its end lines (police-chase's god mode off), as nothing else of it would; not its leave lines, as
+   * this runs inside the bust or the respawn, which clear the stars themselves.
    */
   end(caught = false) {
     const mode = this.active;
@@ -339,9 +340,12 @@ export class Gateways {
   /**
    * A few times a second: a gateway's way in, once its mode's code is in (a lab's after the page is back from its
    * reload), or once its notice has closed. Dropped if you walked off from where it was asked for meanwhile (a panel:
-   * from its site).
+   * from its site). Also ends a mode you have gone too far from (`keptWithin`).
    */
   update() {
+    const kept = this.active?.site?.gateway.keptWithin,
+      you = this.g.game.ride ?? this.g.player;
+    if (kept && Math.hypot(you.x - kept.x, you.z - kept.z) > kept.radiusM) this.end(true);
     const s = this.pending,
       lab = s?.gateway.lab;
     if (!s || !this.g.game.started) return;

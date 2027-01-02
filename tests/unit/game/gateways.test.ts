@@ -7,6 +7,7 @@ import { ModeNow } from '#game/menu-tabs.svelte';
 import { HOME } from '#game/player';
 import {
   arenaSite,
+  bossmakarnSite,
   closetSite,
   GATEWAYS,
   GatewayId,
@@ -25,6 +26,7 @@ import {
 } from '#game/sim/gateways';
 import { NoteId } from '#game/sim/notes';
 import type { Rideable } from '#game/sim/riding';
+import { GUN_BENCH, PAVILION } from '#game/sim/shooting-range';
 import { ridden } from './ridden';
 
 const rc = rcStandSite({ x: 0, z: 0, h: -Math.PI / 2 }),
@@ -982,5 +984,43 @@ describe('the closet at the back of the salon, a panel gateway', () => {
     loaded = true;
     t.gateways.update();
     expect(t.ran).toEqual(['look characters']);
+  });
+});
+
+describe('the gun bench’s mode', () => {
+  const bench = bossmakarnSite();
+
+  function atTheBench() {
+    const setup = setUp({ sites: [bench] });
+    Object.assign(setup.player, { x: bench.x, z: bench.z });
+    setup.gateways.press();
+    Object.assign(setup.player, { x: GUN_BENCH.x, z: GUN_BENCH.z });
+    return setup;
+  }
+
+  it('stays on all over the pavilion and at its gateway, where E leaves it', () => {
+    const { gateways, player } = atTheBench();
+    for (const at of [bench, spotBeside(bench), { x: PAVILION.x, z: PAVILION.z }]) {
+      Object.assign(player, { x: at.x, z: at.z });
+      gateways.update();
+      expect(gateways.on).toBe('bossmakarn');
+    }
+  });
+
+  it('ends with its line once you walk away from the bench', () => {
+    const { gateways, deps, player, ran } = atTheBench();
+    player.z = GUN_BENCH.z + 10;
+    gateways.update();
+    expect(gateways.on).toBeNull();
+    expect(deps.modeNow.name).toBeNull();
+    expect(deps.toast).toHaveBeenLastCalledWith('You’re away from the gun bench.', 3);
+    expect(ran).toEqual(['macro bossmakarn']); // no leave lines: the range takes its gun back when you leave the range
+  });
+
+  it('ends when you drive off, wherever you left yourself on foot', () => {
+    const { gateways, game } = atTheBench();
+    game.ride = { ...ridden(), x: GUN_BENCH.x, z: GUN_BENCH.z + 10 };
+    gateways.update();
+    expect(gateways.on).toBeNull();
   });
 });

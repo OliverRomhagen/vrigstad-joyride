@@ -113,6 +113,8 @@ export interface ActionOffersOwn {
   /** why a command can't run now, as `enter` says it (before Start, knocked flat, on a roof, a menu open), else undefined */
   refusal(where: ActReach): Outcome | undefined;
   nearestCar(): Car | null;
+  /** what to say when you must be on foot first: out of the car, or off the horse */
+  offFirst(): string;
   /** false on a vehicle that floats with no dry ground in a stride, where `exit` refuses */
   canStepOff(c: Car): boolean;
 }
@@ -420,7 +422,7 @@ export function actionOffers(
       // taking a toy reaches below you, so not from up on a roof, as E can't; putting the remote down works anywhere
       const fromRoof = r?.steering ? undefined : own.refusal({ reaches: true });
       if (fromRoof) return fromRoof;
-      if (!r?.steering && game.ride) return refuse(INTERACTION_REFUSAL.ALREADY_DRIVING, 'Get out of the car first.');
+      if (!r?.steering && game.ride) return refuse(INTERACTION_REFUSAL.ALREADY_DRIVING, own.offFirst());
       if (!r || !(r.press() || r.pressFromRange())) return away('No RC toy in reach.');
       return r.steering ? 'You have the remote.' : 'You put the remote down.';
     }),
@@ -429,7 +431,7 @@ export function actionOffers(
       'talk to the person in reach',
       'What E does on foot beside someone in the street (#718): they stop, turn to you and say a line.',
       () => {
-        if (game.ride) return refuse(INTERACTION_REFUSAL.ALREADY_DRIVING, 'Get out of the car first.');
+        if (game.ride) return refuse(INTERACTION_REFUSAL.ALREADY_DRIVING, own.offFirst());
         const said = onFoot() ? (g.person?.talk() ?? null) : null;
         return said === null ? away('Nobody in reach to talk to.') : 'They say: ”' + said + '”';
       },
@@ -447,7 +449,7 @@ export function actionOffers(
       'pick up the item lying in reach, into your hands',
       'What E does at an item lying in the village, such as the shovel by Torget (#339).',
       () => {
-        if (game.ride) return refuse(INTERACTION_REFUSAL.ALREADY_DRIVING, 'Get out of the car first.');
+        if (game.ride) return refuse(INTERACTION_REFUSAL.ALREADY_DRIVING, own.offFirst());
         // inside a safehouse the shovel outside is out of reach, though you stand by its door
         return onFoot() && g.pickup?.press() ? 'It is yours.' : away('Nothing to pick up in reach.');
       },
