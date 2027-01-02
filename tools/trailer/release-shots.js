@@ -393,20 +393,20 @@ const NEW = [
     Object.assign(document.querySelector('#tx .tag').style, { top: 'auto', bottom: 'calc(9.5% + 26px)' });
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); if (i === 24) X.key('KeyQ', true); X.tag('New', 'Every gun, its own picture', X.io(i, 2, n - 2, 5)); }; } },
 
-  // Pastorn at the church (#3021): he turns from his stroll as you come up and greets a new face, losing the verse halfway.
-  // Over your shoulder, pushing in, as the cold open is; his plate of answers and his bubble hidden, as the subtitle says it
+  // Pastorn at the church (#3021), grey hair in a bun (#3055): she turns from her stroll as you come up and greets a new face, losing the verse halfway.
+  // Over your shoulder, pushing in, as the cold open is; her plate of answers and her bubble hidden, as the subtitle says it
   { name: 'v19_pastorn', n: 180, ...src(`const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
     for (const line of ['time 16', 'time hold', 'go pastorn']) G.commands.run(line, 'script');
     __step(10); X.hideToast(); X.keepClear(p, 12);
     document.getElementById('speech-bubbles')?.style.setProperty('display', 'none');
     const kmenu = document.getElementById('kmenu'); if (kmenu) kmenu.style.visibility = 'hidden';
-    // go pastorn stands you 2.2 m from him, facing a little past him (GO_PASTORN_SIDE_RAD / 2 in main.ts): he is there
+    // go pastorn stands you 2.2 m from her, facing a little past her (GO_PASTORN_SIDE_RAD / 2 in main.ts): she is there
     const a = p.h + 0.3, px = p.x + Math.sin(a) * 2.2, pz = p.z - Math.cos(a) * 2.2, ux = Math.sin(a), uz = -Math.cos(a);
     X.setCam(cam => { const k = X.ss(X.k), back = X.lerp(2.2, 1.3, k), side = X.lerp(1.6, 1.1, k);
       const x = p.x - ux * back + uz * side, z = p.z - uz * back - ux * side; X.lens(cam, X.lerp(38, 30, k));
       cam.position.set(x, G.hAt(x, z) + 1.7, z); cam.lookAt(px, G.hAt(px, pz) + 1.45, pz); });
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); if (kmenu) kmenu.style.visibility = 'hidden';
-      if (i === 15) { G.action(); X.mark('talk', i); }   // E: he stops and turns to you
+      if (i === 15) { G.action(); X.mark('talk', i); }   // E: she stops and turns to you
       if (i >= 30) X.say('Pastorn', 'Nämen, ett nytt ansikte! Som dä står skrivet: välkommen, främling. Ungefär så.', 'Well, a new face! As it is written: welcome, stranger. Something like that.', X.io(i, 30, n - 3, 6));
       ${tag('New', 'Pastorn at the church', 6, 'n - 2')} };`) },
 
