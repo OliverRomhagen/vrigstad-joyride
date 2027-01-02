@@ -6,6 +6,7 @@
 // a step at a time, and inked stars that spin on twos. With less motion asked for, nothing grows, flies or spins: it
 // only fades.
 import * as THREE from 'three';
+import { CONNY } from '#game/sim/conny';
 import { col } from '#world/three-legacy';
 import { CelRing, steppedShare } from './cel-shapes';
 import { STEP_S, WARM_AT } from './drift-look';
@@ -15,6 +16,7 @@ const GAS = '#7d8a2e'; // Conny's gas: an olive the raggare draft gives his fart
 /** A little brighter than the puffs, so the waves read on grass, and the gas meter's fill (conny-lab.ts) 3:1 on its plate. */
 export const WAVE_GAS = '#9cb43c';
 const STAR = '#ffd84a';
+const INK_HEX = `#${INK_COLOR.toString(16).padStart(6, '0')}`; // the ink as written, for a canvas, which is sRGB
 const PUFFS_MAX = 6, // boosts close together share the pool: the oldest puff goes first
   PUFF_S = 0.6, // how long a puff lasts (s)
   PUFF_FROM_M = 0.25,
@@ -29,12 +31,15 @@ const WAVES = 3,
   WAVE_GAP_S = 0.09, // things that arrive together step in, about 100 ms apart
   WAVE_STEPS = 6, // a wave jumps out over this many steps
   WAVE_FROM_M = 0.45, // its radius on its first step
-  WAVE_REACH = [1, 1.32, 1.64], // how far each wave reaches, as shares of the slam's: 2.2, 2.9 and 3.6 m for a 2.2 m slam
+  // how far each wave reaches, as shares of the slam's: 2.1, 2.55 and 3 m for his 3 m slam (sim/conny.ts SLAM_R_M), so
+  // the last marks its real reach
+  WAVE_REACH = [0.7, 0.85, 1],
   WAVE_INNER = 0.8, // its hole, and where its bright inside turns to the gas's olive, as shares of its radius
   WAVE_SPLIT = 0.9,
   WAVE_LOBES = 7, // its wobbly edge: gentle lobes
   WAVE_LOBE_K = 0.05,
   WAVE_OPACITY = 0.55,
+  WAVE_INK_MAX_M = 0.12, // its ink no wider than this: at 7 % of a 3 m wave's radius it was a 21 cm slab
   CALM_WAVE_S = 0.55;
 const STARS = 7,
   STAR_S = 0.8,
@@ -129,6 +134,8 @@ export class ConnyFx {
         lobeK: WAVE_LOBE_K,
         lying: true,
         always: true,
+        inkMaxM: WAVE_INK_MAX_M,
+        widestM: CONNY.SLAM_R_M * WAVE_REACH[WAVES - 1], // as the reach is when the game starts
       });
       this.waves.push({ ring, r: 0, delayS: 0, ageS: Infinity });
     }
@@ -201,8 +208,9 @@ export class ConnyFx {
 
   /** Grows and fades what is showing, by `dt` seconds. */
   update(dt: number) {
-    const calm = this.g.calmMotion.matches;
-    if (!this.warmed) {
+    const calm = this.g.calmMotion.matches,
+      warming = !this.warmed;
+    if (warming) {
       this.warmed = true;
       for (const w of this.waves) w.ring.warm();
       const s = this.stars[0].mesh;
@@ -225,7 +233,10 @@ export class ConnyFx {
       fade(w, 1 - t * t);
     }
     for (const w of this.waves) {
-      if (w.ageS === Infinity) continue;
+      if (w.ageS === Infinity) {
+        if (!warming) w.ring.root.visible = false; // drawn once to warm its shaders, then hidden until a slam
+        continue;
+      }
       if (w.delayS > 0) {
         w.delayS -= dt; // waiting for its step
         continue;
@@ -289,7 +300,7 @@ function starTexture() {
     ctx.closePath();
     ctx.lineJoin = 'round';
     ctx.lineWidth = 6;
-    ctx.strokeStyle = `#${INK_COLOR.toString(16).padStart(6, '0')}`; // inked, as the sparks' stars are: a canvas is sRGB
+    ctx.strokeStyle = INK_HEX; // inked, as the sparks' stars are
     ctx.stroke();
     ctx.fillStyle = STAR;
     ctx.fill();
@@ -299,7 +310,7 @@ function starTexture() {
   return texture;
 }
 
-// the word, in the game's comic lettering: pale with a dark edge, so it reads on sky and on roofs
+// the word, in the game's comic lettering: pale with an inked edge, as its stars have, so it reads on sky and on roofs
 function wordTexture(text: string) {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -311,7 +322,7 @@ function wordTexture(text: string) {
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
     ctx.lineWidth = 10;
-    ctx.strokeStyle = '#2b2a1c';
+    ctx.strokeStyle = INK_HEX;
     ctx.strokeText(text, 128, 42);
     ctx.fillStyle = '#e8e4b0';
     ctx.fillText(text, 128, 42);
