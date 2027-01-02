@@ -960,7 +960,7 @@ function paintMarquee(c: CanvasRenderingContext2D, w: number, h: number) {
 }
 
 /** The gaming machine's name, ours, in the style of the real ones' first name and Vegas; its topper prints it. */
-const SLOTS_NAME = { FIRST: 'JANNE', LAST: 'VEGAS' } as const;
+export const SLOTS_NAME = { FIRST: 'JANNE', LAST: 'VEGAS' } as const;
 
 // Janne Vegas's topper: its name in yellow on a deep red, a thin gold frame, a few sparkles, and the 18-year mark
 function paintSlotsHeader(c: CanvasRenderingContext2D, w: number, h: number) {

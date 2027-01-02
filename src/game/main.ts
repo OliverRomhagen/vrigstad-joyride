@@ -218,6 +218,9 @@ import { MinimapZoom } from './ui/minimap-zoom.svelte';
 import InventoryScreenView from './ui/InventoryScreen.svelte';
 import ModeSetupScreenView from './ui/ModeSetupScreen.svelte';
 import NoteScreenView from './ui/NoteScreen.svelte';
+import SlotMachineView from './ui/SlotMachineScreen.svelte';
+import { SlotMachine } from './ui/slot-machine.svelte';
+import { SLOT_GAMES } from './ui/slot-games';
 import AltimeterView from './ui/Altimeter.svelte';
 import ToyGaugesView from './ui/ToyGauges.svelte';
 import { ToyGauges } from './ui/toy-gauges.svelte';
@@ -281,6 +284,8 @@ import { SkrotenMeshes } from './render/skroten';
 import { SalonMeshes } from './render/salon';
 import { PizzeriaMeshes } from './render/pizzeria';
 import { Salon, salonGoTarget } from './salon';
+import { JanneVegas } from './janne-vegas';
+import { BANDIT_SEED_SALT } from './sim/bandit';
 import { pizzeriaGoTarget } from './pizzeria';
 import { ShopDoor } from './shop-door';
 import { PriceTags } from './render/price-tags';
@@ -1471,6 +1476,9 @@ buildings.addBarrier(gillet);   // and his body, which you and the cars stop at,
 const gatewaySites: GatewaySite[] = [rcStandSite(), witnessSite(), ...(hagaStart ? [hagabananSite(hagaStart)] : []), skjutbananSite(), arenaSite(), trainingSite(), gilletNoticeSite(gilletTree?.archetype ? trunkAt({ ...gilletTree, archetype: gilletTree.archetype }, NOTE_BOARD_Y_M, HOME) : null), bossmakarnSite(), donutSite(), tallasenSite(), paddockSite(), vattenskoterSite(), prickskyttSite(), closetSite()];   // and the salon's closet, which opens the character picker (#2925)
 const noteScreen = new NoteScreen({ root: $('note-screen'), behind: [$('ui'), $('kmenu'), canvas], canvas, game, get input() { return input; }, panels, handwriting: () => settings.get(SETTINGS.HANDWRITING) });   // a note open to read: Gunnar's notice, its button the arena's way in
 mount(NoteScreenView, { target: $('note-screen'), props: { screen: noteScreen } });
+// Janne Vegas in the pizzeria open on screen (#2999, src/game/ui/slot-machine.svelte.ts): the credit from your wallet, its games (ui/slot-games.ts) on their own stream, seeded as the trisslott's and salted apart from it; leaving pays the credit back
+const slotMachine = new SlotMachine({ root: $('slot-machine'), behind: [$('ui'), $('kmenu'), canvas], canvas, game, get input() { return input; }, panels, wallet, toast, rnd: makeRnd(trisslottSeed(new URLSearchParams(location.search), () => crypto.getRandomValues(new Uint32Array(1))[0]) ^ BANDIT_SEED_SALT), calm: () => calmMotion.matches, games: SLOT_GAMES });
+mount(SlotMachineView, { target: $('slot-machine'), props: { machine: slotMachine } });
 function gatewayStandAt(x: number, z: number, h: number) { leaveHouse(); if (crews?.onBox) crews.climbDown(); rider.cancel(); if (actions.rideControl) actions.stepOffRide(); else if (game.ride && !commands.execute('exit', 'input').ok) actions.getOut(); standAt(player, x, z); player.speed = 0; player.h = view.camYaw = h; }   // out of the car or off the bike first, through `exit` so its hooks run, as the fleet's fallback does; on the ground beside it. Thrown off the bike, you stand up there, or the ragdoll's next step would take you back to the crash, as `go` does
 const modeNow = new ModeNow();
 const gateways = new Gateways({ sites: gatewaySites, player, game, labOn: id => lab.on(id as LabId), modeLoaded: id => ({ [GatewayId.RC_STAND]: !!rc && !!delivery, [GatewayId.DONUTS]: !!donuts, [GatewayId.CLOSET]: !!standIn || standInFailed, [GatewayId.PADDOCK]: !!horsesLab } as Partial<Record<GatewayId, boolean>>)[id as GatewayId] ?? true, modeFailed: id => id === GatewayId.RC_STAND && toysFailed, panelRefusal: id => (id === GatewayId.CLOSET ? lookRefusal() : null), inRoom: lab.on('multiplayer'), wanted: () => wanted.stars > 0, commands, openMenu, toast, readNote: (note, action) => noteScreen.open(note, action),
@@ -1544,7 +1552,7 @@ pause.addTab({ id: MenuTab.ABOUT, title: 'About', icon: Info, mount: el => {
 } });
 $('build').textContent = __BUILD__;
 // The map already pauses the game; opening the pause menu under it would make closing the map lock the mouse over the menu.
-pauseWhenHidden(document, { open: (lockLost, tab) => { if (!mapOverlay.open && !inventoryScreen.isOpen && !modeSetup.isOpen && !noteScreen.isOpen && !buildMode.active) pause.open(lockLost, tab); } });   // the map, the bag, a setup screen and build mode pause the game already; a pause menu over them would resume it under them
+pauseWhenHidden(document, { open: (lockLost, tab) => { if (!mapOverlay.open && !inventoryScreen.isOpen && !modeSetup.isOpen && !noteScreen.isOpen && !slotMachine.isOpen && !buildMode.active) pause.open(lockLost, tab); } });   // the map, the bag, a setup screen and build mode pause the game already; a pause menu over them would resume it under them
 $('menu').addEventListener('click', () => { if (!buildMode.active) pause.open(); });
 
 // ---------- sound: the library's patches played as Web Audio (src/game/audio/, #580) ----------
@@ -1715,6 +1723,10 @@ salon = new Salon({ room: salonRoomBox, game, get isOpen() { return salonOpen();
   sit: on => { if (on) startEmote(player, EmoteId.SIT); else player.emote = null; }, openBuilder: session => lookHud.tryOpen(undefined, session), closeBuilder: () => lookHud.close() });
 salon.registerCommands(commands);   // barber-chair: what E runs at the chair
 actions.interactions.add(salon.interaction);
+// the two Janne Vegas machines in the pizzeria (#2999, src/game/janne-vegas.ts): E at either opens its screen, within PIZZERIA_HOURS
+const janneVegas = new JanneVegas({ game, get isOpen() { return pizzeriaOpen(); }, get knockedDown() { return isDown(knockdown) || rider.down; }, player, wallet, get screenOpen() { return panels.screenOpen; }, open: id => slotMachine.open(id) });
+janneVegas.registerCommands(commands);   // janne-vegas [a|b]: what E runs at a machine
+actions.interactions.add(janneVegas.interaction);
 // play-as <character>, with ?lab=characters: loads the page again as them, where you stand, as lab on does
 if (lab.on('characters') && character) labLoad(import('./play-as')).then(m => m.registerPlayAs(commands, { playingAs: character, reloadAs: who => { location.search = withParam(withParam(location.search, CHARACTER_PARAM, who), 'at', atParam(spotNow())); } })).catch(err => console.warn('Lab: characters failed', err));
 // T: a tuned EPA-traktor's switch under the wheel (src/game/sim/upgrades.ts)

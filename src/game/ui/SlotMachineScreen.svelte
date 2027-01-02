@@ -1,0 +1,436 @@
+<script lang="ts">
+// Janne Vegas open on screen (slot-machine.svelte.ts): one cabinet, black with silver edges under its red topper, as it
+// stands in the pizzeria. Its tube shows SÄTT IN, VÄLJ SPEL with the games as tiles, or the game picked (its own view,
+// slot-games.ts), over the strip with KREDIT and INSATS in red digits; under it the game's buttons, then the machine's:
+// the coins, INSATS and MENY. LÄMNA pays the credit back. Printed on the machine in Swedish, as the real ones were;
+// aria-labels and the live line in English. Inspired by the 90s ferry and restaurant machines (RAY's Potti, Jack Vegas).
+import LogOut from '@lucide/svelte/icons/log-out';
+import { SLOTS_NAME } from '#game/render/pizzeria';
+import { Coin, GamePart, MACHINE_KEYS, MachineView, type SlotMachine } from './slot-machine.svelte';
+
+const { machine }: { machine: SlotMachine } = $props();
+
+const HEADING_ID = 'slot-machine-heading';
+const COINS = [
+  { coin: Coin.ONE, label: `+${Coin.ONE}`, aria: `Put in ${Coin.ONE} riksdaler` },
+  { coin: Coin.FIVE, label: `+${Coin.FIVE}`, aria: `Put in ${Coin.FIVE} riksdaler` },
+  { coin: Coin.ALL, label: 'ALLT', aria: 'Put in all you can' },
+] as const;
+const led = (kr: number) => String(Math.min(kr, 9999)).padStart(4, '0');
+// a press on the deck shouldn't take the focus from the machine, or Space would press that button again
+const keepFocus = (e: MouseEvent) => e.preventDefault();
+
+// the keyboard on the machine as it opens and as its screen changes, not on a button under the key that opened it;
+// on VÄLJ SPEL, on the tile picked
+const focusMachine = (el: HTMLElement) => {
+  if (machine.view !== MachineView.SELECT) el.focus();
+};
+const focusTile = (i: number) => (el: HTMLElement) => {
+  if (machine.tile === i && machine.view === MachineView.SELECT) el.focus();
+};
+</script>
+
+{#if machine.isOpen}
+  <div
+    class="backdrop"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby={HEADING_ID}
+    tabindex="-1"
+    {@attach focusMachine}
+  >
+    <div class="cabinet">
+      <header class="topper">
+        <h2 id={HEADING_ID} aria-label="Janne Vegas">
+          <span class="first">{SLOTS_NAME.FIRST}</span>
+          <span class="last">{SLOTS_NAME.LAST}</span>
+        </h2>
+        <button
+          type="button"
+          class="key leave"
+          aria-label="Leave, and take your credit"
+          aria-keyshortcuts="Escape"
+          onclick={machine.leave}
+        >
+          <kbd aria-hidden="true">{MACHINE_KEYS.LEAVE.LABEL}</kbd><LogOut size="1em" aria-hidden="true" />LÄMNA
+        </button>
+      </header>
+
+      <div class="crt">
+        <div class="picture">
+          {#if machine.view === MachineView.INSERT}
+            <div class="insert">
+              <p class="big">SÄTT IN PENGAR</p>
+              <p>{Coin.ONE} KR ÅT GÅNGEN</p>
+            </div>
+          {:else if machine.view === MachineView.SELECT}
+            <div class="select">
+              <p class="big">VÄLJ SPEL</p>
+              <div class="tiles">
+                {#each machine.games as game, i (game.id)}
+                  <button
+                    type="button"
+                    class={{ tile: true, picked: machine.tile === i }}
+                    aria-keyshortcuts={String(i + 1)}
+                    onclick={() => machine.pick(i)}
+                    {@attach focusTile(i)}
+                  >
+                    <kbd aria-hidden="true">{i + 1}</kbd>
+                    <span class="tile-name">{game.name}</span>
+                    <span class="tile-blurb">{game.blurb}</span>
+                  </button>
+                {/each}
+              </div>
+            </div>
+          {:else if machine.game && machine.session}
+            {@const View = machine.game.view}
+            <View play={machine.session} part={GamePart.SCREEN} />
+          {/if}
+        </div>
+        <p class="strip">
+          <span class="label">KREDIT</span><span class="led">{led(machine.credit.kr)}</span>
+          <span class="label">INSATS</span><span class="led gold">{machine.stake}</span>
+        </p>
+      </div>
+
+      <div class="deck">
+        {#if machine.view === MachineView.GAME && machine.game && machine.session}
+          {@const View = machine.game.view}
+          <View play={machine.session} part={GamePart.DECK} />
+        {/if}
+        <div class="machine-row">
+          {#each COINS as c (c.coin)}
+            <button
+              type="button"
+              class="key coin"
+              aria-label={c.aria}
+              aria-keyshortcuts={c.coin === Coin.ONE ? 'C' : undefined}
+              disabled={machine.coinKr(c.coin) <= 0}
+              onmousedown={keepFocus}
+              onclick={() => machine.insert(c.coin)}
+            >
+              {#if c.coin === Coin.ONE}
+                <kbd aria-hidden="true">{MACHINE_KEYS.COIN.LABEL}</kbd>
+              {/if}
+              {c.label}
+            </button>
+          {/each}
+          <button
+            type="button"
+            class="key"
+            aria-label="Stake: {machine.stake} riksdaler. Change it"
+            aria-keyshortcuts="I"
+            disabled={machine.view === MachineView.INSERT || !machine.betweenRounds}
+            onmousedown={keepFocus}
+            onclick={machine.nextStake}
+          >
+            <kbd aria-hidden="true">{MACHINE_KEYS.STAKE.LABEL}</kbd>INSATS
+          </button>
+          <button
+            type="button"
+            class="key"
+            aria-label="Back to the games"
+            aria-keyshortcuts="M"
+            disabled={machine.view !== MachineView.GAME || !machine.betweenRounds}
+            onmousedown={keepFocus}
+            onclick={machine.menu}
+          >
+            <kbd aria-hidden="true">{MACHINE_KEYS.MENU.LABEL}</kbd>MENY
+          </button>
+        </div>
+      </div>
+    </div>
+    <p class="sr-only" aria-live="polite">{machine.line}</p>
+  </div>
+{/if}
+
+<style>
+.backdrop {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: safe center;
+  padding: 16px 12px calc(16px + env(safe-area-inset-bottom));
+  background: rgba(8, 10, 16, 0.55);
+  overflow-y: auto;
+  outline: none;
+}
+/* the machine: black, silver-edged, as in the room (render/pizzeria.ts) */
+.cabinet {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(520px, 100%);
+  padding: 12px;
+  border-radius: 10px;
+  background: linear-gradient(#1a1a1f, #0e0e12);
+  border: 2px solid #9ea1ab;
+  box-shadow:
+    inset 0 0 0 1px #d8dae0,
+    0 14px 40px rgba(0, 0, 0, 0.5);
+  color: #e9e4d0;
+  font:
+    700 15px / 1.2 ui-monospace,
+    "SFMono-Regular",
+    Menlo,
+    Consolas,
+    monospace;
+  text-transform: uppercase;
+}
+.topper {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  padding: 8px 0 10px;
+  border-radius: 6px;
+  background: linear-gradient(#b8202a, #6e0c13);
+  box-shadow: inset 0 0 0 3px #e0b43a;
+}
+.topper h2 {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0;
+  font: 900 18px / 1 var(--display, sans-serif);
+  color: #fff;
+  letter-spacing: 0.12em;
+  text-shadow: 0 2px 0 #5a070c;
+}
+.topper .last {
+  font-size: 34px;
+  color: #ffd23a;
+}
+.leave {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  min-height: 36px;
+  font-size: 12px;
+}
+/* the tube: dark blue, lines across it, darker towards its rounded corners */
+.crt {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px / 14px;
+  background: #0a1240;
+  border: 6px solid #0e0e12;
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.7);
+}
+.crt::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.5)),
+    repeating-linear-gradient(transparent 0 2px, rgba(0, 0, 0, 0.22) 2px 3px);
+}
+.picture {
+  min-height: 300px;
+  padding: 10px 12px;
+}
+.big {
+  margin: 0 0 8px;
+  font-size: 22px;
+  color: #ffd23a;
+  text-align: center;
+  letter-spacing: 0.1em;
+}
+.insert {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 280px;
+  text-align: center;
+}
+.insert p {
+  margin: 0;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
+}
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 140px;
+  padding: 12px;
+  border: 2px solid rgba(233, 228, 208, 0.35);
+  border-radius: 6px;
+  background: #05081c;
+  color: #e9e4d0;
+  font: inherit;
+  cursor: pointer;
+}
+.tile.picked,
+.tile:focus-visible {
+  border-color: #ffd23a;
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(255, 210, 58, 0.35);
+}
+.tile-name {
+  font-size: 26px;
+  color: #e8433a;
+  letter-spacing: 0.08em;
+}
+.tile-blurb {
+  font-size: 11px;
+  color: #9aa3c8;
+  text-transform: none;
+}
+.tile kbd {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+}
+.strip {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 14px;
+  background: #000;
+}
+.strip .led.gold {
+  margin-left: 0;
+  color: #ffd23a;
+}
+.strip .label:nth-of-type(2) {
+  margin-left: auto;
+}
+/* what the games' views share: LED digits, and the deck's lit buttons */
+.cabinet :global(.label) {
+  color: #9aa3c8;
+  font-size: 12px;
+}
+.cabinet :global(.led) {
+  color: #ff3a2a;
+  font-size: 20px;
+  letter-spacing: 0.08em;
+  text-shadow: 0 0 6px rgba(255, 58, 42, 0.6);
+  font-variant-numeric: tabular-nums;
+}
+.deck {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.machine-row {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+.cabinet :global(.key) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 56px;
+  padding: 0 8px;
+  border: 1px solid #9ea1ab;
+  border-radius: 6px;
+  background: linear-gradient(#2a2a31, #18181d);
+  color: #e9e4d0;
+  font: inherit;
+  cursor: pointer;
+}
+.cabinet :global(.key:disabled) {
+  opacity: 0.4;
+  cursor: default;
+}
+.cabinet :global(.key.lit) {
+  background: linear-gradient(#ffdd55, #e0a81e);
+  color: #2a1a00;
+  border-color: #ffe9a0;
+  box-shadow: 0 0 10px rgba(255, 210, 58, 0.35);
+}
+.cabinet :global(.key.spin) {
+  background: linear-gradient(#d0343c, #8a141b);
+  border-color: #f08a8e;
+  color: #fff;
+}
+.cabinet :global(.key:focus-visible) {
+  outline: 3px solid #fff;
+  outline-offset: 1px;
+}
+.cabinet :global(kbd) {
+  display: inline-block;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: #e9e4d0;
+  color: #161c1a;
+  font: 700 11px / 1.4 var(--display, sans-serif);
+  text-transform: none;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (pointer: coarse) {
+  .cabinet :global(kbd) {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  .backdrop {
+    padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
+  }
+  .cabinet {
+    padding: 8px;
+  }
+  .machine-row {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .picture {
+    min-height: 0;
+  }
+}
+@media (hover: hover) {
+  .cabinet :global(.key:not(:disabled):hover) {
+    filter: brightness(1.15);
+  }
+  .tile:hover {
+    border-color: rgba(255, 210, 58, 0.7);
+  }
+}
+@media (forced-colors: active) {
+  .cabinet,
+  .crt,
+  .tile {
+    border: 1px solid CanvasText;
+  }
+}
+/* the machine rises into view; leaving is a quicker plain fade */
+@media (prefers-reduced-motion: no-preference) {
+  .cabinet {
+    transition:
+      opacity 200ms ease-out,
+      transform 200ms ease-out;
+    @starting-style {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+  .cabinet :global(.key) {
+    transition: transform 80ms ease-out;
+  }
+  .cabinet :global(.key:not(:disabled):active) {
+    transform: translateY(1px) scale(0.98);
+  }
+}
+</style>

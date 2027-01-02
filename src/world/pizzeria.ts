@@ -68,7 +68,7 @@ export const PIZZERIA_FURNITURE = {
   coatStand: { u0: 0.1, u1: 0.5, v0: 0.2, v1: 0.6, hM: 1.75 },
   /** a potted palm in the back corner by the machines, its pot what you walk round */
   palm: { u0: 0.08, u1: 0.52, v0: 5.82, v1: 6.26, hM: 0.45 },
-  /** two gaming machines, Janne Vegas, side by side on the back wall facing the door: E will play them (#2999) */
+  /** two gaming machines, Janne Vegas, side by side on the back wall facing the door: E plays them (#2999, janne-vegas.ts) */
   slotsA: { u0: 0.65, u1: 1.3, v0: 5.65, v1: 6.3, hM: 1.85 },
   slotsB: { u0: 1.35, u1: 2.0, v0: 5.65, v1: 6.3, hM: 1.85 },
   /** the arcade cabinet, Polisjakt, beside them, its control ledge included: E will play it (#3002) */

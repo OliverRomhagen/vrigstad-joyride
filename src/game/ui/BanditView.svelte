@@ -1,0 +1,441 @@
+<script lang="ts">
+// FRUKT on Janne Vegas (../ui/bandit-play.svelte.ts): in the screen, the win table over three reels in a dark window
+// with the red win line, or Dubbla's one big card; on the deck, the three HÅLL buttons under the reels, SPELA, and
+// TA VINST and DUBBLA. The machine around it (credit, stake, coins, leaving) is SlotMachineScreen.svelte's. What is
+// printed on the machine is Swedish; what a screen reader hears is English.
+import Heart from '@lucide/svelte/icons/heart';
+import Play from '@lucide/svelte/icons/play';
+import { BanditSymbol, DoubleGuess, REEL_STRIP, REELS } from '#game/sim/bandit';
+import { BANDIT_KEYS, type BanditPlay, SYMBOL_SPOKEN } from './bandit-play.svelte';
+import { GamePart } from './slot-machine.svelte';
+
+const { play, part }: { play: BanditPlay; part: GamePart } = $props();
+
+/** Each symbol's name as printed on the win table. */
+const PRINTED: Record<BanditSymbol, string> = {
+  [BanditSymbol.SEVEN]: '777',
+  [BanditSymbol.BAR]: 'BAR',
+  [BanditSymbol.BELL]: 'KLOCKA',
+  [BanditSymbol.LINGON]: 'LINGON',
+  [BanditSymbol.PLUM]: 'PLOMMON',
+  [BanditSymbol.LEMON]: 'CITRON',
+  [BanditSymbol.CHERRY]: 'KÖRSBÄR',
+};
+const at = (i: number) => REEL_STRIP[(i + REEL_STRIP.length) % REEL_STRIP.length];
+// the symbols a still reel shows: the one on the line and its neighbours above and below
+const window3 = (reel: number) => [-1, 0, 1].map(d => at(play.bandit.stops[reel] + d));
+const led = (kr: number) => String(Math.min(kr, 9999)).padStart(4, '0');
+const reels = Array.from({ length: REELS }, (_, i) => i);
+// a press on the deck shouldn't take the focus from the machine, or Space would press that button again
+const keepFocus = (e: MouseEvent) => e.preventDefault();
+
+const won = $derived(!play.spinning && (play.result?.times ?? 0) > 0 && play.bandit.winKr > 0);
+const card = $derived(
+  play.doubling
+    ? { shown: play.doubling.ref, ref: null }
+    : play.lastDouble
+      ? { shown: play.lastDouble.card, ref: play.lastDouble.ref }
+      : null,
+);
+</script>
+
+{#snippet symbol(s: BanditSymbol)}
+  <svg class="symbol" viewBox="0 0 40 40" aria-hidden="true">
+    {#if s === BanditSymbol.SEVEN}
+      <text x="20" y="33" text-anchor="middle" class="seven">7</text>
+    {:else if s === BanditSymbol.BAR}
+      <rect x="3" y="12" width="34" height="16" rx="2" fill="#17171c" stroke="#e9e4d0" stroke-width="2" />
+      <text x="20" y="24.5" text-anchor="middle" class="bar">BAR</text>
+    {:else if s === BanditSymbol.BELL}
+      <path d="M8 29 Q9 9 20 9 Q31 9 32 29 Z" fill="#e6b521" stroke="#9a6f0c" stroke-width="1.5" />
+      <circle cx="20" cy="32" r="3" fill="#e6b521" />
+    {:else if s === BanditSymbol.LINGON}
+      <ellipse cx="25" cy="10" rx="7" ry="3.5" transform="rotate(-28 25 10)" fill="#3f8a3a" />
+      <circle cx="14" cy="21" r="6" fill="#c4122a" />
+      <circle cx="26" cy="22" r="6" fill="#c4122a" />
+      <circle cx="19" cy="31" r="6" fill="#a80f24" />
+    {:else if s === BanditSymbol.PLUM}
+      <path d="M20 9 Q22 5 26 4" stroke="#5a3b1a" stroke-width="2" fill="none" />
+      <ellipse cx="20" cy="23" rx="11" ry="13" fill="#6b2d7a" />
+      <ellipse cx="16" cy="18" rx="3" ry="5" fill="#9a5cb0" />
+    {:else if s === BanditSymbol.LEMON}
+      <path
+        d="M5 21 Q8 9 20 9 Q32 9 35 21 Q32 33 20 33 Q8 33 5 21 Z"
+        fill="#f2d132"
+        stroke="#b89a12"
+        stroke-width="1.5"
+      />
+    {:else}
+      <path d="M13 26 Q16 12 26 6 M27 26 Q25 14 26 6" stroke="#3f8a3a" stroke-width="2" fill="none" />
+      <circle cx="12" cy="28" r="7" fill="#d2232a" />
+      <circle cx="28" cy="28" r="7" fill="#b81c24" />
+    {/if}
+  </svg>
+{/snippet}
+
+{#snippet key(label: string)}
+  <kbd aria-hidden="true">{label}</kbd>
+{/snippet}
+
+{#if part === GamePart.SCREEN}
+  <div class="bandit">
+    <ol class="table" aria-label="Win table">
+      {#each play.pays as row (row.symbol)}
+        {@const lit = won && play.result?.times === row.times}
+        <li
+          class={{ lit, blink: lit && play.blinking }}
+          aria-label="Three {SYMBOL_SPOKEN[row.symbol]} pay {row.kr} riksdaler"
+        >
+          <span class="marker" aria-hidden="true"
+            >{#if lit}
+              <Play size="1em" fill="currentColor" />
+            {/if}</span
+          >
+          <span class="name" aria-hidden="true">{PRINTED[row.symbol]}</span>
+          <span class="dots" aria-hidden="true"></span>
+          <span class="pays" aria-hidden="true">{row.kr}</span>
+        </li>
+      {/each}
+    </ol>
+    {#if card}
+      <div class="double" aria-hidden="true">
+        <p class="title">DUBBLA</p>
+        <div class="cards">
+          {#if card.ref !== null}
+            <div class="card small"><span>{card.ref}</span><Heart size="1em" fill="currentColor" /></div>
+          {/if}
+          <div class="card"><span>{card.shown}</span><Heart size="1em" fill="currentColor" /></div>
+        </div>
+        <p class="ask">
+          {#if play.doubling}
+            HÖG ELLER LÅG? VINST {play.bandit.winKr * 2} KR
+          {:else if play.lastDouble?.won}
+            RÄTT! VINST {play.bandit.winKr} KR
+          {:else}
+            FEL. INGEN VINST
+          {/if}
+        </p>
+      </div>
+    {:else}
+      <div class="reels" aria-hidden="true">
+        {#each reels as reel (reel)}
+          <div class={{ reel, turning: reel >= play.stopped, held: play.bandit.held[reel] }}>
+            {#if reel >= play.stopped}
+              <div class="strip">
+                {#each [...REEL_STRIP, ...REEL_STRIP.slice(0, 3)] as s, i (i)}
+                  <div class="cell">{@render symbol(s)}</div>
+                {/each}
+              </div>
+            {:else}
+              {#each window3(reel) as s, i (i)}
+                <div class={{ cell: true, line: i === 1, blink: i === 1 && won && play.blinking, lit: i === 1 && won }}>
+                  {@render symbol(s)}
+                </div>
+              {/each}
+            {/if}
+          </div>
+        {/each}
+        <div class="winline"></div>
+      </div>
+    {/if}
+    <p class="led-row">
+      <span class="label">VINST</span><span class="led">{led(play.winKr)}</span>
+    </p>
+  </div>
+{:else}
+  <div class="bandit-deck">
+    <div class="holds">
+      {#each reels as reel (reel)}
+        <button
+          type="button"
+          class={{ key: true, square: true, lit: play.bandit.held[reel] }}
+          aria-label="Hold reel {reel + 1}"
+          aria-pressed={play.bandit.held[reel]}
+          aria-keyshortcuts={BANDIT_KEYS.HOLD.LABELS[reel]}
+          disabled={!play.canHold(reel)}
+          onmousedown={keepFocus}
+          onclick={() => play.hold(reel)}
+        >
+          {@render key(BANDIT_KEYS.HOLD.LABELS[reel])}HÅLL
+        </button>
+      {/each}
+    </div>
+    {#if play.doubling}
+      <div class="pair">
+        <button
+          type="button"
+          class="key lit"
+          aria-label="Higher"
+          aria-keyshortcuts="ArrowUp H"
+          onmousedown={keepFocus}
+          onclick={() => play.guess(DoubleGuess.HIGH)}
+        >
+          {@render key(BANDIT_KEYS.HIGH.LABEL)}HÖG
+        </button>
+        <button
+          type="button"
+          class="key lit"
+          aria-label="Lower"
+          aria-keyshortcuts="ArrowDown L"
+          onmousedown={keepFocus}
+          onclick={() => play.guess(DoubleGuess.LOW)}
+        >
+          {@render key(BANDIT_KEYS.LOW.LABEL)}LÅG
+        </button>
+      </div>
+    {:else}
+      <button
+        type="button"
+        class="key spin"
+        aria-label={play.spinning ? 'Stop the reels' : 'Spin'}
+        aria-keyshortcuts="Space"
+        disabled={!play.spinning && !play.canSpin}
+        onmousedown={keepFocus}
+        onclick={play.spin}
+      >
+        {@render key(BANDIT_KEYS.SPIN.LABEL)}{play.spinning ? 'STOPP' : 'SPELA'}
+      </button>
+    {/if}
+    <div class="pair">
+      <button
+        type="button"
+        class="key"
+        aria-label="Take the win"
+        aria-keyshortcuts="T"
+        disabled={play.winKr <= 0 || !!play.doubling}
+        onmousedown={keepFocus}
+        onclick={play.take}
+      >
+        {@render key(BANDIT_KEYS.TAKE.LABEL)}TA VINST
+      </button>
+      <button
+        type="button"
+        class="key"
+        aria-label="Double the win"
+        aria-keyshortcuts="D"
+        disabled={!play.canDouble}
+        onmousedown={keepFocus}
+        onclick={play.double}
+      >
+        {@render key(BANDIT_KEYS.DOUBLE.LABEL)}DUBBLA
+      </button>
+    </div>
+  </div>
+{/if}
+
+<style>
+.bandit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.table {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.table li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+  border-radius: 2px;
+  color: #c9cfee;
+}
+.table .marker {
+  display: inline-flex;
+  width: 1em;
+  color: #ffd23a;
+}
+.table .dots {
+  flex: 1;
+  border-bottom: 2px dotted rgba(255, 210, 58, 0.3);
+  transform: translateY(-3px);
+}
+.table .pays {
+  color: #ffd23a;
+  min-width: 4ch;
+  text-align: right;
+}
+.table li.lit {
+  background: rgba(255, 210, 58, 0.18);
+  color: #fff;
+}
+.reels {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 6px;
+  background: #05081c;
+  border-radius: 4px;
+}
+.reel {
+  --cell: clamp(52px, 14vw, 72px);
+  height: calc(3 * var(--cell));
+  overflow: hidden;
+  background: linear-gradient(#8e8a7e, #f0ece0 30%, #f0ece0 70%, #8e8a7e);
+  border-radius: 3px;
+}
+.reel.held {
+  box-shadow: 0 0 0 2px #ffd23a;
+}
+.cell {
+  display: grid;
+  place-items: center;
+  height: var(--cell);
+}
+.cell:not(.line) {
+  opacity: 0.55;
+}
+.cell.lit {
+  background: rgba(255, 210, 58, 0.35);
+}
+.symbol {
+  width: 70%;
+  height: 70%;
+}
+.symbol .seven {
+  font: 900 34px / 1 sans-serif;
+  fill: #d2232a;
+  stroke: #7a1015;
+  stroke-width: 1.5;
+}
+.symbol .bar {
+  font: 900 11px / 1 sans-serif;
+  fill: #e9e4d0;
+}
+.reel.turning .strip {
+  filter: blur(1.5px);
+  opacity: 0.8;
+}
+.winline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+  background: rgba(232, 67, 58, 0.85);
+  pointer-events: none;
+}
+.double {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  background: #05081c;
+  border-radius: 4px;
+}
+.double .title {
+  margin: 0;
+  color: #ffd23a;
+  font-size: 18px;
+  letter-spacing: 0.2em;
+}
+.cards {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 92px;
+  height: 128px;
+  border-radius: 8px;
+  background: #f4f1e6;
+  color: #c8232c;
+  font-size: 44px;
+  font-weight: 900;
+  box-shadow: 0 2px 0 #9a968a;
+}
+.card.small {
+  width: 52px;
+  height: 72px;
+  font-size: 24px;
+  opacity: 0.7;
+}
+.card :global(svg) {
+  font-size: 22px;
+}
+.double .ask {
+  margin: 0;
+  color: #e9e4d0;
+  font-size: 13px;
+  text-align: center;
+}
+.led-row {
+  display: flex;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+}
+/* the deck: HÅLL in three under the reels, SPELA the widest, TA VINST and DUBBLA side by side */
+.bandit-deck {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.holds,
+.pair {
+  display: grid;
+  gap: 8px;
+}
+.holds {
+  grid-template-columns: repeat(3, 1fr);
+}
+.pair {
+  grid-template-columns: 1fr 1fr;
+}
+.square {
+  aspect-ratio: 1.6;
+}
+.spin {
+  min-height: 64px;
+  font-size: 20px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* the strip runs down past the window; each reel's stop swaps it for the result */
+  .reel.turning .strip {
+    animation: reel-turn 0.35s linear infinite;
+  }
+  @keyframes reel-turn {
+    from {
+      transform: translateY(calc(-1 * (var(--cell) * 16)));
+    }
+    to {
+      transform: translateY(0);
+    }
+  }
+  /* a win blinks at 2 Hz, four times, then holds still lit */
+  .blink {
+    animation: win-blink 0.5s steps(1, end) 4;
+  }
+  @keyframes win-blink {
+    50% {
+      background: transparent;
+      opacity: 0.6;
+    }
+  }
+  .card {
+    transition: transform 160ms ease-out;
+    @starting-style {
+      transform: translateY(6px);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reel.turning .strip {
+    opacity: 0.3;
+    transition: opacity 200ms;
+  }
+}
+</style>
