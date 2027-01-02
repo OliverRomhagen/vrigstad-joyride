@@ -103,10 +103,12 @@ const NEW = [
     const x0 = p.x, z0 = p.z;
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast();
       if (i === 15) G.keys.up = true;
-      // the climb leaves you at the back of the 2.5 m top board: a jump there lands back on the planks, which ends the dive
-      // with nothing said (loop.ts's diveStep), so walk on and jump about a metre short of the open end, Space with W
-      // held as the smoke test dives, queued as Space queues it (main.ts's jump)
-      if (jumped < 0 && Math.hypot(p.x - x0, p.z - z0) >= 1.5) { jumped = i; G.game.jumpQ = true; X.mark('jump', i); }
+      // the climb leaves you about 1.3 m from the top board's open end: a jump from a standstill lands back on the planks,
+      // which ends the dive with nothing said (loop.ts's diveStep), so take a few steps first and jump while still on the
+      // board, Space with W held as the smoke test dives, queued as Space queues it (main.ts's jump)
+      const walked = Math.hypot(p.x - x0, p.z - z0);
+      if (jumped < 0 && i > 15 && !onTop()) throw new Error('v04_dive: walked off the top before the jump (walked ' + walked.toFixed(2) + ' m)');
+      if (jumped < 0 && walked >= 0.5) { jumped = i; G.game.jumpQ = true; X.mark('jump', i); }
       if (slow < 0 && jumped >= 0 && p.y < top - 0.25 && !p.swimming) { slow = i; X.slow(0.25); X.mark('leap', i); }
       if (slow >= 0 && (p.swimming || i - slow > 54) && window.__speed < 1) { X.slow(1); X.mark('splash', i); G.keys.up = false; }
       const d = window.__joyride.state().dive;
