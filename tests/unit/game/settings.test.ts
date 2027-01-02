@@ -124,6 +124,7 @@ describe('Settings', () => {
         'rc-altimeter': false,
         'cel-shaded': true,
         outlines: false,
+        'effect-glow': true,
         grain: true,
         'grain-amount': 0.25,
         'force-webgl2': false,

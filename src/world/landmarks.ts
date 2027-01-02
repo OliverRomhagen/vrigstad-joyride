@@ -780,11 +780,21 @@ export const HEALTH_CENTRE = landmark({
   },
   outline: [0, 3, 47.3, 3, 47.3, 0, 66.3, 0, 66.3, 4.5, 67.8, 4.5, 67.8, 12.1, 66.3, 12.1, 66.3, 37.1, 0, 37.1],
   grounds: [
+    // the busstation's forecourt (#3057), off an aerial photo: asphalt from the front wall out to the trees along
+    // Jönköpingsvägen, with Värdshusvägen's bus loop across it; first, so what is laid after lies on it. It reaches the
+    // front mass, set back to v = 3, as far as the wing, which stands on v = 0
+    { sf: Surface.ASPHALT, p: [-4, -22, 67.7, -22, 67.7, 0, 47.3, 0, 47.3, 3, -4, 3] },
     { sf: Surface.PAVING, p: rect(67.7, 71.6, 4.3, 12.3) }, // red bricks before the doors
     { sf: Surface.ASPHALT, p: rect(68, 71.6, 12.3, 36.5) },
     { sf: Surface.ASPHALT, p: rect(68, 71.6, 0.5, 4.3) },
     // the walk along the street, round the wing's corner rather than under it
     { sf: Surface.ASPHALT, p: [27, -1.6, 60, -1.6, 60, 0, 47.3, 0, 47.3, 3, 27, 3] },
+  ],
+  // the row along Jönköpingsvägen at the forecourt's edge, off the aerial photo (#3057): about 6.5 m apart, with a gap
+  // where the shelter stands (u 35 to 40), and on past the forecourt's east end along the verge
+  trees: [
+    ...[-1, 5, 11, 17, 23, 29].flatMap(u => [u, -23.5]),
+    ...[46, 52.5, 59, 65.5, 72, 78.5, 85, 91.5, 98].flatMap(u => [u, -23.5]),
   ],
   signs: [
     {

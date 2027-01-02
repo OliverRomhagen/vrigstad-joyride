@@ -144,6 +144,9 @@ const elements = [
   node(27, 5000, 20, { amenity: 'bench' }), // outside the world: dropped
   node(28, 24, 20, { leisure: 'picnic_table' }), // counted only
   node(31, 26, 20, { man_made: 'street_cabinet' }),
+  // a bus shelter mapped as a building (#3057): furniture, not a house, turned by its footprint's long side
+  way(32, ring(40, 18, 4, 2), { amenity: 'shelter', shelter_type: 'public_transport', building: 'roof' }),
+  way(33, ring(50, 18, 2, 4), { amenity: 'shelter', shelter_type: 'public_transport', building: 'yes' }),
   way(
     29,
     [
@@ -312,8 +315,13 @@ describe('tools/process.py street furniture data', () => {
       { i: 25, k: FurnitureCode.WASTE_BASKET, x: 18, z: 20 },
       { i: 26, k: FurnitureCode.BUS_STOP, x: 22, z: 20 },
       { i: 31, k: FurnitureCode.STREET_CABINET, x: 26, z: 20 },
+      { i: 32, e: 'w', k: FurnitureCode.BUS_SHELTER, x: 42, z: 19, d: 90 }, // long side east-west
+      { i: 33, e: 'w', k: FurnitureCode.BUS_SHELTER, x: 51, z: 20, d: 0 }, // north-south: 0, not 180
     ]);
     expect(log).toContain('picnic tables 1 (counted only); 1 outside the world');
+  });
+  it('draws a building-tagged bus shelter as furniture, not as a building', () => {
+    expect(out.b.some(b => b.p[0] >= 40 && b.p[0] <= 52 && b.p[1] >= 18 && b.p[1] <= 22)).toBe(false);
   });
   it('keeps lit=yes and lit=no on roads, and nothing else', () => {
     expect(out.r.find(r => r.i === 29)?.lt).toBe(1);
