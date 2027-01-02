@@ -2437,6 +2437,21 @@ test.describe('game (index.html)', () => {
     await page.keyboard.down('KeyW');
     await expect.poll(async () => (await state(page)).drops.lying).not.toContain('health');
     await page.keyboard.up('KeyW');
+    // a slice from your bag heals as one off the ground (#2819): Y eats one, and so does a press in the bag
+    await page.keyboard.press('Backquote');
+    for (const line of ['give ostkaka 2', 'health 10']) {
+      await page.keyboard.type(line);
+      await page.keyboard.press('Enter');
+    }
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('KeyY');
+    await expect.poll(async () => (await state(page)).hp).toBeGreaterThanOrEqual(50);
+    await page.keyboard.press('KeyI');
+    await page.getByRole('button', { name: 'Eat Vrigstads ostkaka × 1' }).click();
+    await expect.poll(async () => (await state(page)).hp).toBeGreaterThanOrEqual(90);
+    await expect(page.locator('#inventory .caption')).toContainText('+40 health');
+    // the last slice took its slot with it: focus stays in the bag
+    await expect(page.locator('#inventory :focus')).toHaveCount(1);
     expect(errors).toEqual([]);
   });
 

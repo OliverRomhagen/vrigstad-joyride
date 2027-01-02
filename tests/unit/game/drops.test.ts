@@ -53,6 +53,11 @@ function setUp(rnd = always) {
     },
     roomForOstkaka: () => bag.ostkaka < bag.max,
     bagOstkaka: () => bag.ostkaka++,
+    takeOstkaka: () => {
+      if (!bag.ostkaka) return false;
+      bag.ostkaka--;
+      return true;
+    },
     owns: (item: string) => bag.lost.includes(item),
     bagLost: (item: string) => bag.lost.push(item),
     nameOf: (item: string) => item,
@@ -469,5 +474,47 @@ describe('Drops: the ostkaka set out in the village', () => {
     for (let i = 0; i < 100; i++) drops.step(1);
     expect(drops.placed).toHaveLength(OSTKAKA_SPOTS.length);
     expect(HP_MAX).toBeGreaterThan(OSTKAKA_HP);
+  });
+});
+
+describe('Drops: eating an ostkaka from your bag (#2819)', () => {
+  it('gives the health one off the ground does, and takes one from the bag', () => {
+    const { g, drops, bag, said } = setUp();
+    g.health.hp = 20;
+    bag.ostkaka = 2;
+    drops.eatOstkaka();
+    expect([g.health.hp, bag.ostkaka]).toEqual([20 + OSTKAKA_HP, 1]);
+    expect(said).toHaveLength(1);
+  });
+
+  it('is refused at full health, and the slice stays in the bag', () => {
+    const { drops, bag } = setUp();
+    bag.ostkaka = 1;
+    expect(drops.eatOstkaka()).toMatchObject({ ok: false, code: 'full-health' });
+    expect(bag.ostkaka).toBe(1);
+  });
+
+  it('is refused with none in the bag', () => {
+    const { g, drops } = setUp();
+    g.health.hp = 20;
+    expect(drops.eatOstkaka()).toMatchObject({ ok: false, code: 'no-ostkaka' });
+    expect(g.health.hp).toBe(20);
+  });
+
+  it('is refused while you lie at no health, as in the arena, and the slice stays', () => {
+    const { g, drops, bag } = setUp();
+    g.health.hp = 0;
+    bag.ostkaka = 1;
+    expect(drops.eatOstkaka()).toMatchObject({ ok: false, code: 'down' });
+    expect([g.health.hp, bag.ostkaka]).toEqual([0, 1]);
+  });
+
+  it('gives a lost heart back in an arena round', () => {
+    const { g, drops, bag, round } = setUp();
+    g.health.hp = 20;
+    bag.ostkaka = 1;
+    round.running = true;
+    drops.eatOstkaka();
+    expect([round.hearts, g.health.hp, bag.ostkaka]).toEqual([1, 20, 0]);
   });
 });

@@ -147,7 +147,7 @@ import { CAT_R_M, CAT_TREAT, CatColony, registerDogFriendsCommand, treatsOf } fr
 import { Hud } from './hud';
 import { Input } from './input';
 import { MapOverlay } from './map-overlay';
-import { INVENTORY_KEY, InventoryScreen } from './inventory-screen.svelte';
+import { EAT_KEY, INVENTORY_KEY, InventoryScreen } from './inventory-screen.svelte';
 import { ModeSetupScreen } from './mode-setup-screen.svelte';
 import { NoteScreen } from './note-screen.svelte';
 import { HandsPlate } from './hands-plate';
@@ -391,7 +391,7 @@ import { countOf, give, handsLine, hold, Items, registerInventoryCommands, roomF
 import { stowUnlessWeapon } from './sim/loadout';
 import { inFrontOf, type Pickup, pickupInReach } from './sim/pickups';
 import { gunKeyOf, OSTKAKA, PASTORNS_BIBEL } from './sim/drops';
-import { Drops } from './drops';
+import { Drops, EAT_COMMAND } from './drops';
 import { DropProps } from './render/drop-props';
 import { withRangeHills } from './sim/range-hills';
 import { Keeper } from './sim/riding';
@@ -443,7 +443,7 @@ const items = new Items();
 items.register(CAT_TREAT);
 items.register(SHOVEL);
 items.register(TOMBURK);   // the empty cans you pant at Hemköp (src/game/sim/cans.ts)
-items.register(OSTKAKA);   // Vrigstads ostkaka, set out in the village (src/game/drops.ts): into the bag for now, eaten from it later
+items.register(OSTKAKA);   // Vrigstads ostkaka, set out in the village (src/game/drops.ts): into the bag, eaten from it (eat-ostkaka)
 items.register(PASTORNS_BIBEL);   // Pastorn's Bible, lost in the village (#4): into the bag, to give back
 const START_CAM: [yaw: number, pitch: number] = [0.6, 0.34];   // camera yaw and pitch at Start
 const view = newViewState(START_CAM[0], START_CAM[1]);
@@ -1824,9 +1824,10 @@ loop.addStepUpdate(dt => salonDoor.update(dt));   // the door is a barrier the s
 loop.addFrameUpdate(() => pantFace.show(pantmaskin.screen));
 loop.addOverlayUpdate(() => canProps.draw(canField, loop.drawnS, camera.quaternion), PerfSection.OTHER);   // after the camera has moved: each glimmer faces this frame's view
 // ---------- drops: what someone you knock out leaves, floating in its glow until you walk over it, and the ostkaka set out in the village (src/game/drops.ts, sim/drops.ts, render/drop-props.ts) ----------
-const drops = new Drops({ health, drawHealth, wallet, toast, groundAt, player, get feetY() { return groundAt(player.x, player.z) + player.y; }, get canTake() { return canWalkOver(); }, heartBack: () => arena.heartBack(), yourGunKey: w => ownsItem(w) ? gunKeyOf(w, pickadoll.buildOf(w as WeaponId)) : null, gunOf: n => arena.gunOf(n), giveWeapon: id => { give(items, game.inventory, id); inventoryChanged(id); }, yourBuild: w => pickadoll.buildOf(w as WeaponId), fitGun: (w, build) => pickadoll.fit(w as WeaponId, build), isOnLoan: w => pickadoll.isOnLoan(w), keepLoaned: w => { pickadoll.keepLoaned(w); inventoryChanged(w); }, roomForOstkaka: () => roomFor(items, game.inventory, OSTKAKA.id) > 0, bagOstkaka: () => { give(items, game.inventory, OSTKAKA.id); inventoryChanged(OSTKAKA.id); }, owns: ownsItem, bagLost: id => { give(items, game.inventory, id); inventoryChanged(id); }, nameOf: itemName, get weaponIds() { return Object.values(WeaponId).filter(w => !!items.get(w)); } });   // only weapons you can have drop: another character's own takes one's place. One with no model floats as a placeholder crate (render/drop-props.ts)
+const drops = new Drops({ health, drawHealth, wallet, toast, groundAt, player, get feetY() { return groundAt(player.x, player.z) + player.y; }, get canTake() { return canWalkOver(); }, heartBack: () => arena.heartBack(), yourGunKey: w => ownsItem(w) ? gunKeyOf(w, pickadoll.buildOf(w as WeaponId)) : null, gunOf: n => arena.gunOf(n), giveWeapon: id => { give(items, game.inventory, id); inventoryChanged(id); }, yourBuild: w => pickadoll.buildOf(w as WeaponId), fitGun: (w, build) => pickadoll.fit(w as WeaponId, build), isOnLoan: w => pickadoll.isOnLoan(w), keepLoaned: w => { pickadoll.keepLoaned(w); inventoryChanged(w); }, roomForOstkaka: () => roomFor(items, game.inventory, OSTKAKA.id) > 0, takeOstkaka() { if (!take(game.inventory, OSTKAKA.id)) return false; inventoryChanged(OSTKAKA.id); return true; }, bagOstkaka: () => { give(items, game.inventory, OSTKAKA.id); inventoryChanged(OSTKAKA.id); }, owns: ownsItem, bagLost: id => { give(items, game.inventory, id); inventoryChanged(id); }, nameOf: itemName, get weaponIds() { return Object.values(WeaponId).filter(w => !!items.get(w)); } });   // only weapons you can have drop: another character's own takes one's place. One with no model floats as a placeholder crate (render/drop-props.ts)
 actions.interactions.add(drops.swapInteraction);   // E at another build of a gun you own: swap it for yours (swap-gun), which lies there in its place
-drops.registerCommands(commands);   // drop ostkaka|money [kr]|<weapon>, in dev mode
+drops.registerCommands(commands);   // drop ostkaka|money [kr]|<weapon>, in dev mode; swap-gun and eat-ostkaka
+input.addControl({ codes: [EAT_KEY.CODE], press: () => { const o = commands.execute(EAT_COMMAND, 'input'); if (!o.ok) toast(o.text, 2); } });   // Y: an ostkaka from your bag (#2819); no touch button, the Bag plate's screen does it there
 const dropProps = new DropProps({ scene, doc: document, eye: camera.position, calm: () => calmMotion.matches, missingModel: DEV ? item => console.warn(`Drops: no model for ${item}, drawn as the placeholder crate`) : null }), dropLists = [drops.list, drops.placed];
 loop.addStepUpdate(dt => drops.step(dt));
 const ostkakaOnMap: { x: number; z: number }[] = [];   // the minimap's ostkaka marks: refilled each frame, never made again
