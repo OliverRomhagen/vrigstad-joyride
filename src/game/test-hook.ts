@@ -68,6 +68,7 @@ export interface TestHookDeps {
   readonly climb: { readonly ladder: number; readonly t: number } | null; // the ladder you're on (0 the diving tower's, then the jetty's bathing ladders) and how high up it your feet are (m); null off every ladder (#2603)
   readonly firstPerson: boolean; // the camera is at your eyes on foot
   readonly swing: MeleeMove | null; // the melee move under way (a shove, a kick, the shovel's swing), or null (#2185)
+  readonly glassBroken: number; // how many of the bus shelters' panes are broken now (sim/breakables.ts, #3057)
   readonly styled: boolean; // frames are drawn through the cel-shaded style (#206): on unless the player turned it off in Graphics
   readonly remotePlayers: number | null; // other players shown (lab: multiplayer); null until its code has loaded
   readonly remoteOnFoot: number | null; // of them, the ones drawn on foot now: not in a car, a safehouse or on the title screen
@@ -503,6 +504,7 @@ export function installTestHook(g: TestHookDeps) {
         treats: treatsOf(game.inventory),
         held: game.inventory.held, // the item in your hands, by id (sim/inventory.ts), or null
         swing: g.swing,
+        glassBroken: g.glassBroken,
         owned: { ...game.inventory.counts }, // how many of each item you own, by id
         kr: g.kr,
         banknotes: g.banknotes,

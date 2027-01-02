@@ -66,7 +66,8 @@ visibleShare(eye, spec, target, light, clearLine): number
 - **Before the physics world loads**, a clear line counts as clear today, so everyone would witness a deed in the first
   seconds after Start. For witnesses, nobody is asked until it has loaded (or if it fails to): a stolen car and a
   knock-down cost what they did without witnesses, and a shot costs nothing.
-- There is no crouch. If sneaking (npc-behaviour.md, ticket 8) adds one, it is a third row in the table.
+- Crouching (Z or Option) lowers the point the police and the arena's bots look at by `CROUCH_DROP_M` (`src/game/player.ts`),
+  without a row of its own in the table. Witnesses still look at you standing.
 - Draugr's hiding (#2450) adds `seenByAny` with a camera view on the same `ClearLine`; whichever merges second moves
   onto the other's shape.
 
@@ -259,6 +260,14 @@ As planned, but for these:
 - **A knock-down** is a deed every time: the ragdolls' 3 s one-star-a-crash cooldown holds only without the lab, so an
   unseen knock-down doesn't hide one in front of a crowd just after. Knock-downs within 3 s of a deed's first, wherever
   they are (a car through a group), are that one deed, as the cooldown counts a crash; the next after that is a new one.
+- **Vandalism** (#3057) is breaking public property: for now a bus shelter's glass broken by your swing, your car, a
+  throw or the hook (a gun's shot that breaks one is a shot deed already). It is heard as glass, 25 m, and panes
+  broken within 6 m and 2 s of each other (up to 8 s from the first) are one deed: a car through a shelter's back, or
+  a run of swings along it. A grenade that breaks a pane on its way is vandalism, and its blast, if it is one, a deed
+  of its own. It is the one deed some shrug off: of those whose nerve held
+  (10% run), only 35% call (`DeedSpec.callShare`, 1 for the rest), so one witness calls about a third of the time, a
+  shot's half. One who lets it be lets vandalism be for 20 s (`DECLINED_S`), so smashing a shelter pane by pane in
+  front of them is one roll, not one a pane. First guesses, checked by systems-designer.
 - **Someone busy** with another deed (frozen or calling) who sees a new one calls about it once their first call ends
   (decided 2026-12-28), so a deed that nobody free saw (someone who only heard it, or is still noticing, doesn't count) still costs its star, and the player can still reach them
   before that second call gets through: reaching them stops both calls. One running from a deed calls about neither.
@@ -310,8 +319,8 @@ Three, each with its commits by concern (fewer, larger PRs):
 
 1. **Hedges hide you through sight-only colliders** in the physics world: one ray sees houses, cars, hedges and roofs
    alike. The 2D test against the boundaries stays the fallback if they cost too much.
-2. **A witness needs your chest.** A head over a hedge makes someone look, nothing more. No crouch for now; sneaking
-   (npc-behaviour.md, ticket 8) can add one as a third pose.
+2. **A witness needs your chest.** A head over a hedge makes someone look, nothing more. The police and the arena's bots
+   look lower while you crouch (#2736); witnesses don't yet.
 3. **Sense ids are a counter of their own**, handed out at spawn, the player 0. The ECS (#55) or multiplayer's shared
    car ids can take them over later.
 4. **Deeds are a buffer of their own**, which the event bus (#367) feeds once it lands, as `Noises` is.

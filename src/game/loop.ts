@@ -122,7 +122,7 @@ export interface GameLoopDeps {
   drowned(): void; // it ran out (Actions.drowned): Drunknad! and Torget
   input: Pick<Input, 'keys' | 'joy' | 'lockMouse'>;
   places: Pick<Places, 'inside'>;
-  /** the door the police wait at while you're in a room that doesn't hide you (salon-door.ts, #2946), or null outside one */
+  /** the door the police wait at while you're in a room that doesn't hide you (shop-door.ts, #2946), or null outside one */
   doorstep(): Readonly<{ x: number; z: number }> | null;
   readonly posing: boolean; // the character builder is open (#18): you stand still to be looked at
   wanted: Pick<Wanted, 'update'>;
