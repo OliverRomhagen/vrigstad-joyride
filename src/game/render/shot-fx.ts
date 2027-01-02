@@ -22,6 +22,11 @@ const SPLAT_ORDER = 9.5,
   GROUND_SPLAT_PULL = -36, // polygonOffsetUnits for the splats on the ground and walls: past the centre line's -32
   STUCK_SPLAT_PULL = -2; // and on cars and people, whose surfaces have none
 const LIFT_M = 0.03; // a splat sits this far off its surface, so the two don't flicker
+// a splat is drawn this share of its blot's radius (sim/splat.ts), which is the paint's push and stays as tuned: at 1 the
+// Pickadoll's 0.6 m blot painted a mark over a metre across. A real paintball leaves 10 to 20 cm with a few drops round
+// it, and at this share the Pickadoll's core is about 15 cm, the Älgstudsare's about 25 cm and a grenade's about 45 cm.
+// No floor for distance: a small one far off is as small as a real one (2027-01-02)
+const SPLAT_DRAWN_K = 0.25;
 const SHOT_R_M = 0.07;
 // a fast shot is its paintball stretched along its flight: motion blur, so it reads as one shot, not dots far apart
 const HOOK_LINE_M = 0.025; // how thick Entrahaken's line is drawn: twine, thicker than life so it shows a street away
@@ -797,7 +802,7 @@ export class ShotFx {
     }
   }
 
-  /** Leaves a splat of radius `r` (m) where a shot hit the ground or a wall; `turn` (0..1) turns it, so no two look the same. */
+  /** Leaves the splat of a blot of radius `r` (m, drawn SPLAT_DRAWN_K of it) where a shot hit the ground or a wall; `turn` (0..1) turns it, so no two look the same. */
   splat(hit: Pick<ShotHit, 'kind' | 'x' | 'y' | 'z' | 'nx' | 'ny' | 'nz'>, r: number, colour: string, turn: number) {
     _n.set(hit.nx, hit.ny, hit.nz);
     if (hit.kind === HitKind.GROUND) {
@@ -821,11 +826,11 @@ export class ShotFx {
     this.pop(i, null, _p, _q, _s);
   }
 
-  // _m: a quad of radius r at the hit, facing along _n and turned about it
+  // _m: a quad for a blot of radius r at the hit, drawn SPLAT_DRAWN_K of it, facing along _n and turned about it
   private place(at: { x: number; y: number; z: number }, r: number, turn: number) {
     _q.setFromUnitVectors(Z, _n).multiply(_spin.setFromAxisAngle(Z, turn * Math.PI * 2));
     _p.set(at.x, at.y, at.z).addScaledVector(_n, LIFT_M);
-    _m.compose(_p, _q, _s.set(r * 2, r * 2, 1));
+    _m.compose(_p, _q, _s.set(r * SPLAT_DRAWN_K * 2, r * SPLAT_DRAWN_K * 2, 1));
   }
 
   /** Leaves a splat on something that moves, a car's mesh: it goes where the car goes. */
@@ -875,7 +880,7 @@ export class ShotFx {
     else p.z = _n.z * part.halfZ;
     mesh.position.copy(p).addScaledVector(_n, lift);
     mesh.quaternion.setFromUnitVectors(Z, _n).multiply(_spin.setFromAxisAngle(Z, turn * Math.PI * 2));
-    mesh.scale.setScalar((Math.min(r, part.isHead ? HEAD_SPLAT_MAX_M : BODY_SPLAT_MAX_M) * 2) / scale);
+    mesh.scale.setScalar((Math.min(r * SPLAT_DRAWN_K, part.isHead ? HEAD_SPLAT_MAX_M : BODY_SPLAT_MAX_M) * 2) / scale);
     box.add(mesh);
     this.pop(-1, mesh, mesh.position, mesh.quaternion, mesh.scale);
   }
@@ -910,7 +915,7 @@ export class ShotFx {
       _n.set(Math.sign(_n.x), 0, 0);
     }
     mesh.quaternion.setFromUnitVectors(Z, _n).multiply(_spin.setFromAxisAngle(Z, turn * Math.PI * 2));
-    mesh.scale.setScalar(Math.min(r, isHead ? HEAD_SPLAT_MAX_M : BODY_SPLAT_MAX_M) * 2);
+    mesh.scale.setScalar(Math.min(r * SPLAT_DRAWN_K, isHead ? HEAD_SPLAT_MAX_M : BODY_SPLAT_MAX_M) * 2);
     person.add(mesh);
     this.pop(-1, mesh, mesh.position, mesh.quaternion, mesh.scale);
   }
