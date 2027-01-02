@@ -4,8 +4,8 @@
 // barrier main.ts adds to the buildings, to you on foot and what is wider: the cats (yours follows you 2.5 m behind, so
 // it would be shut in as you leave), thrown bodies and shots go through its doorway as they did before it had a door. Plain data and rules, no three.js or DOM: render/salon.ts draws the leaf.
 import { fromFrame, inFrame } from '#world/polygon';
-import type { Room } from '#world/rooms';
-import { SALON_DOOR, SALON_DOOR_LEAF } from '#world/salon';
+import { inRoom, type Room } from '#world/rooms';
+import { SALON_DOOR, SALON_DOOR_LEAF, salonPoint } from '#world/salon';
 import { HUT_DOOR, swingDoor } from './home-walk';
 import { WALL_R_M } from './player';
 
@@ -15,7 +15,18 @@ const { fromM: DOOR_U0, toM: DOOR_U1 } = SALON_DOOR,
   DOOR_MID_U = (DOOR_U0 + DOOR_U1) / 2,
   LEAF_V0 = SALON_DOOR_LEAF.v - SALON_DOOR_LEAF.thickM / 2,
   LEAF_V1 = SALON_DOOR_LEAF.v + SALON_DOOR_LEAF.thickM / 2,
-  REACH_M = 20; // nothing further from the room's corner is asked about: the room is 11 by 8 m
+  REACH_M = 20, // nothing further from the room's corner is asked about: the room is 11 by 8 m
+  // how far out from the front wall the police wait (m): by the door, so a car that has come has you as you step out
+  WAIT_OUT_M = 1,
+  DOORSTEP = salonPoint(DOOR_MID_U, -WAIT_OUT_M);
+
+/**
+ * Where the police take you to be while you are in the salon (#2946): on Torget just outside its door, not at a point
+ * inside the house. Null outside the room, its doorway included.
+ */
+export function salonDoorstep(room: Room, you: Readonly<Point>): Readonly<Point> | null {
+  return inRoom(room, you.x, you.z) ? DOORSTEP : null;
+}
 
 /** What the salon's door reads from the rest of the game. */
 export interface SalonDoorDeps {

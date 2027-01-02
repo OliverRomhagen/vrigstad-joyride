@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HUT_DOOR } from '#game/home-walk';
-import { SalonDoor } from '#game/salon-door';
+import { SalonDoor, salonDoorstep } from '#game/salon-door';
 import { inFrame } from '#world/polygon';
 import { SALON_DOOR, SALON_DOOR_LEAF, salonPoint, salonRoom } from '#world/salon';
 
@@ -92,5 +92,24 @@ describe("the salon's door", () => {
     const { door, run } = setUp({ isOpen: false, v: -10 });
     run(STEP_S);
     expect(door.collide(salonPoint(SALON_DOOR.toM + 0.3, SALON_DOOR_LEAF.v), 0.5)).toBe(false);
+  });
+});
+
+describe('where the police wait while you are in the salon (#2946)', () => {
+  const at = (u: number, v: number) => salonDoorstep(room, salonPoint(u, v));
+
+  it('is on Torget, just outside the door, wherever in the room you are', () => {
+    const door = at(1, 7)!;
+    expect(at(10, 1)).toEqual(door);
+    const { u, v } = inFrame(room, door.x, door.z, { u: 0, v: 0 });
+    expect(u).toBeCloseTo(MID_U);
+    expect(v).toBeLessThan(-0.5);
+    expect(v).toBeGreaterThan(-2);
+  });
+
+  it('is nowhere while you are outside it, the doorway included', () => {
+    expect(at(MID_U, -0.1)).toBeNull();
+    expect(at(-1, 4)).toBeNull(); // the rest of the long house
+    expect(at(5, 9)).toBeNull();
   });
 });

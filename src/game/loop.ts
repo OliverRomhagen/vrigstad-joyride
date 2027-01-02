@@ -122,6 +122,8 @@ export interface GameLoopDeps {
   drowned(): void; // it ran out (Actions.drowned): Drunknad! and Torget
   input: Pick<Input, 'keys' | 'joy' | 'lockMouse'>;
   places: Pick<Places, 'inside'>;
+  /** the door the police wait at while you're in a room that doesn't hide you (salon-door.ts, #2946), or null outside one */
+  doorstep(): Readonly<{ x: number; z: number }> | null;
   readonly posing: boolean; // the character builder is open (#18): you stand still to be looked at
   wanted: Pick<Wanted, 'update'>;
   cars: readonly Car[];
@@ -901,7 +903,16 @@ export class GameLoop {
     this.lap(PerfSection.PEOPLE);
     g.updateCats(T, dt);
     this.lap(PerfSection.CATS);
-    this.chased = g.wanted.update(dt, T, player.speed, !game.ride && !places.inside, !game.ride && game.onRoof); // inside a safehouse the police wait outside, as for a car; under a roof you're on, too
+    // inside a safehouse the police wait outside, as for a car; under a roof you're on, too
+    const door = game.ride || game.onRoof ? null : g.doorstep(); // in the salon they know only its door, and can't catch you through the wall
+    this.chased = g.wanted.update(
+      dt,
+      door ?? T,
+      door ? 0 : player.speed,
+      !door && !game.ride && !places.inside,
+      !!door || (!game.ride && game.onRoof),
+      !!door,
+    );
     this.lap(PerfSection.POLICE);
     for (const { update, section } of this.stepUpdates) {
       update(dt);
