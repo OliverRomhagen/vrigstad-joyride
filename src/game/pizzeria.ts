@@ -1,5 +1,5 @@
 // Nya Gondola, the pizzeria by the main road (#133): where `go pizzeria`, and the `pizzeria` mode, stands you. Its room is
-// world/pizzeria.ts and render/pizzeria.ts draws it; playing its arcade cabinet and gaming machine comes later (#3002, #2999).
+// world/pizzeria.ts and render/pizzeria.ts draws it; playing its arcade cabinet and gaming machines comes later (#3002, #2999).
 import { PIZZERIA_ENTRANCE, PIZZERIA_FACING_IN, pizzeriaPoint } from '#world/pizzeria';
 import { refuse } from './commands';
 import { GO_REFUSAL, type GoTarget } from './places';

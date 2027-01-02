@@ -210,12 +210,12 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'in the hair salon on Torget, at the barber chair: sit down and pick a new haircut in the mirror',
     showcase: true,
   },
-  // inside Nya Gondola by the main road, just in at the door, looking at its arcade cabinet and gaming machine (#133)
+  // inside Nya Gondola by the main road, just in at the door, looking at its two gaming machines and its arcade cabinet (#133)
   {
     name: 'pizzeria',
     title: 'Pizzeria',
     lines: 'time noon; go pizzeria', // within the pizzeria's hours (PIZZERIA_HOURS), its lamps on
-    help: 'inside Nya Gondola, the pizzeria by the main road: its oven, its tables, an arcade cabinet and a gaming machine',
+    help: 'inside Nya Gondola, the pizzeria by the main road: its oven, its tables, two gaming machines and an arcade cabinet',
     showcase: true,
   },
   // midday held, on the sand at Slättsjön's bathing place, facing the lake and both jetties (#2602)

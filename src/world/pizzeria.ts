@@ -1,5 +1,5 @@
 // Nya Gondola, the pizzeria by the main road (#133): the room you walk into behind the low red front of its yellow brick
-// house (landmarks.ts PIZZERIA), with its counter, oven, tables, the arcade cabinet and the gaming machine. Plain data and
+// house (landmarks.ts PIZZERIA), with its counter, oven, tables, the arcade cabinet and the two gaming machines. Plain data and
 // pure functions, in the room's own frame (rooms.ts): u north along the shop front from its south corner, v east into
 // the shop. The front runs along the landmark's v, so the room's frame is the house's turned a quarter. The game opens
 // it (main.ts) and render/pizzeria.ts draws it.
@@ -80,7 +80,7 @@ export const SLOTS_A_FRONT = { u: 0.975, v: 4.95 } as const;
 export const SLOTS_B_FRONT = { u: 1.675, v: 4.95 } as const;
 export const ARCADE_FRONT = { u: 2.525, v: 4.6 } as const;
 /** Where the `pizzeria` mode stands you: a couple of steps in from the door, with room behind you for the camera,
- * looking in at both machines. */
+ * looking in at the machines. */
 export const PIZZERIA_ENTRANCE = { u: 1.4, v: 2.1 } as const;
 
 /** A point of the room's frame in the world (m). */

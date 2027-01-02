@@ -2034,6 +2034,9 @@ test.describe('game (index.html)', () => {
     const s = await state(page);
     expect(s.inCar).toBe(false);
     expect(s.bridges.groundY).toBeGreaterThan(9.3);
+    // groundY is the floor's wherever you stand in the room, over it or under it (#3014): your own height over it is
+    // what a start on the terrain under the floor, about 0.35 m lower, gives away
+    expect(s.y).toBeGreaterThan(-0.1);
     expect(errors).toEqual([]); // the room's printed canvas is painted while the page loads: unit tests have no canvas
   });
 
