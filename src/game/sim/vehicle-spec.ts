@@ -2,7 +2,17 @@
 // render/vehicle-registry.ts can override parts of it. Pure data and functions, no three.js.
 import type { Handling } from './handling';
 
-export type CarType = 'volvo' | 'saab' | 'epa' | 'traktor' | 'polis' | 'crosser' | 'flakmoped' | 'jetski' | 'rc';
+export type CarType =
+  | 'volvo'
+  | 'saab'
+  | 'epa'
+  | 'traktor'
+  | 'polis'
+  | 'crosser'
+  | 'flakmoped'
+  | 'jetski'
+  | 'buss'
+  | 'rc';
 
 /** How a vehicle type moves (#2786): on its wheels over the ground, or floating on a lake (sim/water-drive.ts). */
 export const Locomotion = { GROUND: 'ground', WATER: 'water' } as const;
@@ -78,6 +88,8 @@ export type VehicleSpec = {
    * stand. The fleet never spawns one.
    */
   toy?: true;
+  /** It only stands in the village, as the bus at its stop (#194): nobody takes it, so it never comes to Plåt-Pelle's workshop, and the lists of cars to drive leave it out. Read through canBeDriven. */
+  standsOnly?: true;
   /**
    * Its rear never breaks loose: braking in a turn only slows it, and throwing its weight left and right doesn't start a
    * slide. Its yaw cap (latMaxMs2) still holds, as the player's car's does.
@@ -104,6 +116,9 @@ export type RiderSeat = {
 
 /** Whether you sit on it in the open: a two-wheeler, or a moped with a saddle. */
 export const isRidden = (t: Pick<VehicleSpec, 'twoWheel' | 'saddle'>) => !!(t.twoWheel || t.saddle);
+
+/** Whether it is there to be driven: not one that only stands in the village (`standsOnly`). */
+export const canBeDriven = (t: Pick<VehicleSpec, 'standsOnly'>) => !t.standsOnly;
 
 // Wheelbase and rear axle are where the procedural model draws its wheels, and length and width its body (render/models.ts;
 // the tractor's from its rear wheels to its bonnet); a GLB model brings its own measured ones.
@@ -354,6 +369,32 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
       maxHeaveM: 0.08,
     },
   },
+  // Länstrafiken's regional coach, three axles and 15 m. It only stands at its stop (#194): nobody drives it, so its speeds are untuned
+  buss: {
+    name: 'JLT-buss',
+    standsOnly: true,
+    max: 27.8, // 100 km/h, what a coach may do
+    acc: 2.6,
+    off: 0.35,
+    cols: ['#ecebe2'],
+    lengthM: 14.85,
+    widthM: 2.55,
+    deckM: 3.4, // one flat top from end to end: no bonnet or boot to climb up by
+    roofM: 3.4,
+    roofRearM: -7.3,
+    roofFrontM: 6.9,
+    handling: { wheelbaseM: 7.26, rearAxleM: 2.72, steerResponseS: 0.3, throttleResponseS: 0.5 },
+    suspension: {
+      freqHz: 0.9,
+      damping: 0.6,
+      rollPerAcc: 0.006,
+      maxRollRad: 0.06,
+      pitchPerAcc: 0.0015,
+      maxPitchRad: 0.015, // at 15 m a small pitch already moves the nose 10 cm
+      heavePerAcc: 0.004,
+      maxHeaveM: 0.06,
+    },
+  },
   polis: {
     name: 'Polisbil',
     max: 35,
@@ -387,6 +428,9 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
 export const NON_TOY_TYPES: readonly CarType[] = (Object.keys(VEHICLE_SPECS) as CarType[]).filter(
   type => !VEHICLE_SPECS[type].toy,
 );
+
+/** The types you can drive: what the wiki's tables list, and what another player may name (net/session.ts). */
+export const DRIVEN_TYPES: readonly CarType[] = NON_TOY_TYPES.filter(type => canBeDriven(VEHICLE_SPECS[type]));
 
 /** The paints a new car of this type is picked from: a respray offers all of `cols`. */
 export const newCarPaints = (T: Pick<VehicleSpec, 'cols' | 'spawnCols'>) => T.spawnCols ?? T.cols;

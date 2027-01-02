@@ -25,6 +25,7 @@ import {
   TIRED_AFTER,
   TIRED_LOOK_S,
 } from '#game/pedestrians';
+import { PERSON_RADIUS_M } from '#game/sim/car-body';
 import { damageFighter, FIGHTER, newFighter, Team } from '#game/sim/fighter';
 import { GLANCE_BASE_M, GLANCE_RAGGAR_M, RAGGAR_MAX } from '#game/sim/raggar';
 import { SpeakerKind, Speech } from '#game/sim/speech';
@@ -69,7 +70,15 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
     jetty = { keepOff: (_o: { x: number; z: number }, _x0: number, _z0: number) => false };
   const player = { x: 0, z: 0 },
     // knocks: whether the ragdolls take a car's hit (your car, fast enough, room for one more): they decide, not the crowd
-    drive = { inCar: false, outOfReach: false, airborne: false, knocks: false, raggar: 0, emptied: false },
+    drive = {
+      riding: false,
+      rideRadiusM: null as number | null, // riding, what you ride if it isn't a car
+      outOfReach: false,
+      airborne: false,
+      knocks: false,
+      raggar: 0,
+      emptied: false,
+    },
     // how dark it is, and how lit the ground is wherever anyone stands (one value for the whole path)
     sky = { dark: 0, light: 1 },
     cars: CrowdCar[] = [],
@@ -113,8 +122,11 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
     cars,
     hit: () => drive.knocks,
     player,
-    get inCar() {
-      return drive.inCar;
+    get riding() {
+      return drive.riding;
+    },
+    get rideRadiusM() {
+      return drive.rideRadiusM;
     },
     get outOfReach() {
       return drive.outOfReach;
@@ -171,11 +183,26 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
   return { c, n, player, drive, sky, cars, toasts, later, hurts, shoves, rolls, walls, lake, jetty, speech, run };
 }
 
+describe('people and the horse you ride', () => {
+  it('are kept out of the horse, where in a car they are left to the car', () => {
+    for (const rideRadiusM of [0.9, null]) {
+      const w = crowd();
+      w.drive.riding = true;
+      w.drive.rideRadiusM = rideRadiusM;
+      w.n.x = 0.5; // half a metre east of where you sit
+      w.n.t = w.n.x + 200;
+      w.run(0.05);
+      if (rideRadiusM) expect(w.n.x).toBeGreaterThanOrEqual(rideRadiusM + PERSON_RADIUS_M - 1e-9);
+      else expect(w.n.x).toBeCloseTo(0.5, 1);
+    }
+  });
+});
+
 describe('pedestrians glancing at your car', () => {
   // standing between the range everyone glances from and the range of the loudest car, north-facing, east of the player
   const standingBetween = (raggar: number) => {
     const w = crowd();
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.drive.raggar = raggar;
     w.n.x = GLANCE_BASE_M + GLANCE_RAGGAR_M / 2;
     w.n.t = w.n.x + 200; // its place along the path, which starts at x = -200
@@ -211,7 +238,7 @@ describe('pedestrians you drive into', () => {
   it('get angry when a hit knocks them over', () => {
     const w = crowd();
     w.cars.push(car(30, 1)); // within reach: 0.9 m of body and 0.4 m of person, 1 m apart
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.drive.knocks = true;
     w.run(0.05);
     expect(w.n.down).toBe(true);
@@ -223,7 +250,7 @@ describe('pedestrians you drive into', () => {
   it('shout once for a car through a group, not once each', () => {
     const w = crowd();
     w.cars.push(car(30, 1));
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.drive.knocks = true;
     const second: Npc = { ...w.n, x: 31 };
     w.c.npcs.push(second);
@@ -240,7 +267,7 @@ describe('pedestrians you drive into', () => {
   it("stay calm when a car's hit doesn't knock them over: too slow, another car's, or no ragdoll free", () => {
     const w = crowd();
     w.cars.push(car(30, 1));
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.run(0.05);
     expect(w.n.down).toBeFalsy();
     expect(w.n.mad).toBe(0);
@@ -290,11 +317,11 @@ describe('pedestrians you drive into', () => {
   it('wait where they are while the player is in a car, rather than run into it', () => {
     const w = crowd();
     w.n.mad = MAD_S;
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.run(2);
     expect(w.n.x).toBe(30);
     expect(w.shoves).toHaveLength(0);
-    w.drive.inCar = false; // out of the car: the chase goes on
+    w.drive.riding = false; // out of the car: the chase goes on
     w.run(1);
     expect(w.n.x).toBeLessThan(30);
   });
@@ -532,7 +559,7 @@ describe('people standing together', () => {
     w.run(3);
     const h = w.m.h;
     w.cars.push(car(w.n.x, 1));
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.drive.knocks = true;
     w.run(0.1);
     expect(w.n.down).toBe(true);
@@ -565,7 +592,7 @@ describe('pedestrians and a car coming at them', () => {
   const aimed = (w: ReturnType<typeof crowd>, v: number, z = 0, mode: CarMode = CarMode.PLAYER) => {
     const c = car(w.n.x - 20, z, v, EAST, mode);
     w.cars.push(c);
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.drive.knocks = true; // a hit knocks them over: the dodge has to keep them out of reach
     return c;
   };
@@ -645,7 +672,7 @@ describe('pedestrians and a car coming at them', () => {
   it("don't jump while angry", () => {
     const angry = crowd();
     angry.n.mad = MAD_S;
-    angry.drive.inCar = true; // you in your car nearby: they wait, glaring, rather than run at you
+    angry.drive.riding = true; // you in your car nearby: they wait, glaring, rather than run at you
     const c = car(angry.n.x - 20, 0, 8, EAST, CarMode.PLAYER);
     angry.cars.push(c);
     drive(angry, c, 0.5);
@@ -674,7 +701,7 @@ describe('pedestrians and a car coming at them', () => {
     const reversing = crowd(),
       back = car(reversing.n.x + 20, 0, -8, EAST, CarMode.PLAYER); // east of them, nose east, backing west
     reversing.cars.push(back);
-    reversing.drive.inCar = true;
+    reversing.drive.riding = true;
     drive(reversing, back, 1.4);
     expect(reversing.n.dodge).toBeDefined();
     const police = crowd(),
@@ -752,7 +779,7 @@ describe('pedestrians and a car coming at them', () => {
     const volvo = (w: ReturnType<typeof crowd>, v: number) => {
       const c = { ...car(w.n.x - 25, 0, v, EAST, CarMode.PLAYER), T: { lengthM: 4.8, widthM: 1.8 } };
       w.cars.push(c);
-      w.drive.inCar = true;
+      w.drive.riding = true;
       w.drive.knocks = true;
       return c;
     };
@@ -1113,7 +1140,7 @@ describe('pedestrians you walk past', () => {
 
   it('say nothing to you in a car', () => {
     const w = among();
-    w.drive.inCar = true;
+    w.drive.riding = true;
     w.run(5);
     expect(w.speech.now).toHaveLength(0);
     expect(w.c.npcs.some(n => n.remarked)).toBe(false);

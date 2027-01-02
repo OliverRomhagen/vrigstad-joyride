@@ -97,6 +97,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'in a Volvo 240 at Torget: hold H to sound its horn',
     showcase: true,
   },
+  // the Volvo at Torget, to drift: the sparks out of the rear tyres as the turbo charges, and the boost's fire (#2788)
+  {
+    name: 'drift',
+    title: 'Drift',
+    lines: 'car volvo240; enter',
+    help: 'in a Volvo 240 at Torget: at speed, hold Space and steer to drift; hold the slide until the sparks turn blue or orange, then let go for the boost',
+    showcase: true,
+  },
   // a drop of each kind lying in front of you at Torget, as someone you knock out leaves them, and your health two
   // hearts down (a heart is 20), which the ostkaka's 40 gives back in full: walk over each (#30)
   {
@@ -194,6 +202,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'on Torget at noon with empty cans lying about: pick them up and pant them in the machine at Hemköp',
     showcase: true,
   },
+  // inside Permanenten, the hair salon on Torget, behind the barber chair, facing it and the mirror (#2924): E sits you down for a haircut
+  {
+    name: 'frisor',
+    title: 'Permanenten', // the salon's sign (withSalonSign in src/world/salon.ts)
+    lines: 'time noon; go frisor', // within the salon's hours (SALON_HOURS), its lamps on
+    help: 'in the hair salon on Torget, at the barber chair: sit down and pick a new haircut in the mirror',
+    showcase: true,
+  },
   // midday held, on the sand at Slättsjön's bathing place, facing the lake and both jetties (#2602)
   {
     name: 'slattsjon',
@@ -207,7 +223,7 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     name: 'hopptornet',
     title: 'The diving tower',
     lines: 'time noon; time hold; go hopptornet',
-    help: "at the foot of the diving tower's ladder on Slättsjön's diving jetty at midday: climb it and jump in",
+    help: "at the foot of the diving tower's ladder on Slättsjön's diving jetty at midday: climb it and dive, for a score",
     showcase: true,
   },
   // midday, so the lesson isn't the dark's: at night fewer see you anywhere

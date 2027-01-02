@@ -13,6 +13,33 @@ export type BuilderTab = (typeof BuilderTab)[keyof typeof BuilderTab];
 /** The parts in the order the builder lists them. */
 export const LOOK_PARTS: readonly AppearancePart[] = Object.values(AppearancePart);
 
+/** What keeping a look in a session costs, shown over its buttons as the garage's bill is. */
+export interface LookBill {
+  /** what is paid for, on the bill's left */
+  what: string;
+  kr: number;
+  /** more than you have */
+  over: boolean;
+}
+
+/**
+ * A visit to the builder that changes only some parts, and may cost: the barber chair's haircut (salon.ts, #2924). Only
+ * its tabs show, with only `parts` on Your look's shelves.
+ */
+export interface LookSession {
+  parts: readonly AppearancePart[];
+  /** the tabs that show, of those the builder has (Characters only with ?lab=characters); Your look alone when not given */
+  tabs?: readonly BuilderTab[];
+  /** the confirm button's words, for keeping `to` over `from` */
+  label(from: Appearance, to: Appearance): string;
+  /** what keeping `to` over `from` costs, over the buttons; nothing when not given or null */
+  bill?(from: Appearance, to: Appearance): LookBill | null;
+  /** pays for keeping `to` over `from`; why it can't, or null once paid. Confirming waits for it */
+  pay(from: Appearance, to: Appearance): string | null;
+  /** the builder closed: `kept` when a look was confirmed in the session */
+  closed(kept: boolean): void;
+}
+
 export interface LookBuilderDeps {
   look: Appearance; // the look saved last time
   save(look: Appearance): void; // on confirming, so closing the tab keeps it
@@ -30,12 +57,22 @@ export class LookBuilder {
   /** Goes up on every change, so the screen and the character are redrawn only then. */
   version = 0;
   /** the tabs there are, in the order they show: only Your look without ?lab=characters */
-  readonly tabs: readonly BuilderTab[];
+  private readonly allTabs: readonly BuilderTab[];
   tab: BuilderTab;
   /** who this page load plays as, or null without ?lab=characters */
   readonly playingAs: Playable | null;
   /** the character the Characters tab shows, to play as: who you play as until you pick another */
   chosen: Playable;
+  /** the visit open now that changes only some parts (a haircut), or null for the whole builder */
+  session: LookSession | null = null;
+  /** why the last confirm kept nothing (the haircut you can't pay for), until the look changes or the builder closes */
+  refusal: string | null = null;
+  /** the session's tabs, of allTabs, while one is open */
+  private sessionTabs: readonly BuilderTab[] | null = null;
+  /** the tab and part before a session, given back when it closes */
+  private before: { tab: BuilderTab; part: AppearancePart } | null = null;
+  /** a look was confirmed since the builder opened */
+  private kept = false;
   private readonly g: LookBuilderDeps;
 
   constructor(g: LookBuilderDeps) {
@@ -43,8 +80,18 @@ export class LookBuilder {
     this.look = this.saved = g.look;
     this.playingAs = g.playingAs ?? null;
     this.chosen = this.playingAs ?? Playable.YOU;
-    this.tabs = this.playingAs ? [BuilderTab.CHARACTERS, BuilderTab.LOOK] : [BuilderTab.LOOK];
-    this.tab = this.tabs[0];
+    this.allTabs = this.playingAs ? [BuilderTab.CHARACTERS, BuilderTab.LOOK] : [BuilderTab.LOOK];
+    this.tab = this.allTabs[0];
+  }
+
+  /** the tabs that show now: a session's, or every one */
+  get tabs(): readonly BuilderTab[] {
+    return this.sessionTabs ?? this.allTabs;
+  }
+
+  /** the parts on Your look's shelves, in order: a session's, or every one */
+  get parts(): readonly AppearancePart[] {
+    return this.session?.parts ?? LOOK_PARTS;
   }
 
   setTab(tab: BuilderTab) {
@@ -85,7 +132,13 @@ export class LookBuilder {
   /** The confirm button's words on the tab you're on. */
   get confirmLabel(): string {
     const who = this.confirmPlays;
-    return who ? `${this.lookChanged() ? 'Save & play' : 'Play'} as ${PLAYABLES[who].name}` : 'Save look';
+    if (who) return `${this.lookChanged() ? 'Save & play' : 'Play'} as ${PLAYABLES[who].name}`;
+    return this.session?.label(this.saved, this.look) ?? 'Save look';
+  }
+
+  /** What confirming costs in a session that charges, or null. */
+  get bill(): LookBill | null {
+    return this.session?.bill?.(this.saved, this.look) ?? null;
   }
 
   /** Whether confirming keeps a character picked on Characters: saving your look on Your look while one is picked keeps
@@ -135,6 +188,7 @@ export class LookBuilder {
     if (!this.canUndo) return;
     if (this.tab !== BuilderTab.LOOK) return this.undo();
     this.look = this.saved;
+    this.refusal = null;
     this.version++;
   }
 
@@ -150,15 +204,37 @@ export class LookBuilder {
    * plays them. */
   confirm(): Playable | null {
     const who = this.confirmPlays;
+    this.refusal = null;
+    if (this.lookChanged() && this.session) {
+      const why = this.session.pay(this.saved, this.look);
+      if (why) {
+        this.refusal = why;
+        this.version++;
+        return null;
+      }
+    }
     if (this.lookChanged()) {
       this.saved = this.look;
       this.g.save(this.look);
+      this.kept = true;
       this.version++;
     }
     return who;
   }
 
-  open() {
+  /** Opens the whole builder, or only a session's tabs and parts; on `tab` when it shows. */
+  open(session: LookSession | null = null, tab?: BuilderTab) {
+    this.session = session;
+    this.refusal = null;
+    this.kept = false;
+    if (session) {
+      this.before = { tab: this.tab, part: this.part };
+      const tabs = (session.tabs ?? [BuilderTab.LOOK]).filter(t => this.allTabs.includes(t));
+      this.sessionTabs = tabs.length ? tabs : [BuilderTab.LOOK];
+      if (!this.sessionTabs.includes(this.tab)) this.tab = this.sessionTabs[0];
+      if (!session.parts.includes(this.part)) this.part = session.parts[0] ?? LOOK_PARTS[0];
+    }
+    if (tab && this.tabs.includes(tab)) this.tab = tab;
     this.isOpen = true;
     this.version++;
   }
@@ -167,7 +243,14 @@ export class LookBuilder {
   close() {
     this.undo();
     this.isOpen = false;
+    const session = this.session;
+    this.session = this.sessionTabs = null;
+    // the next whole builder opens where it was before the session, not on the session's tab and part
+    if (this.before) ({ tab: this.tab, part: this.part } = this.before);
+    this.before = null;
+    this.refusal = null;
     this.version++;
+    session?.closed(this.kept);
   }
 
   /** The options of the part being changed. */
@@ -175,15 +258,18 @@ export class LookBuilder {
     return PART_OPTIONS[this.part];
   }
 
+  /** Changes `part` next; nothing for the one being changed, or one a session leaves out. */
   setPart(part: AppearancePart) {
+    if (part === this.part || !this.parts.includes(part)) return;
     this.part = part;
     this.version++;
   }
 
   /** The next part (+1) or the one before (-1), round the list. */
   stepPart(d: number) {
-    const n = LOOK_PARTS.length;
-    this.setPart(LOOK_PARTS[(LOOK_PARTS.indexOf(this.part) + d + n) % n]);
+    const parts = this.parts,
+      n = parts.length;
+    this.setPart(parts[(parts.indexOf(this.part) + d + n) % n]);
   }
 
   /** Tries on option `i` of the part being changed; nothing for an index it doesn't have. */
@@ -192,6 +278,7 @@ export class LookBuilder {
     if (option === undefined || option === this.look[this.part]) return;
     // the option comes from the part's own list, so the look stays one parseAppearance accepts
     this.look = { ...this.look, [this.part]: option } as Appearance;
+    this.refusal = null;
     this.version++;
   }
 }

@@ -3,6 +3,8 @@ import { Commands } from '#game/commands';
 import { INVENTORY_KEY, InventoryScreen } from '#game/inventory-screen.svelte';
 import { PanelId, PanelKind, Panels } from '#game/panels.svelte';
 import { give, ItemKind, Items, newInventory, registerInventoryCommands } from '#game/sim/inventory';
+import type { Rideable } from '#game/sim/riding';
+import { ridden } from './ridden';
 
 const key = (code: string, repeat = false) => ({ code, repeat, preventDefault() {} }) as KeyboardEvent;
 
@@ -11,7 +13,15 @@ function setup({ started = true } = {}) {
   const items = new Items();
   items.register({ id: 'shovel', name: 'Shovel', kind: ItemKind.TOOL, holdable: true });
   items.register({ id: 'cat-treat', name: 'Cat treats', kind: ItemKind.COUNTED, max: 9 });
-  const game = { started, paused: false, inCar: false, inventory: newInventory() };
+  const game = {
+    started,
+    paused: false,
+    ride: null as Rideable | null,
+    get inCar() {
+      return !!this.ride; // what you ride here is a car
+    },
+    inventory: newInventory(),
+  };
   const panels = new Panels({ cursor: { holdCursor() {}, releaseCursor() {}, relockLater() {} } });
   const commands = new Commands();
   registerInventoryCommands(commands, items, game, () => {});
@@ -49,7 +59,7 @@ describe('InventoryScreen', () => {
     items.register({ id: 'pickadoll', name: 'Pickadoll', kind: ItemKind.TOOL, holdable: true, keptInCar: true });
     give(items, game.inventory, 'shovel');
     give(items, game.inventory, 'pickadoll');
-    game.inCar = true;
+    game.ride = ridden();
     screen.open();
     expect(screen.rows.map(r => [r.id, r.canHold])).toEqual([
       ['shovel', false],
@@ -103,11 +113,11 @@ describe('InventoryScreen', () => {
     expect(screen.note).toBe('');
     screen.stow();
     expect(game.inventory.held).toBe(null);
-    game.inCar = true;
+    game.ride = ridden();
     screen.hold('shovel');
     expect(game.inventory.held).toBe(null);
     expect(screen.note).toBe('Not while you drive.');
-    game.inCar = false;
+    game.ride = null;
     give(items, game.inventory, 'cat-treat', 2);
     screen.hold('cat-treat');
     expect(screen.note).toBe('Cat treats stays in your pocket.');

@@ -346,7 +346,7 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test("?mode=hopptornet climbs the diving tower's ladder, walks off its top and falls into the lake (#2603)", async ({
+  test("?mode=hopptornet climbs the diving tower's ladder, dives off its top for a score, and walks off it into the lake (#2603)", async ({
     page,
   }) => {
     const errors = watchErrors(page);
@@ -363,7 +363,30 @@ test.describe('game (index.html)', () => {
       .toBeLessThan(0.5);
     expect((await state(page)).climb).toBeNull();
     expect((await state(page)).water.wet).toBe(false);
-    // forward climbs it, puts you on the top, out of reach, and on along the top and off its open end into the water
+    // forward climbs it and puts you on the top, out of reach; past the head's planks, within a metre of its open end,
+    // Space with W still held dives (src/game/sim/dive.ts): scored in the water, heard, and back at the ladder's foot
+    const onTop = () =>
+      expect
+        .poll(
+          async () => {
+            const s = await state(page);
+            return s.climb === null && s.y === s.floor && s.floor > 4; // the bed 1.2 m under the level, so 4.2 m up from it
+          },
+          { timeout: 60000, intervals: [16] },
+        )
+        .toBe(true);
+    await page.keyboard.down('KeyW');
+    await expect.poll(async () => (await state(page)).climb, { timeout: 60000 }).toMatchObject({ ladder: 0 });
+    await onTop();
+    const heard = (await state(page)).sound.started;
+    await page.keyboard.press('Space');
+    await expect.poll(async () => (await state(page)).dive.last, { timeout: 30000 }).not.toBeNull();
+    await page.keyboard.up('KeyW'); // let go, so the stick doesn't swim you off
+    expect((await state(page)).dive.last.kind).toMatch(/^(clean|magplask)$/);
+    await expect.poll(async () => (await state(page)).sound.started).toBeGreaterThan(heard); // its splash
+    await expect.poll(async () => (await state(page)).climb, { timeout: 30000 }).toMatchObject({ ladder: 0, t: 0 });
+    // forward climbs it again, and on along the top and off its open end into the water: a plain fall, no dive
+    const dove = (await state(page)).dive.last;
     await page.keyboard.down('KeyW');
     await expect.poll(async () => (await state(page)).climb, { timeout: 60000 }).toMatchObject({ ladder: 0 });
     await expect
@@ -375,16 +398,7 @@ test.describe('game (index.html)', () => {
         { timeout: 60000, intervals: [50] },
       )
       .toBe(true);
-    // standing on the top past the head's planks, over the water: the bed 1.2 m under the level, so 4.2 m up from it
-    await expect
-      .poll(
-        async () => {
-          const s = await state(page);
-          return s.climb === null && s.y === s.floor && s.floor > 4;
-        },
-        { timeout: 60000, intervals: [50] },
-      )
-      .toBe(true);
+    await onTop();
     await expect
       .poll(
         async () => {
@@ -395,6 +409,7 @@ test.describe('game (index.html)', () => {
       )
       .toBe(true);
     await page.keyboard.up('KeyW');
+    expect((await state(page)).dive.last).toEqual(dove);
     expect(errors).toEqual([]);
   });
 
@@ -1236,7 +1251,9 @@ test.describe('game (index.html)', () => {
     await bench.locator('[data-act="try"]').click();
     await expect.poll(async () => (await state(page)).gunBench).toMatchObject({ open: false, tried: 1 });
     expect((await state(page)).held).toBe('hagelbossa');
+    expect((await state(page)).gateway.on).toBe('bossmakarn');
     await typeLine('go torget');
+    await expect.poll(async () => (await state(page)).gateway.on).toBeNull(); // walked away from the bench (#2738)
     await expect.poll(async () => (await state(page)).pickadoll.owned, { timeout: 30_000 }).toEqual([]);
     expect(await state(page)).toMatchObject({ owned: { shovel: 1 }, held: 'shovel' }); // what you held before is back
     expect(errors).toEqual([]);
@@ -1602,7 +1619,8 @@ test.describe('game (index.html)', () => {
     // is in it (up to 0.018 round Torget), and only the rise over that is the squat and the lean
     const standing = (await state(page)).body;
     let pitch = standing.pitch,
-      roll = standing.roll;
+      roll = standing.roll,
+      blades = 0; // the spark blades out of the rear tyres, most seen in one frame (#2788)
     await page.keyboard.down('KeyW');
     await expect
       .poll(
@@ -1633,6 +1651,7 @@ test.describe('game (index.html)', () => {
           const q = await state(page);
           expect(q.drift).toBe(1);
           roll = Math.max(roll, q.body.roll);
+          blades = Math.max(blades, q.driftFx.blades);
           return q.charge;
         },
         { intervals: [100], timeout: 60_000 },
@@ -1653,6 +1672,8 @@ test.describe('game (index.html)', () => {
       )
       .toBe(0);
     expect(q.boost).toBeGreaterThan(0);
+    expect(blades).toBe(12); // six blades out of each rear tyre while it slid
+    expect(q.driftFx.burning).toBe(true); // the boost's fire out of the exhaust
     expect(q.loose).toBeGreaterThan(0); // the rear stays loose for a moment after letting go instead of snapping straight
     expect(errors).toEqual([]);
   });
@@ -1958,6 +1979,29 @@ test.describe('game (index.html)', () => {
     await page.keyboard.up('KeyW');
   });
 
+  test('?mode=frisor starts you behind the barber chair, where E opens the builder and a new haircut costs 100 kr (#2924)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    await page.goto('/play/?mode=frisor&clouds=off&sunrays=off&veg=low'); // no ?dev: a mode is for every player
+    await expectWebGL(page);
+    await pressStart(page);
+    await expect.poll(async () => (await state(page)).kr, { timeout: 60000 }).toBe(200);
+    await expect(page.locator('#mode-on')).toHaveText('Permanenten'); // a mode with no gateway has its plate too (#2220)
+    // the mode stands you within reach of the chair: E sits you down, with the builder on your hair only
+    await expect
+      .poll(async () => page.locator('#prompt').textContent(), { timeout: 60_000 })
+      .toMatch(/^ESit in the barber chair/);
+    await page.keyboard.press('KeyE');
+    await expect(page.locator('#look')).toBeVisible({ timeout: 60000 });
+    await page.keyboard.press('Digit2'); // Long
+    await page.keyboard.press('Enter'); // Cut
+    await expect.poll(async () => (await state(page)).kr, { timeout: 60000 }).toBe(100);
+    await expect(page.locator('#look')).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
   test('?mode=vattenskoter puts you on the hire jetski on Slättsjön, and it rides off over the lake (#2786)', async ({
     page,
   }) => {
@@ -2015,7 +2059,9 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('?mode=cats: Leka gets the wand out for your cat, and E puts it away (#1892)', async ({ page }) => {
+  test('?mode=cats: Klappa starts a pet, a hop calls it off, and Leka gets the wand out (#2670, #1892)', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
     const errors = watchErrors(page);
     await page.goto('/play/?mode=cats'); // no ?dev: a mode is for every player (#1516)
@@ -2026,6 +2072,20 @@ test.describe('game (index.html)', () => {
     await expect
       .poll(async () => page.locator('#prompt').textContent(), { timeout: 60_000 })
       .toMatch(/^EHang out with /);
+    // a pet starts, drawn a few frames, and a hop calls it off (#2670), which leaves you by the cat, as a step may not;
+    // when the hand lands is the unit tests' (cat-petting), as CI's software WebGL can run the game at a few steps a
+    // second, too slow to wait for it here
+    await page.keyboard.press('KeyE');
+    await expect(page.locator('#kmenu')).toBeVisible();
+    await page.locator('#kmenu button[data-k="pet"]').click();
+    expect((await state(page)).catPet).toMatchObject({ landed: false });
+    await frames(page, 5);
+    await page.keyboard.press('Space');
+    await expect.poll(async () => (await state(page)).catPet, { timeout: 30_000 }).toBeNull();
+    // called off before the hand got there, the cat sits a moment and is offered again: the prompt keeps its old text
+    // while hidden, so wait for it to show
+    await expect(page.locator('#prompt')).toBeVisible({ timeout: 60_000 });
+    await expect(page.locator('#prompt')).toHaveText(/^EHang out with /);
     expect((await state(page)).catWand).toBeNull();
     await page.keyboard.press('KeyE');
     await expect(page.locator('#kmenu')).toBeVisible();
