@@ -142,11 +142,10 @@ const card = $derived(
     <path d="M26.2 19.8Q26.6 16.6 28.2 17.8 30 14.6 31.8 17.8 33.4 16.6 33.8 19.8Z" fill={GOLD} stroke={INK} stroke-width=".35" />
     <circle cx="30" cy="17.6" r=".7" fill={ROBE_BLACK} />
   {:else}
-    <!-- his moustache, and his cap with a feather -->
+    <!-- his moustache, and his cap -->
     <path d="M28.2 26.4Q30 25.4 31.8 26.4" fill="none" stroke={HAIR} stroke-width=".7" />
     <path d="M25.4 21.4Q25.6 16.4 30.4 16.6 35.6 16.8 36.4 21.4Z" fill={robe} stroke={INK} stroke-width=".35" />
     <path d="M24.8 21.6H36.8" stroke={GOLD} stroke-width="1.1" />
-    <path d="M34.6 17.4Q39 13 40.6 14.6 38 16 35.4 18.6Z" fill={GOLD} />
   {/if}
   <!-- the suit, by the head, as on a deck's court cards -->
   {@render suitShape(suit, 39, 14.5, 5)}
