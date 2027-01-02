@@ -41,6 +41,7 @@ function pets(owned: boolean, riding = false) {
     esc: t => t.replace(/</g, '&lt;').replace(/>/g, '&gt;'),
     caller: { x: 7, z: 0 },
     riding,
+    offFirst: () => 'Get out of the car first.',
     showHeart: k => {
       calls.push('heart ' + k.name);
     },

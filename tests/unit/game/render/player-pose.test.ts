@@ -118,3 +118,92 @@ describe('a dressed body', () => {
     expect(handOf(m).y).toBeCloseTo(m.arms![1]!.position.y - 0.6, 2); // the box person's 0.6 m arm, hanging
   });
 });
+
+describe('reaching for a point', () => {
+  for (const [name, body] of [
+    ['the box person', () => playerPerson()],
+    ['Kaparen', () => kaparenParts(false)],
+  ] as const)
+    it(`puts the right hand on it with the elbow bent, and stops short of one out of reach, for ${name}`, () => {
+      const m = body(),
+        pose = new PlayerPose(m, FULL_MOTION),
+        shoulder = m.arms![1]!.position;
+      for (const at of [
+        [0.3, 0.95, -0.3], // ahead and low, a cat's back
+        [0.2, 1.3, -0.25], // close in front of the chest
+        [0.5, 1.2, -0.2], // out to the side
+      ] as const) {
+        pose.walk(0, false);
+        const target = new THREE.Vector3(...at);
+        pose.reach(target, 1);
+        expect(handOf(m).distanceTo(target), `at ${at}`).toBeLessThan(0.01);
+        expect(m.arms![1]!.scale.y).toBe(1);
+      }
+      expect(m.forearms![1]!.rotation.x).toBeGreaterThan(0.5); // the close one: bent
+      pose.walk(0, false);
+      const far = new THREE.Vector3(shoulder.x, shoulder.y - 2, shoulder.z - 1);
+      pose.reach(far, 1);
+      expect(m.forearms![1]!.rotation.x).toBeCloseTo(0); // straight
+      expect(handOf(m).distanceTo(far)).toBeGreaterThan(1); // not stretched to it
+    });
+});
+
+describe('getting on the motocross mid-pet', () => {
+  it('straightens the elbow and puts the treat away', async () => {
+    const { newPetDrawn } = await import('#game/render/petting'),
+      m = playerPerson(),
+      pose = new PlayerPose(m, FULL_MOTION),
+      d = newPetDrawn(),
+      shown = () => m.hands![1]!.children.filter(c => c.visible).length;
+    d.treat = true;
+    pose.pet(d, 0);
+    pose.reach(new THREE.Vector3(0.2, 1.3, -0.25), 1);
+    expect(m.forearms![1]!.rotation.x).toBeGreaterThan(0.5);
+    expect(shown()).toBe(1);
+    pose.rest();
+    expect(m.forearms![1]!.rotation.x).toBe(0);
+    expect(shown()).toBe(0);
+  });
+});
+
+describe('reaching while hugging', () => {
+  it('keeps the right elbow at least as bent as the smaller of the hug and the reach, halfway between them', async () => {
+    const { newPetDrawn } = await import('#game/render/petting'),
+      target = new THREE.Vector3(0.2, 1.3, -0.25),
+      bend = (w: number) => {
+        const m = playerPerson(),
+          pose = new PlayerPose(m, FULL_MOTION),
+          d = newPetDrawn();
+        d.cradle = 1; // a full hug bends the right elbow too: the blend must start from there, not from straight
+        pose.pet(d, 0);
+        pose.reach(target, w);
+        return m.forearms![1]!.rotation.x;
+      },
+      hug = bend(0),
+      reach = bend(1);
+    expect(bend(0.5)).toBeGreaterThanOrEqual(Math.min(hug, reach) - 1e-6);
+  });
+});
+
+describe('hugging your cat', () => {
+  it('bends the left arm round the front of the chest, never through it', async () => {
+    const { newPetDrawn } = await import('#game/render/petting'),
+      m = playerPerson(),
+      pose = new PlayerPose(m, FULL_MOTION),
+      d = newPetDrawn();
+    d.cradle = 1;
+    pose.pet(d, 0);
+    const arm = m.arms![0]!,
+      forearm = m.forearms![0]!;
+    forearm.geometry.computeBoundingBox();
+    expect(forearm.rotation.x).toBeGreaterThan(0.3); // bent
+    // the box person's body: 0.5 m wide, 0.28 m deep, from 0.805 m to 1.455 m up
+    const inChest = (p: THREE.Vector3) => Math.abs(p.x) < 0.25 && Math.abs(p.z) < 0.14 && p.y > 0.805 && p.y < 1.455;
+    for (let k = 0.1; k <= 1; k += 0.1) {
+      const onUpper = inBody(m, arm, new THREE.Vector3(0, -forearm.position.y * -k, 0)),
+        onForearm = inBody(m, forearm, new THREE.Vector3(0, forearm.geometry.boundingBox!.min.y * k, 0));
+      expect(inChest(onUpper), `upper arm at ${k.toFixed(1)}`).toBe(false);
+      expect(inChest(onForearm), `forearm at ${k.toFixed(1)}`).toBe(false);
+    }
+  });
+});

@@ -88,6 +88,7 @@ function setUp(started = true, more: readonly OwnBuild[] = [], peers: number | n
       builds: { list: () => own, byId: id => own.find(b => b.id === id) },
       records: { standings: id => (id === 'rings.torget-trial' ? [{ value: 48.5, who: null, at: null }] : []) },
       game: { started, ride: null },
+      offFirst: () => 'Get out of the car first.',
       standAt: (x, z, h) => {
         stood.push([x, z, h]);
       },

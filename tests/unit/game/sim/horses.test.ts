@@ -5,6 +5,7 @@ import {
   COME_AGAIN_S,
   COME_BLOCKED_S,
   FENCE_KEEP_M,
+  HOME_FAR_M,
   HORSES,
   type Horse,
   HorseHerd,
@@ -26,7 +27,7 @@ type Point = { x: number; z: number };
 const BY_FENCE: Point = { x: -443.6, z: 410 };
 
 function herdWith(you: () => Point | null) {
-  return new HorseHerd({ you });
+  return new HorseHerd({ you, where: () => you() ?? PADDOCK_GATEWAY_AT });
 }
 function run(herd: HorseHerd, s: number, each?: (k: readonly Horse[]) => void) {
   for (let t = 0; t < s; t += DT) {
@@ -218,5 +219,46 @@ describe('the paddock’s horses', () => {
     const herd = herdWith(() => null),
       far = { x: PADDOCK_CORNERS[0] + 30, z: PADDOCK_CORNERS[1] };
     expect(herd.petTarget(far)).toBeNull();
+  });
+
+  it('leave the one you ride be, and let it graze where you get off it', () => {
+    const herd = herdWith(() => null),
+      k = herd.horses[0]!;
+    herd.takeUp(k);
+    expect(herd.ridden).toBe(k);
+    k.v = 3;
+    run(herd, 5);
+    expect(k.state).toBe(HorseState.RIDDEN);
+    expect(k.v).toBe(3); // nobody but you moves it
+    herd.letGo(k);
+    expect(herd.ridden).toBeNull();
+    expect(k.state).toBe(HorseState.GRAZE);
+    expect(k.v).toBe(0);
+  });
+
+  it('bring one you left outside the paddock home once you are far from it, and not before', () => {
+    let where: Point = { x: -470, z: 360 };
+    const herd = new HorseHerd({ you: () => null, where: () => where }),
+      k = herd.horses[0]!;
+    herd.takeUp(k);
+    k.x = -470;
+    k.z = 370; // out on the track, north of the gate
+    herd.letGo(k);
+    run(herd, 30);
+    expect(inPaddock(k.x, k.z)).toBe(false); // it grazes there while you are near
+    where = { x: k.x, z: k.z - HOME_FAR_M - 1 };
+    run(herd, DT);
+    expect(inPaddock(k.x, k.z)).toBe(true);
+    expect(k.state).toBe(HorseState.GRAZE);
+  });
+
+  it('send one home at once, as after Gripen!', () => {
+    const herd = herdWith(() => null),
+      k = herd.horses[1]!;
+    herd.takeUp(k);
+    k.x = 0;
+    k.z = 0;
+    herd.sendHome(k);
+    expect(k).toMatchObject({ x: HORSES[1]!.at.x, z: HORSES[1]!.at.z, state: HorseState.GRAZE });
   });
 });

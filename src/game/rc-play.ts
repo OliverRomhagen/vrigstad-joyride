@@ -183,6 +183,7 @@ export interface RcPlayDeps {
   builds: Pick<ToyBuildsStore, 'list' | 'byId'>;
   records: Pick<RecordsStore, 'standings'>;
   game: { readonly started: boolean; readonly ride: Rideable | null };
+  offFirst(): string; // what to say while you ride: out of the car, or off the horse (Actions.offFirst)
   /** stands you at (x, z) facing h, the camera behind you, off any roof */
   standAt(x: number, z: number, h: number): void;
   /**
@@ -273,7 +274,7 @@ export class RcPlay {
           return 'Remote put down.';
         }
         if (!g.game.started) return refuse(RC_REFUSAL.NOT_STARTED, 'Press Start first.');
-        if (g.game.ride) return refuse(RC_REFUSAL.IN_CAR, 'Get out of the car first.');
+        if (g.game.ride) return refuse(RC_REFUSAL.IN_CAR, g.offFirst());
         if (word === RC_SETUP) {
           // the screen frames a toy at its stand: one in your hands is out, and its own camera follows it
           if (this.g.rc.steering) return refuse(RC_REFUSAL.STEERING, 'Put the remote down first.');
