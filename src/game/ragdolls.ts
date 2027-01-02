@@ -28,6 +28,11 @@ const RAGDOLL_MAX = 6,
 const MAX_STEPS = 4; // physics steps per frame at most, so a slow frame doesn't snowball
 const CAR_PUSH_M = 1.6; // your car shoves a lying body within this radius of its middle (m)
 const NO_PUSHERS: readonly Pusher[] = []; // on foot, nothing shoves the bodies; shared, so no frame allocates one
+/**
+ * s someone knocked out by a heavy gun's headshot lies there (knockOut): long enough to be well away before they come to,
+ * and short enough that the few bodies down at once (RAGDOLL_MAX) are free again for the next
+ */
+export const KNOCKED_OUT_S = 30;
 const STAR_COOL_S = 3; // everyone knocked over within this long (s) of a star counts as the same crash: one star, not one each
 // someone down whom you jolt (nudge) grumbles now and then: at most one line this often (s), and on this share of the
 // jolts once it may, so a burst of kicks gets a line or two, not one a kick; and only within this far of you (m), where
@@ -87,6 +92,8 @@ export interface KnockedDown {
    * on is up on a fighter's own clock (DOWN_SHOVE.FIGHTER_DOWN_MAX_S), as one knocked over by it
    */
   isWaiting: boolean;
+  /** knocked out by a headshot (knockOut): they lie there, jolts or not, until their downMaxS */
+  isOut?: boolean;
 }
 
 /** The pedestrians knocked over by your car. */
@@ -233,6 +240,19 @@ export class Ragdolls {
   };
 
   /**
+   * n, just knocked over by a heavy gun's headshot (sim/shots.ts knocksOut), is out: they lie there KNOCKED_OUT_S from
+   * now, however they are jolted, then get up as anyone does. False when n isn't down, or is a fighter, whose knock-out is
+   * the fight's (knockedOutLying).
+   */
+  readonly knockOut = (n: Npc): boolean => {
+    const b = this.bodyOf(n);
+    if (!b || n.fighter) return false;
+    b.r.downMaxS = b.r.downS + KNOCKED_OUT_S;
+    b.isOut = true;
+    return true;
+  };
+
+  /**
    * Jolts n, who is down already (#2909), along (dx, dz) along the ground at `speedMs` (sim/ragdoll.ts' shoveRagdoll,
    * capped there): a kick, a swing or a shot on someone lying there. It adds no body, so the cap on bodies down doesn't
    * apply. True when the body moved; false when n isn't down, or the body is cooling from the last jolt, still flying
@@ -303,6 +323,7 @@ export class Ragdolls {
         }
         if (b.r.state === 'lie' || b.r.state === 'fly') b.r.t = b.r.downS = 0;
       } else if (f && isUtslagen(f) && b.r.state === 'lie') b.r.t = 0;
+      else if (b.isOut && b.r.state === 'lie') b.r.t = 0; // knocked out: up only on their downMaxS
       if (b.r.state === 'done') {
         standUp(b);
         this.bodies.splice(i, 1);

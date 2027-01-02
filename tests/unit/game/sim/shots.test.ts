@@ -17,6 +17,7 @@ import {
   keepShotBefore,
   knockbackOf,
   knocksDown,
+  knocksOut,
   MUZZLE_M,
   muzzleAboveFeetM,
   newHit,
@@ -652,6 +653,14 @@ describe('isAimTarget', () => {
     const onTarget = isAimTarget({ kind: HitKind.PERSON, target: 0 }, lying);
     expect(onTarget).toBe(false);
     expect(assistTarget(0, 0, 0, { people, cars: [] }, 0.3, 45)).toBe(standing);
+  });
+});
+
+describe('knocksOut', () => {
+  it("is a heavy gun's shot on the head: not on the body, nor a light one on the head", () => {
+    expect(knocksOut(true, 300)).toBe(true); // the Älgstudsare's 200 N·s, with the headshot's extra
+    expect(knocksOut(false, 300)).toBe(false);
+    expect(knocksOut(true, 60)).toBe(false); // the Pickadoll's 40 N·s on the head
   });
 });
 

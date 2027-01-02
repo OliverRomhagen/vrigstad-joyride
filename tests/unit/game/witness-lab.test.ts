@@ -608,10 +608,11 @@ describe('the one your shot hits', () => {
       { deed } = w.lab.deeds.raise(DeedKind.SHOT, { x: 0, z: 0, baseY: 0, pose: SightPose.STANDING });
     n.witness = { ...newWitness(), mode: WitnessMode.CALLING, s: 2.5, callS: 3, deedId: deed.id };
     w.lab.victim(n); // the next shot of the same burst hits them
-    expect(n.witness.s).toBe(VICTIM_CALL_S); // the rest of the call is a victim's
+    w.run(DT); // they see to it in the next step, once the shot has knocked them over or not
+    expect(n.witness.s).toBeCloseTo(VICTIM_CALL_S - DT); // the rest of the call is a victim's
     expect(n.witness.callS).toBeCloseTo(2.5); // the half second they had been on the phone still shows
     w.run(DT * 3);
-    expect(n.witness.s).toBeCloseTo(VICTIM_CALL_S - DT * 3); // and it isn't cut again on each step
+    expect(n.witness.s).toBeCloseTo(VICTIM_CALL_S - DT * 4); // and it isn't cut again on each step
   });
 
   it("a victim's own call keeps the length it rolled, past VICTIM_CALL_S too", () => {
@@ -684,6 +685,33 @@ describe('the one your shot hits', () => {
     expect(w.lab.knockedByShot(victim!)).toBe(true);
     expect(w.lab.state.deeds).toBe(1);
     victim!.down = false;
+    w.run(10);
+    expect(w.stars.map(s => s.msg)).toEqual([expect.stringContaining('shoot')]);
+  });
+
+  it('one your shot knocks out never calls, nor shouts, as they fall or once they come to (knockedOut)', () => {
+    const victim = person(0, -20, 0),
+      w = world([victim]);
+    w.lab.victim(victim);
+    victim.down = true; // the shot floored them in the same step (ragdolls.ts), and knocked them out
+    dropWitness(victim.witness!);
+    w.lab.knockedOut(victim);
+    w.run(1);
+    victim.down = false; // they come to
+    w.run(10);
+    expect(w.shouts).toEqual([]);
+    expect(w.stars).toEqual([]);
+  });
+
+  it('those who saw you knock someone out with a shot still call about it: one star', () => {
+    const victim = person(0, -20, 0),
+      seers = Array.from({ length: 5 }, (_, i) => person(i * 3 - 6, -10, Math.PI)), // facing you, out of your reach
+      w = world([victim, ...seers]);
+    w.lab.deed(DeedKind.SHOT); // as your gun fires (main.ts's shotFired)
+    w.lab.victim(victim);
+    victim.down = true;
+    dropWitness(victim.witness!);
+    w.lab.knockedOut(victim);
     w.run(10);
     expect(w.stars.map(s => s.msg)).toEqual([expect.stringContaining('shoot')]);
   });

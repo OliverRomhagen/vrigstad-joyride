@@ -696,6 +696,12 @@ export const stumbles = (pushNs: number) => pushNs >= STUMBLE_FROM_NS;
 const KNOCK_DOWN_FROM_NS = 100;
 /** Whether a knock (gegga) that pushes `pushNs` (N·s, a headshot's extra included) puts who it hits on the ground. */
 export const knocksDown = (pushNs: number) => pushNs >= KNOCK_DOWN_FROM_NS;
+/**
+ * Whether a gun's shot that put who it hit on the ground knocks them out (utslagen, as the arena's heroes are): one on
+ * the head, hard enough to knock anyone down (knocksDown, `pushNs` with the headshot's extra), so a heavy gun's, as Tysta
+ * Tora's. They come to knowing nothing of who did it (Ragdolls.knockOut, WitnessLab.knockedOut).
+ */
+export const knocksOut = (isHead: boolean, pushNs: number) => isHead && knocksDown(pushNs);
 
 // a shot on someone lying on the ground jolts the body (#2909) at this speed for each N·s of its push: the Minigun's
 // 16 N·s a twitch, the Pickadoll's 40 N·s 3 m/s, about a metre, and from about 67 N·s (a rifle) the cap on a jolt,

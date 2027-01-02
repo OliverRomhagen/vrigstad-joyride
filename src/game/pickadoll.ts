@@ -115,6 +115,7 @@ import {
   keepShotBefore,
   knockbackOf,
   knocksDown,
+  knocksOut,
   type LyingBody,
   muzzleAboveFeetM,
   newHit,
@@ -450,7 +451,8 @@ export interface PickadollDeps {
   /** the model a pedestrian is drawn with (PedestrianMeshes.meshOf): the weapons pose it over the crowd's drawing */
   meshOf(n: Npc): PersonMesh | undefined;
   cars: readonly RenderedCar[];
-  ragdolls: Pick<Ragdolls, 'push' | 'nudge' | 'hipsOf' | 'knockedOutLying'> & { readonly bodies?: Ragdolls['bodies'] };
+  ragdolls: Pick<Ragdolls, 'push' | 'nudge' | 'hipsOf' | 'knockedOutLying'> &
+    Partial<Pick<Ragdolls, 'knockOut'>> & { readonly bodies?: Ragdolls['bodies'] };
   /** the box of someone lying down nearest a point, for a shot's paint to stick to (RagdollMeshes.partNear) */
   lyingPartNear?(n: Npc, x: number, y: number, z: number, out: SplatBox): boolean;
   placeCar(c: RenderedCar): void;
@@ -520,6 +522,8 @@ export interface PickadollDeps {
    * a blast hit them (told of by blastWentOff just before), not a gun's shot
    */
   shotPerson?(n: Npc, isCrime: boolean, isBlast: boolean): void;
+  /** your gun's shot, told of by shotPerson, knocked `n` out (knocksOut): they won't report it (WitnessLab.knockedOut) */
+  knockedOutPerson?(n: Npc): void;
   /** a shot landed at (x, y, z) (m) on a `kind` of surface: the night heist breaks a street lamp it hit (lab heist, #1722) */
   landed?(x: number, y: number, z: number, kind: HitKind): void;
   /** a shot of yours hit `car`: its crew turns on you (lab crews, #2136) */
@@ -2941,7 +2945,7 @@ export class Pickadoll {
       );
     let movedProp = false; // whether a prop hit is knocked (all but a range target standing, under its fall)
     if (person && isYourCrime) this.g.shotPerson?.(person, s.isCrime, !firesShot(weapon));
-    if (person)
+    if (person) {
       this.hitPerson(
         person,
         s.isMine,
@@ -2957,7 +2961,17 @@ export class Pickadoll {
         sized.pushNs, // weighed whole for a stumble, a rain's drops too
         fighterHpLossOf(weapon.id, knockbackNs, share * s.sizeK ** 3, isHead), // the gun's own, sized as its push is
       );
-    else if (car) {
+      // a heavy gun's headshot that put them down knocks them out: they lie a while, and come to knowing nothing of who
+      // did it
+      if (
+        person.down &&
+        firesShot(weapon) &&
+        knocksOut(isHead, knockbackNs * HEAD_THROW_K) &&
+        this.g.ragdolls.knockOut?.(person) &&
+        isYourCrime
+      )
+        this.g.knockedOutPerson?.(person);
+    } else if (car) {
       // the tyre first: a heavy shot's shove moves the car away from where the shot met it
       const wheel = effectOf(ammo, EffectKind.PUNCTURE)
         ? tyreHit(car, hit, hit.y - this.g.world.groundAt(hit.x, hit.z))

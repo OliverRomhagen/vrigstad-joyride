@@ -294,7 +294,10 @@ Witnesses are on for everyone; the lab `witnesses` is gone and its flag ignored.
   so it is still one star; hit again in the same burst, their call isn't started over. Reaching them stops it as
   any call. One knocked over by it calls once they are up (`Witness.victimDeedId`, which the crowd's drop while they
   lie there keeps), and that knock-down is no crime of its own (`WitnessLab.knockedByShot`, for the very person the
-  shot hit). Everyone a blast of yours hits or knocks over (a grenade's) is a victim too. Toy guns, another player's
+  shot hit). They see to it in the next step, once the shot has knocked them over or not. One a heavy gun's headshot
+  knocks out (`knocksOut`, as Tysta Tora's) lies there 30 s (`Ragdolls.knockOut`) and comes to knowing nothing of who
+  did it: they never call (`WitnessLab.knockedOut`), so only someone who saw the shot reports it. Everyone a blast of
+  yours hits or knocks over (a grenade's) is a victim too. Toy guns, another player's
   shots and a throw that doesn't go off make no victim; the range's firing line and the arena make none either, and
   the knock-downs a shot gives there are free.
 

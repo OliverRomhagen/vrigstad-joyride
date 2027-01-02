@@ -37,7 +37,7 @@ const element = () => ({
   id: '',
   className: '',
   style: { setProperty() {} },
-  classList: { toggle() {} },
+  classList: { toggle() {}, add() {}, remove() {} },
   append() {},
   after() {},
 });
@@ -430,6 +430,55 @@ describe('a shot that lands on someone lying on the ground', () => {
       told: shotPerson.mock.calls as unknown[][],
     };
   }
+
+  // a shot of `weapon`'s gegga landing `upM` above a villager's feet: whether the shot knocked them out, and whom it told
+  function villagerHit(weapon: WeaponId, upM: number, isMine = true) {
+    const villager: { x: number; z: number; scale: number; down?: boolean } = { x: 0, z: -10, scale: 1 },
+      knockOut = vi.fn(() => true),
+      knockedOutPerson = vi.fn(),
+      { p } = weapons({
+        crowd: { npcs: [villager], stare: () => false },
+        ragdolls: {
+          bodies: [],
+          push: (n: typeof villager) => {
+            n.down = true;
+            return true;
+          },
+          nudge: () => true,
+          hipsOf: () => false,
+          knockedOutLying() {},
+          knockOut,
+        },
+        meshOf: () => null,
+        fx: new Proxy({}, { get: () => anything }),
+        shotPerson() {},
+        knockedOutPerson,
+        holdPicture() {},
+      });
+    const shot = {
+        ...{ x: 0, y: upM, z: -10, vx: 0, vy: 0, vz: -60, ageS: 0.2, bounced: 0, lifeS: 0.2, lying: false },
+        weapon: WEAPONS.findIndex(w => w.id === weapon),
+        ammo: AMMOS.findIndex(a => a.id === AmmoId.GEGGA),
+        ...{ seed: 1, from: null, sizeK: 1, isMine, isCrime: true, fromToy: false, hitsPlanes: false, isTracer: false },
+      },
+      hit = {
+        ...{ kind: HitKind.PERSON, x: 0, y: upM, z: -10, nx: 0, ny: 0, nz: 1, dx: 0, dz: -1, target: 0 },
+        ...{ fliesOn: false, wentOff: false, reLocked: false },
+      };
+    (p as unknown as { land(s: typeof shot, h: typeof hit): void }).land(shot, hit);
+    return { out: knockOut.mock.calls.length > 0, told: knockedOutPerson.mock.calls as unknown[][], villager };
+  }
+
+  it("knocks out a villager Tysta Tora hits on the head, and tells the witnesses they won't report it", () => {
+    const head = villagerHit(WeaponId.TYSTA_TORA, 1.7);
+    expect(head.out).toBe(true);
+    expect(head.told).toEqual([[head.villager]]);
+    expect(villagerHit(WeaponId.TYSTA_TORA, 1).out).toBe(false); // on the body: knocked down, not out
+    expect(villagerHit(WeaponId.PICKADOLL, 1.7).out).toBe(false); // too light a gun, even on the head
+    const others = villagerHit(WeaponId.TYSTA_TORA, 1.7, false); // another player's: out, but no crime of yours
+    expect(others.out).toBe(true);
+    expect(others.told).toEqual([]);
+  });
 
   it('takes the health from a fighter lying there that it would from one standing', () => {
     const lying = landOn(true).hp;
