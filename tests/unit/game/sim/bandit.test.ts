@@ -18,6 +18,7 @@ import {
   DoubleGuess,
   type DoubleResult,
   guessDouble,
+  heldTimes,
   lineTimes,
   MAX_HELD,
   newBandit,
@@ -58,9 +59,9 @@ function play(n: number, seed: number, hold?: (b: Bandit, rnd: () => number) => 
     counts.set(r.times, (counts.get(r.times) ?? 0) + 1);
     // what the reels show is the drawn result: a win its three, a loss no winning line
     if (lineTimes(line(b)) !== r.times) shownWrong++;
-    // a kept reel shows what it showed; a reel that wasn't held is never kept
+    // a held reel is always kept and shows what it showed; a reel that wasn't held is never kept
     for (let k = 0; k < REELS; k++)
-      if ((r.kept[k] && symbolOn(b, k) !== symbolsBefore[k]) || (!heldBefore[k] && r.kept[k])) keptWrong++;
+      if ((r.kept[k] && symbolOn(b, k) !== symbolsBefore[k]) || heldBefore[k] !== r.kept[k]) keptWrong++;
     if (r.times) {
       hits++;
       won += r.winKr;
@@ -116,17 +117,31 @@ describe('Janne Vegas bandit (sim/bandit.ts)', () => {
     expectPlanOdds(play(SPINS, 2999));
   });
 
-  it('keeps the same odds however the reels are held', () => {
-    expectPlanOdds(
-      play(SPINS, 2999, (b, rnd) => {
-        for (let i = 0; i < REELS; i++) if (rnd() < 0.5) toggleHold(b, i);
-      }),
-    );
+  it('gives back the same however the reels are held, and never lets a hold go', () => {
+    const held = play(SPINS, 2999, (b, rnd) => {
+      for (let i = 0; i < REELS; i++) if (rnd() < 0.5) toggleHold(b, i);
+    });
+    expect(held.shownWrong).toBe(0);
+    expect(held.keptWrong).toBe(0);
+    expect(held.back).toBeGreaterThan(0.83);
+    expect(held.back).toBeLessThan(0.91);
   });
 
-  it('holds reels only after a loss, at most two, for one spin; a loss keeps the held reels', () => {
+  it("draws a held spin's win from the held symbol alone, as often as gives back the plan's return", () => {
+    const planBack = SLOT_PLAN.reduce((sum, [times, n]) => sum + times * n, 0) / SLOT_SPINS;
+    for (const { symbol, times } of BANDIT_PAYS) {
+      const rnd = makeRnd(times);
+      let won = 0;
+      for (let i = 0; i < SPINS; i++) won += heldTimes(symbol, rnd());
+      expect(won / SPINS).toBeCloseTo(planBack, 1);
+    }
+    expect(heldTimes(BanditSymbol.CHERRY, 0.99)).toBe(0);
+    expect(heldTimes(BanditSymbol.SEVEN, 0)).toBe(100);
+  });
+
+  it('holds reels only after a loss, at most two showing one symbol, for one spin, and always keeps them', () => {
     const b = newBandit(),
-      credit = { kr: 10_000 },
+      credit = { kr: 100_000 },
       rnd = makeRnd(7);
     expect(toggleHold(b, 0)).toBe(BanditRefusal.NO_HOLD); // nothing spun yet
     let r = spinBandit(b, credit, STAKE, rnd) as SpinResult;
@@ -134,29 +149,33 @@ describe('Janne Vegas bandit (sim/bandit.ts)', () => {
       takeWin(b, credit);
       r = spinBandit(b, credit, STAKE, rnd) as SpinResult;
     }
+    // a losing line of a lemon, a lemon and a cherry (the strip shows each somewhere)
+    const lemon = REEL_STRIP.indexOf(BanditSymbol.LEMON),
+      cherry = REEL_STRIP.indexOf(BanditSymbol.CHERRY);
+    b.stops = [lemon, cherry, lemon];
     expect(toggleHold(b, 0)).toBeNull();
-    expect(toggleHold(b, 1)).toBeNull();
-    expect(toggleHold(b, 2)).toBe(BanditRefusal.HOLD_LIMIT);
+    expect(toggleHold(b, 1)).toBe(BanditRefusal.HOLD_MISMATCH); // a cherry beside a held lemon: no three could land
+    expect(toggleHold(b, 2)).toBeNull();
+    expect(toggleHold(b, 1)).toBe(BanditRefusal.HOLD_LIMIT);
     expect(b.held.filter(Boolean).length).toBe(MAX_HELD);
-    let losses = 0;
-    for (let i = 0; i < 200 && losses < 20; i++) {
+    let spins = 0;
+    for (let i = 0; i < 400 && spins < 40; i++) {
       if (!b.canHold) {
         takeWin(b, credit);
         r = spinBandit(b, credit, STAKE, rnd) as SpinResult;
         continue;
       }
-      if (!b.held[0]) toggleHold(b, 0);
-      if (!b.held[1]) toggleHold(b, 1);
-      const before = line(b);
+      b.stops = [lemon, cherry, lemon];
+      b.held = [true, false, true];
       r = spinBandit(b, credit, STAKE, rnd) as SpinResult;
+      spins++;
       expect(b.held).toEqual([false, false, false]); // for that spin only
-      if (r.times === 0) {
-        losses++;
-        expect(r.kept).toEqual([true, true, false]);
-        expect(line(b).slice(0, 2)).toEqual(before.slice(0, 2));
-      } else takeWin(b, credit);
+      expect(r.kept).toEqual([true, false, true]);
+      expect([symbolOn(b, 0), symbolOn(b, 2)]).toEqual([BanditSymbol.LEMON, BanditSymbol.LEMON]);
+      expect([0, 2]).toContain(r.times); // a held lemon wins only the lemons' three
+      if (r.times) takeWin(b, credit);
     }
-    expect(losses).toBe(20);
+    expect(spins).toBe(40);
   });
 
   it('offers no hold on the spin after a win', () => {

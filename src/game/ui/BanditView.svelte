@@ -119,8 +119,8 @@ const card = $derived(
     {:else}
       <div class="reels" aria-hidden="true">
         {#each reels as reel (reel)}
-          <div class={{ reel: true, turning: reel >= play.stopped, held: play.bandit.held[reel] }}>
-            {#if reel >= play.stopped}
+          <div class={{ reel: true, turning: play.turning(reel), held: play.bandit.held[reel] || play.keeps(reel) }}>
+            {#if play.turning(reel)}
               <div class="strip">
                 {#each [...REEL_STRIP, ...REEL_STRIP.slice(0, 3)] as s, i (i)}
                   <div class="cell">{@render symbol(s)}</div>

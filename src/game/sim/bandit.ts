@@ -8,11 +8,12 @@
 // a double draws win or lose as a fair coin, then picks a card that shows it. Nothing the player sees or does changes
 // the odds, so the return is the plan's whatever they hold, and a card shown before a guess tells them nothing.
 //
-// Håll: a win is three of one symbol on the line, so a held reel can show only the wins of its own symbol, and no hold
-// could ever be offered if every result had to stay showable under it. So a hold is honoured whenever the drawn result
-// fits it (every loss does, and the win of the held symbol), and a hold the drawn result can't show is let go as the
-// reels start: that reel spins with the others. The return stays the plan's (the unit tests check it).
-import { earn, pay, SLOT_DOUBLE_CAP, slotTimes, type Wallet } from '#game/economy';
+// Håll: a held reel always stays, as a player holding it expects. A win is three of one symbol on the line, so under a
+// hold the only win there is is the held symbol's, and only reels showing one symbol can be held together. A spin with
+// a hold draws from its own plan instead: the held symbol's three, or a loss, as often as gives back the vinstplan's
+// return. So holding a cherry wins the stake back most spins and holding a seven rarely hits 777, and either way the
+// return is the plan's (the unit tests check it).
+import { earn, pay, SLOT_DOUBLE_CAP, SLOT_PLAN, SLOT_SPINS, slotTimes, type Wallet } from '#game/economy';
 import type { Rnd } from '#world/random';
 
 /** What a reel can show. */
@@ -93,6 +94,8 @@ export const BanditRefusal = {
   NO_HOLD: 'no-hold',
   /** MAX_HELD reels are held already */
   HOLD_LIMIT: 'hold-limit',
+  /** a held reel shows another symbol: held together, no three could ever land */
+  HOLD_MISMATCH: 'hold-mismatch',
 } as const;
 export type BanditRefusal = (typeof BanditRefusal)[keyof typeof BanditRefusal];
 
@@ -133,6 +136,18 @@ export const newBandit = (): Bandit => ({
 /** The symbol reel `i` shows on the line. */
 export const symbolOn = (b: Pick<Bandit, 'stops'>, i: number) => REEL_STRIP[b.stops[i]];
 
+/** What the vinstplan gives back of every krona staked: about 0.87. */
+const PLAN_RETURN = SLOT_PLAN.reduce((sum, [times, spins]) => sum + times * spins, 0) / SLOT_SPINS;
+
+/**
+ * A held spin's win, in multiples of the stake, from a roll in [0, 1): the held symbol's three as often as gives back
+ * PLAN_RETURN (a cherry's stake back 87 % of the time, a seven's 100× under 1 %), else a loss.
+ */
+export function heldTimes(symbol: BanditSymbol, r: number): number {
+  const times = BANDIT_PAYS.find(p => p.symbol === symbol)?.times ?? 0;
+  return times > 0 && r < Math.min(1, PLAN_RETURN / times) ? times : 0;
+}
+
 /** The symbol whose three pay `times` the stake, or null for a losing spin. */
 const symbolPaying = (times: number): BanditSymbol | null => BANDIT_PAYS.find(p => p.times === times)?.symbol ?? null;
 
@@ -156,7 +171,9 @@ export const betweenSpins = (b: Bandit) => b.winKr === 0 && !b.double;
 export function holdRefusal(b: Bandit, i: number): BanditRefusal | null {
   if (!betweenSpins(b)) return b.double ? BanditRefusal.DOUBLING : BanditRefusal.WIN_WAITING;
   if (!b.canHold) return BanditRefusal.NO_HOLD;
-  if (!b.held[i] && b.held.filter(Boolean).length >= MAX_HELD) return BanditRefusal.HOLD_LIMIT;
+  if (b.held[i]) return null;
+  if (b.held.filter(Boolean).length >= MAX_HELD) return BanditRefusal.HOLD_LIMIT;
+  if (b.held.some((h, k) => h && symbolOn(b, k) !== symbolOn(b, i))) return BanditRefusal.HOLD_MISMATCH;
   return null;
 }
 
@@ -174,7 +191,7 @@ export interface SpinResult {
   readonly times: number;
   /** what it won (kr): it waits in `winKr` */
   readonly winKr: number;
-  /** the reels that were held and stayed: a hold the result couldn't show was let go, and that reel spun */
+  /** the reels that were held, which stayed where they were */
   readonly kept: readonly boolean[];
 }
 
@@ -187,17 +204,18 @@ export function spinRefusal(b: Bandit, credit: Readonly<Wallet>, stake: number):
 }
 
 /**
- * SPELA: takes `stake` from `credit`, draws the result from the plan, then stops the reels on a line that shows it,
- * the held reels where they are when it fits them (see the top of the file). A win waits in `winKr`.
+ * SPELA: takes `stake` from `credit`, draws the result from the plan (or with a hold, from heldTimes), then stops the
+ * reels that weren't held on a line that shows it (see the top of the file). A win waits in `winKr`.
  */
 export function spinBandit(b: Bandit, credit: Wallet, stake: number, rnd: Rnd): SpinResult | BanditRefusal {
   const why = spinRefusal(b, credit, stake);
   if (why) return why;
   pay(credit, stake);
-  const times = slotTimes(rnd()); // first, before anything about the reels is picked
+  const kept = b.canHold ? b.held.slice() : b.held.map(() => false);
+  const heldAt = kept.indexOf(true);
+  // first, before anything about the reels is picked
+  const times = heldAt < 0 ? slotTimes(rnd()) : heldTimes(symbolOn(b, heldAt), rnd());
   const symbol = symbolPaying(times);
-  const held = b.canHold ? b.held : b.held.map(() => false);
-  const kept = held.map((h, i) => h && (symbol === null || symbolOn(b, i) === symbol));
   const stops = b.stops.slice();
   for (let i = 0; i < REELS; i++) {
     if (kept[i]) continue;

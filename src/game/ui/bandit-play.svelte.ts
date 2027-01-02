@@ -106,6 +106,15 @@ export class BanditPlay implements SlotGameSession {
     return BANDIT_PAYS.map(p => ({ ...p, kr: p.times * this.m.stake }));
   }
 
+  /** Whether reel `i` is still turning: a held reel never turns, it stays where it was. */
+  turning(i: number) {
+    return i >= this.stopped && !this.keeps(i);
+  }
+  /** Whether reel `i` was held for the spin under way, and so stays still through it. */
+  keeps(i: number) {
+    return this.spinning && !!this.result?.kept[i];
+  }
+
   hold = (i: number) => {
     if (!this.spinning && toggleHold(this.bandit, i) === null)
       this.m.say(`Reel ${i + 1} ${this.bandit.held[i] ? 'held' : 'let go'}.`);
