@@ -161,6 +161,11 @@ export class SlotMachine {
     });
   }
 
+  /** The player asked for less motion: the screen's money jumps rather than counting up. */
+  get calm() {
+    return this.g.calm();
+  }
+
   /** What Allt would put in now (kr): whole coins, up to the wallet and MAX_CREDIT_KR. */
   get allKr() {
     const room = Math.max(0, MAX_CREDIT_KR - this.credit.kr);

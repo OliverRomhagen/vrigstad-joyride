@@ -5,6 +5,8 @@
 // the coins, INSATS and MENY. LÄMNA pays the credit back. Printed on the machine in Swedish, as the real ones were;
 // aria-labels and the live line in English. Inspired by the 90s ferry and restaurant machines (RAY's Potti, Jack Vegas).
 import LogOut from '@lucide/svelte/icons/log-out';
+import { cubicOut } from 'svelte/easing';
+import { Tween } from 'svelte/motion';
 import { SLOTS_NAME } from '#game/render/pizzeria';
 import { Coin, GamePart, MACHINE_KEYS, MachineView, type SlotMachine } from './slot-machine.svelte';
 
@@ -18,6 +20,12 @@ const COINS = [
 ] as const;
 // five red digits: the top prize at the top stake, 777 at 100 kr, is 10 000
 const led = (kr: number) => String(Math.min(kr, 99_999)).padStart(5, '0');
+/** How long money takes to count up in the LEDs (ms), as the real machines' did; a stake taken drops at once. */
+const COUNT_MS = 500;
+const credit = Tween.of(() => machine.credit.kr, {
+  duration: (from, to) => (to > from && !machine.calm ? COUNT_MS : 0),
+  easing: cubicOut,
+});
 // a press on the deck shouldn't take the focus from the machine, or Space would press that button again
 const keepFocus = (e: MouseEvent) => e.preventDefault();
 
@@ -89,8 +97,8 @@ const focusTile = (i: number) => (el: HTMLElement) => {
           {/if}
         </div>
         <p class="strip">
-          <span class="label">KREDIT</span><span class="led">{led(machine.credit.kr)}</span>
-          <span class="label">INSATS</span><span class="led gold">{machine.stake}</span>
+          <span class="label">KREDIT</span><span class="led" data-ghost="88888">{led(Math.round(credit.current))}</span>
+          <span class="label">INSATS</span><span class="led gold" data-ghost="888">{machine.stake}</span>
         </p>
       </div>
 
@@ -313,6 +321,9 @@ const focusTile = (i: number) => (el: HTMLElement) => {
 .strip .led.gold {
   margin-left: 0;
   color: #ffd23a;
+  text-shadow:
+    0 0 3px rgba(255, 210, 58, 0.7),
+    0 0 10px rgba(255, 210, 58, 0.3);
 }
 .strip .label:nth-of-type(2) {
   margin-left: auto;
@@ -323,11 +334,24 @@ const focusTile = (i: number) => (el: HTMLElement) => {
   font-size: 12px;
 }
 .cabinet :global(.led) {
+  position: relative;
   color: #ff3a2a;
   font-size: 20px;
   letter-spacing: 0.08em;
-  text-shadow: 0 0 6px rgba(255, 58, 42, 0.6);
+  /* lit segments glow, close in and a little wider */
+  text-shadow:
+    0 0 3px rgba(255, 58, 42, 0.8),
+    0 0 10px rgba(255, 58, 42, 0.35);
   font-variant-numeric: tabular-nums;
+}
+/* the unlit segments, dim behind the digits, as on a real seven-segment display; right-aligned under them */
+.cabinet :global(.led[data-ghost])::before {
+  content: attr(data-ghost);
+  position: absolute;
+  right: 0;
+  opacity: 0.13;
+  text-shadow: none;
+  white-space: nowrap;
 }
 .deck {
   flex: none;
@@ -341,6 +365,9 @@ const focusTile = (i: number) => (el: HTMLElement) => {
   gap: 8px;
 }
 .cabinet :global(.key) {
+  /* raised on an edge of its own colour, which a press sinks into */
+  --edge: #050507;
+  --glow: 0 0 0 transparent;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -353,19 +380,35 @@ const focusTile = (i: number) => (el: HTMLElement) => {
   color: #e9e4d0;
   font: inherit;
   cursor: pointer;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 4px 0 var(--edge),
+    0 5px 6px rgba(0, 0, 0, 0.4),
+    var(--glow);
+}
+.cabinet :global(.key:not(:disabled):active) {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 1px 0 var(--edge),
+    var(--glow);
 }
 .cabinet :global(.key:disabled) {
   opacity: 0.4;
   cursor: default;
 }
+/* lit from inside, as the real buttons' bulbs were */
 .cabinet :global(.key.lit) {
-  background: linear-gradient(#ffdd55, #e0a81e);
+  --edge: #8a5d00;
+  --glow: 0 0 14px rgba(255, 210, 58, 0.45);
+  background:
+    radial-gradient(ellipse at 50% 40%, rgba(255, 255, 255, 0.55), transparent 70%), linear-gradient(#ffdd55, #e0a81e);
   color: #2a1a00;
   border-color: #ffe9a0;
-  box-shadow: 0 0 10px rgba(255, 210, 58, 0.35);
 }
 .cabinet :global(.key.spin) {
-  background: linear-gradient(#d0343c, #8a141b);
+  --edge: #4a070b;
+  background:
+    radial-gradient(ellipse at 50% 40%, rgba(255, 255, 255, 0.22), transparent 70%), linear-gradient(#d0343c, #8a141b);
   border-color: #f08a8e;
   color: #fff;
 }
@@ -433,10 +476,12 @@ const focusTile = (i: number) => (el: HTMLElement) => {
     }
   }
   .cabinet :global(.key) {
-    transition: transform 80ms ease-out;
+    transition:
+      transform 70ms ease-out,
+      box-shadow 70ms ease-out;
   }
   .cabinet :global(.key:not(:disabled):active) {
-    transform: translateY(1px) scale(0.98);
+    transform: translateY(3px);
   }
 }
 </style>

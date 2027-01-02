@@ -101,6 +101,10 @@ export class BanditPlay implements SlotGameSession {
   get doubling() {
     return this.bandit.double;
   }
+  /** the player asked for less motion: a win jumps into VINST rather than counting up */
+  get calm() {
+    return this.m.calm;
+  }
   /** the win table's rows, best first, each paying at the current stake */
   get pays() {
     return BANDIT_PAYS.map(p => ({ ...p, kr: p.times * this.m.stake }));

@@ -5,6 +5,8 @@
 // printed on the machine is Swedish; what a screen reader hears is English.
 import Heart from '@lucide/svelte/icons/heart';
 import Play from '@lucide/svelte/icons/play';
+import { cubicOut } from 'svelte/easing';
+import { Tween } from 'svelte/motion';
 import { BanditSymbol, DoubleGuess, REEL_STRIP, REELS } from '#game/sim/bandit';
 import { BANDIT_KEYS, type BanditPlay, SYMBOL_SPOKEN } from './bandit-play.svelte';
 import { GamePart } from './slot-machine.svelte';
@@ -26,6 +28,12 @@ const at = (i: number) => REEL_STRIP[(i + REEL_STRIP.length) % REEL_STRIP.length
 const window3 = (reel: number) => [-1, 0, 1].map(d => at(play.bandit.stops[reel] + d));
 // five red digits: the top prize at the top stake, 777 at 100 kr, is 10 000
 const led = (kr: number) => String(Math.min(kr, 99_999)).padStart(5, '0');
+/** How long a win takes to count up in VINST (ms), as SlotMachineScreen's credit does; a win taken drops at once. */
+const COUNT_MS = 500;
+const win = Tween.of(() => play.winKr, {
+  duration: (from, to) => (to > from && !play.calm ? COUNT_MS : 0),
+  easing: cubicOut,
+});
 const reels = Array.from({ length: REELS }, (_, i) => i);
 // a press on the deck shouldn't take the focus from the machine, or Space would press that button again
 const keepFocus = (e: MouseEvent) => e.preventDefault();
@@ -143,7 +151,7 @@ const card = $derived(
       </div>
     {/if}
     <p class="led-row">
-      <span class="label">VINST</span><span class="led">{led(play.winKr)}</span>
+      <span class="label">VINST</span><span class="led" data-ghost="88888">{led(Math.round(win.current))}</span>
     </p>
   </div>
 {:else}
