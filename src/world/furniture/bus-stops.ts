@@ -22,6 +22,12 @@ const SHELTER_REACH_M = 25;
 /** without a shelter, the sign stands this far out from the carriageway's edge; by one, this far past the shelter's end (m) */
 const SIGN_KERB_M = 0.8;
 const SIGN_PAST_SHELTER_M = 0.8;
+/** by a shelter, the bin stands this far past the shelter's other end from the sign (m) */
+const BIN_PAST_SHELTER_M = 0.8;
+/** or, when a path runs past that end, this far past the sign (m) */
+const BIN_PAST_SIGN_M = 0.8;
+/** and by the busstation's palms, this far past the reach of the palm's fans, clear of both footprints (m) */
+const BIN_PAST_PALM_M = 0.7;
 /** by a shelter, the sign takes its other end when a road's or a path's edge comes closer than this to the first (m) */
 const SIGN_PATH_CLEAR_M = 0.5;
 /** without a shelter, the sign stands this far along the kerb from the bench, on the side away from its bin (m) */
@@ -44,6 +50,9 @@ export function busRoadPoint(placer: Placer, x: number, z: number): RoadPoint | 
   return street;
 }
 
+/** Only the busstation's stop has palms by its shelter (placePalms). */
+const hasPalms = (stop: FurniturePoint) => stop.i === BUSSTATION_STOP_OSM && !stop.e;
+
 const stops = (data: Placer['data']) => (data.fu ?? []).filter(f => f.k === FurnitureCode.BUS_STOP);
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -56,7 +65,7 @@ function shelterStop(data: Placer['data'], shelter: FurniturePoint): FurniturePo
 }
 
 /** The stop's mapped shelter: the nearest of those it is the nearest stop to, or null. */
-export function stopShelter(data: Placer['data'], stop: FurniturePoint): FurniturePoint | null {
+function stopShelter(data: Placer['data'], stop: FurniturePoint): FurniturePoint | null {
   let best: FurniturePoint | null = null;
   for (const s of data.fu ?? [])
     if (
@@ -114,21 +123,52 @@ function edgeGap(placer: Placer, x: number, z: number) {
 }
 
 /**
- * Where a shelter's sign stands: at its front corner on one end, out of the way of the bench and of anyone walking in,
- * or at the other end when a footpath (or a road) runs past the first and the other is clearer. The ends are the
- * shelter's own, as it is turned by `rotationY` (its open front is +z), which needn't be square to the road.
+ * The two ends of the shelter `shelter`, turned by `rotationY` (its open front is +z), this far past each end along its
+ * open front (m): the first end, then the other.
  */
-function shelterSignSpot(placer: Placer, shelter: FurniturePoint, rotationY: number) {
+function shelterEnds(shelter: FurniturePoint, rotationY: number, pastM: number) {
   const [fx, fz] = [Math.sin(rotationY), Math.cos(rotationY)], // out of the open front
     [ax, az] = [fz, -fx]; // along it
   const end = (side: number) => ({
-    x: shelter.x + fx * (BUS_SHELTER.depthM / 2) + side * ax * (BUS_SHELTER.widthM / 2 + SIGN_PAST_SHELTER_M),
-    z: shelter.z + fz * (BUS_SHELTER.depthM / 2) + side * az * (BUS_SHELTER.widthM / 2 + SIGN_PAST_SHELTER_M),
+    x: shelter.x + fx * (BUS_SHELTER.depthM / 2) + side * ax * (BUS_SHELTER.widthM / 2 + pastM),
+    z: shelter.z + fz * (BUS_SHELTER.depthM / 2) + side * az * (BUS_SHELTER.widthM / 2 + pastM),
   });
-  const first = end(1),
-    other = end(-1),
+  return [end(1), end(-1)] as const;
+}
+
+/**
+ * Which end of its shelter a stop's sign takes: the first, out of the way of the bench and of anyone walking in, or the
+ * other when a footpath (or a road) runs past the first and the other is clearer. The ends are the shelter's own, as it
+ * is turned by `rotationY`, which needn't be square to the road.
+ */
+function signEnd(placer: Placer, shelter: FurniturePoint, rotationY: number): 0 | 1 {
+  const [first, other] = shelterEnds(shelter, rotationY, SIGN_PAST_SHELTER_M),
     firstGap = edgeGap(placer, first.x, first.z);
-  return firstGap >= SIGN_PATH_CLEAR_M || edgeGap(placer, other.x, other.z) <= firstGap ? first : other;
+  return firstGap >= SIGN_PATH_CLEAR_M || edgeGap(placer, other.x, other.z) <= firstGap ? 0 : 1;
+}
+
+/** Where a shelter's sign stands: at the front corner of the end `signEnd` picks. */
+function shelterSignSpot(placer: Placer, shelter: FurniturePoint, rotationY: number) {
+  return shelterEnds(shelter, rotationY, SIGN_PAST_SHELTER_M)[signEnd(placer, shelter, rotationY)];
+}
+
+/**
+ * Where the bin of a stop with a mapped shelter stands, or null for a stop without one: just past the shelter's other end
+ * from its sign, level with its open front, so it follows the shelter wherever OSM maps it, clear of where people wait.
+ * When a footpath runs past that end (which is why the sign took the other), the bin stands past the sign instead.
+ */
+export function shelterBinSpot(placer: Placer, stop: FurniturePoint): { x: number; z: number } | null {
+  const shelter = stopShelter(placer.data, stop);
+  if (!shelter) return null;
+  const rotationY = shelterTurn(placer, shelter, stop),
+    bySign = signEnd(placer, shelter, rotationY);
+  // by the busstation's shelter, past the palm at that end (placePalms), whose fans would turn it down
+  const past = hasPalms(stop)
+    ? PALM_ALONG_M + FURNITURE['palm-planter'].widthM / 2 + BIN_PAST_PALM_M - BUS_SHELTER.widthM / 2
+    : BIN_PAST_SHELTER_M;
+  const spot = shelterEnds(shelter, rotationY, past)[1 - bySign];
+  if (edgeGap(placer, spot.x, spot.z) >= SIGN_PATH_CLEAR_M) return spot;
+  return shelterEnds(shelter, rotationY, SIGN_PAST_SHELTER_M + BIN_PAST_SIGN_M)[bySign];
 }
 
 /**
@@ -170,7 +210,7 @@ export function placeBusStops(placer: Placer) {
       source: 'osm',
     } as const;
     placer.placeAuthoritative(placed);
-    if (stop?.i === BUSSTATION_STOP_OSM && !stop.e) placePalms(placer, f, placed.rotationY);
+    if (stop && hasPalms(stop)) placePalms(placer, f, placed.rotationY);
   }
   for (const stop of stops(placer.data)) {
     const nearest = busRoadPoint(placer, stop.x, stop.z);

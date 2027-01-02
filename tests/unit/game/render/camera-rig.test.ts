@@ -26,6 +26,7 @@ function rig(
     sun: new THREE.DirectionalLight(),
     skyDome: { update() {}, sunFactor: 1 } as unknown as Sky,
     game,
+    rideView: () => null,
     view,
     dragging: false,
     inside: false,
