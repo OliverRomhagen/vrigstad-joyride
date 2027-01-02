@@ -18,6 +18,7 @@ export const PanelId = {
   INVENTORY: 'inventory',
   MODE_SETUP: 'mode-setup',
   NOTE: 'note',
+  SLOT_MACHINE: 'slot-machine',
   TUNE: 'tune',
   MINIMAP_LAYERS: 'minimap-layers',
 } as const;

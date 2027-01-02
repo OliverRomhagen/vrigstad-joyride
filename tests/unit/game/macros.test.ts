@@ -331,6 +331,7 @@ describe('built-in macros', () => {
         'waypoint',
         'frisor',
         'pizzeria',
+        'janne-vegas',
         'vattenskoter',
       ]),
     );
@@ -390,6 +391,7 @@ describe('built-in macros', () => {
         bench: { x: 0, z: 0, h: 0, name: "the range's gun bench" }, // and in front of the gun bench's vise, from GUN_BENCH
         frisor: { x: 0, z: 0, h: 0, name: 'the barber chair in the salon on Torget' }, // and behind the salon's chair (#2924)
         pizzeria: { x: 0, z: 0, h: 0, name: 'Nya Gondola, the pizzeria by the main road' }, // and inside the pizzeria's door (#133)
+        'janne-vegas': { x: 0, z: 0, h: 0, name: 'Janne Vegas in Nya Gondola' }, // and in front of its gaming machine (#2999)
         macken: { x: 0, z: 0, h: 0, name: 'Olja & Luft' }, // and the petrol station, from planPetrolStations
         slattsjobadet: { x: 0, z: 0, h: 0, name: 'Slättsjöbadet' }, // and the bathing place's sand, from BEACH_SPOT
         hopptornet: { x: 0, z: 0, h: 0, name: "the diving tower's ladder" }, // and the diving tower's ladder, from DivingTower

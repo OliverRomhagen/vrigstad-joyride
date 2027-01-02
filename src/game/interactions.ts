@@ -43,6 +43,8 @@ export const INTERACTION_RANK = {
   PANTMASKIN: 850,
   /** the barber chair in the salon on Torget (#2924): E sits you down for a haircut */
   BARBER_CHAIR: 860,
+  /** the Janne Vegas gaming machines in the pizzeria (#2999): E plays the nearer one */
+  SLOT_MACHINE: 870,
   /** the range's firing line (#545) */
   RANGE: 900,
   /** the kiosk's secret back hatch on her night side */

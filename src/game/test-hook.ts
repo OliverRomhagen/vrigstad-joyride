@@ -41,6 +41,7 @@ import type { Speech } from './sim/speech';
 import type { SniperReport } from './sniper';
 import type { GameState, ViewState } from './state';
 import type { StreetLamps } from './street-lamps';
+import type { SlotMachine } from './ui/slot-machine.svelte';
 import type { Owner } from './yard-owner';
 
 /** What the smoke tests can read. The getters are read when a test asks. */
@@ -208,6 +209,9 @@ export interface TestHookDeps {
   readonly day: { readonly hour: number; readonly night: number; readonly sunLight: number }; // the clock (src/game/day-cycle.ts), its hour through the night skip too (hourOf), and the sun's share of its light
   // its hours, how far its gate has slid across (0 open, 1 shut), and Plåt-Pelle as his rules move him (yard-owner.ts)
   readonly skroten: { readonly open: boolean; readonly gateClosedShare: number; readonly owner: Readonly<Owner> };
+  // a Janne Vegas machine open on screen (ui/slot-machine.svelte.ts), or null: its screen (MachineView), the game
+  // playing (SlotGame), the credit and stake (riksdaler), rounds played since it opened, and the last round's win
+  readonly slotMachine: SlotMachine['state'] | null;
   // the empty cans (src/game/sim/cans.ts): how many lie about the village now, how many are in your bag, and Hemköp's
   // pantmaskin (pant.ts): open by the shop's hours, still taking cans in, and the receipt waiting on it (riksdaler)
   readonly pant: {
@@ -545,6 +549,7 @@ export function installTestHook(g: TestHookDeps) {
           gateClosedShare: g.skroten.gateClosedShare,
           owner: { ...g.skroten.owner },
         },
+        slotMachine: g.slotMachine && { ...g.slotMachine },
         pant: { ...g.pant },
         kioskKeeper: {
           look: g.kioskKeeper.look,
