@@ -1,1 +1,0 @@
-import{D as e,F as t,P as n,q as r,yt as i}from"./DH0ohO0Z.js";function a(a,o){var s=t(),c=r(s);e(c,()=>o.children??i),n(a,s)}export{a as t};
