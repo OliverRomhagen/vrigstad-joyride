@@ -81,6 +81,23 @@ describe('CameraRig', () => {
     expect(camera.position.z).toBeGreaterThan(0.39); // inside the box, ROOM_CLEAR_M from the wall, not behind it
   });
 
+  it('looks up in a room with your back to its wall as far as the look asks, not at the ceiling (#3141)', () => {
+    const { r, camera, view } = rig(false, false, undefined, undefined, 0, undefined, undefined, inTheRoom);
+    view.camYaw = Math.PI;
+    const you = { x: 2, z: 0.5, floor: 0 }, // as near the front wall as you can stand, the camera clamped in front of it
+      viewPitch = () => {
+        camera.updateMatrixWorld();
+        return Math.asin(camera.getWorldDirection(new THREE.Vector3()).y);
+      };
+    for (let t = 0; t < 1; t += DT) r.update(you, 0, DT);
+    view.camPitch = -0.05; // a few pixels of mouse past level
+    for (let t = 0; t < 1; t += DT) r.update(you, 0, DT);
+    expect(viewPitch()).toBeLessThan(0.15);
+    view.camPitch = CAM_PITCH_UP_MIN_RAD; // all the way up
+    for (let t = 0; t < 1; t += DT) r.update(you, 0, DT);
+    expect(viewPitch()).toBeLessThan(0.8);
+  });
+
   it("stays behind you in a room's doorway, facing in (#2924)", () => {
     const { r, camera, view } = rig(false, false, undefined, undefined, 0, undefined, undefined, inTheRoom);
     view.camYaw = Math.PI;

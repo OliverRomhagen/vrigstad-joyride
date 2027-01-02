@@ -531,11 +531,13 @@ export class CameraRig {
         py + (tyy / toToy) * (1 - k) + (ay / toAim) * k,
         pz + (tz / toToy) * (1 - k) + (az / toAim) * k,
       );
-    } else if (tiltUp > 0) {
-      // from the line to you, turned up by what the orbit didn't take: you sink towards the bottom of the picture
+    } else if (tiltUp > 0 || (canLookUp && camera.position.y < ty + lookY)) {
+      // from the line to you, turned up by what the orbit didn't take: you sink towards the bottom of the picture.
+      // Measured over the orbit's own distance at least: against a room's wall the camera is clamped to a hand's
+      // breadth behind you, where the line to your head is near upright and a look just past level would face the ceiling
       const { x: px, y: py, z: pz } = camera.position,
         across = Math.max(0.01, Math.hypot(T.x - px, T.z - pz)),
-        upRad = Math.min(Math.atan2(ty + lookY - py, across) + tiltUp, LOOK_UP_VIEW_MAX_RAD);
+        upRad = Math.min(Math.atan2(ty + lookY - py, Math.max(across, dist * cp)) + tiltUp, LOOK_UP_VIEW_MAX_RAD);
       camera.lookAt(T.x, py + across * Math.tan(upRad), T.z);
     } else camera.lookAt(T.x, ty + lookY, T.z);
     const shot = game.started && !game.ride && !toy ? this.g.shot : null;
