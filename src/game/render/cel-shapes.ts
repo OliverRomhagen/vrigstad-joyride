@@ -135,6 +135,7 @@ interface Blade {
 }
 
 const SPARK_GRAVITY_MS2 = 9.8;
+const BLADE_WIDEST = 0.25; // where along a blade it is thickest, as a share of its length
 
 /** Thin hot shards, each along a direction for a step or two, rimmed in dark red. */
 export class CelBlades {
@@ -145,8 +146,12 @@ export class CelBlades {
 
   /** `sides` round each blade: four read as a shard from afar, but close to the eyes its flat faces show as squares. */
   constructor(scene: THREE.Object3D, max: number, sides = 4) {
-    // thickest at the root, pointed at the far end: a cone along +z, its base at the root
-    const geo = new THREE.ConeGeometry(1, 1, sides).rotateX(Math.PI / 2).translate(0, 0, 0.5);
+    // a spindle along +z, from a point at the root (z 0) to a point at the tip (z 1), thickest a quarter of the way: no
+    // flat face anywhere, where a cone's base showed as a polygon in the middle of a flash, at its blades' roots
+    const geo = new THREE.LatheGeometry(
+      [new THREE.Vector2(0, 0), new THREE.Vector2(1, BLADE_WIDEST), new THREE.Vector2(0, 1)],
+      sides,
+    ).rotateX(Math.PI / 2);
     this.mesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ toneMapped: false, fog: false }), max);
     this.rims = new THREE.InstancedMesh(
       geo,
