@@ -580,9 +580,12 @@ type Slots = {
 };
 const SLOTS: readonly Slots[] = [PIZZERIA_FURNITURE.slotsA, PIZZERIA_FURNITURE.slotsB];
 /** the palm's fronds: how many, and how long each half of one is (m), the inner half rising, the outer drooping */
-const FRONDS_N = 8,
-  FROND_IN_M = 0.42,
-  FROND_OUT_M = 0.5;
+// short enough that no frond reaches the walls round the corner or the Janne Vegas beside it: about 0.24 m out from
+// the trunk, where the back wall is 0.26 m off, the side wall 0.3 m and the machine 0.35 m. Ten of them, narrow, so it
+// still reads as a palm at that size
+const FRONDS_N = 10,
+  FROND_IN_M = 0.14,
+  FROND_OUT_M = 0.15;
 
 // the pendant shades over the tables, closed under so the ceiling doesn't show through, their lamps just below, the reds
 // of the joystick's ball, and the palm, as rounds
@@ -606,10 +609,11 @@ function palmParts(): [THREE.BufferGeometry, string][] {
       [new THREE.CylinderGeometry(r * 0.92, r * 0.92, 0.02, 14).translate(u, p.hM - 0.03, v), SOIL],
     ];
   let y = p.hM - 0.04;
+  // a trunk to suit the short fronds: the crown at about 1.3 m, under the machine's topper
   for (const [r0, r1, h] of [
-    [0.06, 0.05, 0.45],
-    [0.05, 0.045, 0.45],
-    [0.045, 0.04, 0.4],
+    [0.05, 0.042, 0.3],
+    [0.042, 0.036, 0.3],
+    [0.036, 0.03, 0.25],
   ] as const) {
     parts.push([new THREE.CylinderGeometry(r1, r0, h, 8).translate(u, y + h / 2, v), TRUNK]);
     y += h;
@@ -622,7 +626,7 @@ function palmParts(): [THREE.BufferGeometry, string][] {
     const turn = (i / FRONDS_N) * Math.PI * 2 + (i % 2) * 0.2,
       k = FRONDS[i % 2];
     parts.push([
-      new THREE.BoxGeometry(FROND_IN_M, 0.012, 0.15)
+      new THREE.BoxGeometry(FROND_IN_M, 0.012, 0.09)
         .translate(FROND_IN_M / 2, 0, 0)
         .rotateZ(rise)
         .rotateY(turn)
@@ -630,7 +634,7 @@ function palmParts(): [THREE.BufferGeometry, string][] {
       k,
     ]);
     parts.push([
-      new THREE.BoxGeometry(FROND_OUT_M, 0.012, 0.12)
+      new THREE.BoxGeometry(FROND_OUT_M, 0.012, 0.07)
         .translate(FROND_OUT_M / 2, 0, 0)
         .rotateZ(droop)
         .translate(tipX, tipY, 0)
