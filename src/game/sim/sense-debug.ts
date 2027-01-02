@@ -106,9 +106,10 @@ const _cell = newSightTarget(); // viewCells puts you in each cell in turn
  * What a viewer at `eye` would see of you standing in each cell of its field of view: `rays` directions across it,
  * each cut into `viewCellsPerRay(spec)` cells `viewCellM(spec)` deep, written to `out` direction by direction as
  * `SeenCell`s. Each cell is the real check, `visibleShare`, with you (`pose`) on the ground (`groundAt`) at its
- * middle, in the light there as the viewer sees it (`lightAt`) and through `clearLine`: behind a hedge it sees a head
- * where the line to it clears the hedge, and you again further off where the line has come down to clear it. The near
- * range, where it senses you whatever the angle, is left to the drawing, as a circle.
+ * middle, `liftM` above it (below, crouched), in the light there as the viewer sees it (`lightAt`) and through
+ * `clearLine`: behind a hedge it sees a head where the line to it clears the hedge, and you again further off where
+ * the line has come down to clear it. The near range, where it senses you whatever the angle, is left to the
+ * drawing, as a circle.
  */
 export function viewCells(
   eye: Readonly<Eye>,
@@ -119,6 +120,7 @@ export function viewCells(
   clearLine: ClearLine,
   groundAt: (x: number, z: number) => number,
   out: Uint8Array,
+  liftM = 0,
 ): void {
   const perRay = viewCellsPerRay(spec),
     cellM = viewCellM(spec),
@@ -134,7 +136,7 @@ export function viewCells(
       const m = (j + 0.5) * cellM;
       _cell.x = eye.x + fx * m;
       _cell.z = eye.z + fz * m;
-      _cell.baseY = groundAt(_cell.x, _cell.z);
+      _cell.baseY = groundAt(_cell.x, _cell.z) + liftM;
       const share = visibleShare(eye, spec, _cell, lightAt(_cell.x, _cell.z), clearLine);
       out[i * perRay + j] = share >= PLAINLY_SEEN_SHARE ? SeenCell.PLAIN : share > 0 ? SeenCell.HEAD : SeenCell.HIDDEN;
     }

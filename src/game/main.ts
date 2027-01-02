@@ -287,7 +287,7 @@ import { BassBoxMode, flipBassBox, turnBassBox } from './sim/parts/bass-box';
 import { MoveMeter } from './move-meter';
 import { newStamina, registerStaminaCommands, SPENT_SHARE, staminaShare } from './stamina';
 import { CAT_SCRATCH_HP, canHurt, CRASH_MIN_MS, crackLevel, damageCar, LOW_HP, hurt, newHealth, registerCarDamageCommand, registerHealthCommands, wrecked } from './health';
-import { type FootMoves, HOME, HOP, standAt, swimmingNow } from './player';
+import { type FootMoves, HOME, HOP, seenLiftM, standAt, swimmingNow } from './player';
 import { type BodyKick, newRock, rockBody } from './sim/body-recoil';
 import { isDown, knockDown, newKnockdown, standUp } from './sim/knockdown';
 import { STEP_S } from './sim/fixed-step';
@@ -1006,7 +1006,7 @@ function inventoryChanged(id: string) { if (id === CAT_TREAT.id) drawTreats(); p
 
 // ---------- player (walking, jumping, getting out: src/game/player.ts) ----------
 const kaparen = lab.on('characters') && playingAs === Playable.KAPAREN ? kaparenParts(true) : null;   // ?character=kaparen plays as Kaparen (#1484); ?wear= puts items on his
-const player = { x: HOME.x, z: HOME.z, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0, swimming: false, emote: null as Emoting['emote'], mesh: connyBody ? connyParts(true) : lillebrorBody ? lillebrorParts(true) : kaparen ?? playerPerson() };   // y: metres above the ground; floor: how high what you stand on is (#451)
+const player = { x: HOME.x, z: HOME.z, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0, swimming: false, crouched: false, emote: null as Emoting['emote'], mesh: connyBody ? connyParts(true) : lillebrorBody ? lillebrorParts(true) : kaparen ?? playerPerson() };   // y: metres above the ground; floor: how high what you stand on is (#451)
 // what you wear, drawn on you: the rocket, the sneakers, the bracelet (docs/plans/powers.md). Made here, before the first
 // frame, as the toon style inks a mesh the first time it draws it; imported statically for the same reason
 const wornItems = Object.values(worn).some(tier => tier > 0) ? new WornItems(player.mesh, worn, true) : null;
@@ -1033,6 +1033,7 @@ let witnessLab: WitnessLab | null = null;   // who sees and hears a crime, and c
 const witnessesSee = () => (rapierLab?.world ? witnessLab : null);   // the witnesses, once the physics world they see through has loaded: before it, or if it failed, a crime costs what it did without them
 const policeClearLine = lab.on('heist') ? sightLine : undefined;   // the police see you, for the chase and the heist's patrols (lab heist): not yet in every chase, where a car that loses you parks at your last known spot for good (#1727)
 const youLift = () => (game.inCar ? (game.pcar?.air ?? 0) : player.y);   // how high above the ground you are, for those who look at you: a roof, a jump
+const policeLift = () => seenLiftM(youLift(), player);   // the police, chasing or patrolling, look lower while you crouch (#2736)
 // the police radio (src/game/sim/police-radio.ts): a line in local Swedish with the chase's messages, naming the street
 // you're on as the street sign does (the road under you, RoadNetwork.ON_ROAD_M), or none off the roads
 const policeRadio = new PoliceRadio();
@@ -1045,7 +1046,7 @@ const wanted: Wanted = new Wanted({ roads, rnd, pick, removeCar, drive, toast, r
   get lyingLow() { return !!places.inside; }, get god() { return health.god; }, get raggar() { return youRaggar(); },
   // lab heist (#1722): the police see you only where you're lit, behind no wall, and drive to where they last saw you (#1124)
   // and hear what the noises raise: a sprint, your horn, a shot, a crash, a lamp shot out
-  sight: policeClearLine ? { lightAt: (x, z) => lightAt(x, z, streetLamps), get dark() { return streetLamps.dark; }, clearLine: policeClearLine, noises, groundAt, get targetLift() { return youLift(); } } : undefined,
+  sight: policeClearLine ? { lightAt: (x, z) => lightAt(x, z, streetLamps), get dark() { return streetLamps.dark; }, clearLine: policeClearLine, noises, groundAt, get targetLift() { return policeLift(); } } : undefined,
   openLine: (ax, az, bx, bz) => buildings.clearOf(ax, az, bx, bz), inWater });
 
 // ---------- onlookers: people stop and stare at a chase, your crash, a drift or a fast pass (src/game/onlookers.ts) ----------
@@ -1990,7 +1991,7 @@ let senseViewer: Npc | null = null;   // the person the debug view looks from: i
 const senseLine = physicsClearLine(() => rapierLab?.world ?? null, () => (game.inCar ? game.pcar : null), () => senseDebug.rayLog, seeThrough, () => senseViewer);   // the debug view's line of sight: sightLine, from someone's eyes
 const senseDebug: SenseDebug = new SenseDebug({ view: () => { if (!senseDebugView) { senseDebugView = new SenseDebugView(groundAt); scene.add(senseDebugView.group); } return senseDebugView; }, groundAt, clearLineFrom: n => { senseViewer = n as Npc | null; return senseLine; }, noises, muffle: (ax, az, bx, bz, max) => buildings.crossings(ax, az, bx, bz, max),
   get people() { return crowd.npcs; }, get cats() { return cats; }, wanted, get patrols() { return heist?.markers ?? NO_PATROLS; }, get deeds() { return witnessLab?.deeds ?? null; },
-  you: youAsSeen,
+  you: youAsSeen, get policeLiftM() { return seenLiftM(0, player); },
   lightAt: (x, z) => lightAt(x, z, streetLamps), get dark() { return streetLamps.dark; }, get facing() { return view.camYaw; } });
 senseDebug.shown = showsDebugView(DEBUG_PARAM, DebugView.SENSES);
 registerSenseCommands(commands, senseDebug);
@@ -1999,7 +2000,7 @@ if (lab.on('heist')) labLoad(Promise.all([import('./heist-lab'), import('./heist
   const you = () => (game.ride ?? player);
   const run = new m.HeistLab({ spawnPolice: (x, z, hd) => addCar('polis', x, z, hd, CarMode.POLICE), removeCar, placeCar: c => loop.placeAfterSteps(c), wanted, lamps: streetLamps, cars, groundAt, toast, waypoint, clearLine: policeClearLine!, noises,
     get started() { return game.started; }, get you() { return you(); }, get speed() { return game.ride ? Math.abs(game.ride.v) : player.speed; },
-    get onFoot() { return !game.ride; }, get youLift() { return youLift(); }, get hidden() { return !!places.inside; }, get raggar() { return youRaggar(); } });
+    get onFoot() { return !game.ride; }, get youLift() { return policeLift(); }, get hidden() { return !!places.inside; }, get raggar() { return youRaggar(); } });
   const heistHud: HeistHud = new h.HeistHud({ heist: run, camera, stage: $('stage'), hearts: $('hp'), groundAt }), props: HeistProps = new r.HeistProps({ scene, groundAt, boxGeo, paintMat, plan: run.plan, doc: document, marks: markMeshes });
   heist = run;
   loop.addStepUpdate(dt => run.step(dt), PerfSection.POLICE);

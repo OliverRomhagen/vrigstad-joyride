@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MOON_LIGHT } from '#game/light-at';
+import { seenLiftM } from '#game/player';
 import { newSegmentHit, SurfaceKind } from '#game/sim/physics-world';
 import {
   fillPoliceEye,
@@ -55,6 +56,19 @@ const alerted = (e: PoliceEyes) => e.mode === PoliceMode.ALERT;
 const blocked: ClearLine = () => false;
 
 describe('stepPoliceEyes', () => {
+  it('loses you crouched behind a hedge that your head shows over standing', () => {
+    // a 1.2 m hedge at z = -28, between the car and you at z = -30
+    const hedge: ClearLine = (_ax, ay, az, _bx, by, bz) => ay + ((by - ay) * (-28 - az)) / (bz - az) > 1.2;
+    const seen = (crouched: boolean) => {
+      const eyes = newPoliceEyes(),
+        baseY = seenLiftM(0, { crouched });
+      stepPoliceEyes(eyes, car, { x: 0, z: -30, baseY, pose: SightPose.STANDING }, 0, 1, DAY, DT, null, hedge);
+      return eyes.suspicion > 0;
+    };
+    expect(seen(false)).toBe(true);
+    expect(seen(true)).toBe(false);
+  });
+
   it('notices a lit player 30 m ahead and alerts within 2 s, sooner when they move', () => {
     const still = newPoliceEyes(),
       moving = newPoliceEyes();
