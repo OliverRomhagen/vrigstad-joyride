@@ -1,11 +1,12 @@
 // Draws the paddock's horses (src/game/sim/horses.ts) and the paddock itself (sim/paddock.ts): each horse's body with its
 // neck and head on a pivot that grazes, dozes, looks up and nods, a tail that swishes and four legs that walk (trot and
-// gallop too, for the riding to come), as Bulten's are (yard-dog-mesh.ts), and a blob shadow; and the gärdsgård round the
+// gallop too, under a rider), as Bulten's are (yard-dog-mesh.ts), and a blob shadow; and the gärdsgård round the
 // paddock, built by the fields' own fence code, its tube gate and its bathtub trough. Reads the herd; never writes it.
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
 import {
   HORSE_NECK_AT,
+  HORSE_SEAT,
   HORSE_TAIL_AT,
   horseBodyParts,
   horseLegs,
@@ -19,16 +20,22 @@ import { BoundaryKind, type BoundaryRun, HEIGHT_M } from '#world/plot-boundaries
 import type { CatMeshMaker } from './cat-meshes';
 import { type Gaits, type LegSwing, legSwing, ramp, swingFourLegs, TAU } from './four-legged-gait';
 import { bakeInkEdges } from './ink-edges';
+import type { Person } from './models';
+import { HIP_M } from './player-pose';
 import { type Pose, Smoothing } from './smoothing';
 import { INK_CREASE_DEG } from './toon-style';
+import { WORN_FLAG } from './worn-items';
 
-// a horse's gaits: a four-beat walk, about one stride a second at its amble (1.1 m/s), a two-beat trot with its diagonal
-// legs together and a bounding gallop; only the walk shows yet, until you can ride one
+const CAST_BEFORE_RIDE = 'castBeforeRide'; // userData: a worn mesh that cast its own shadow before you got on
+
+// a horse's gaits: a four-beat walk, a stride and a half a second under a rider (3 m/s), a two-beat trot with its diagonal
+// legs together and a bounding gallop, which it breaks into only under a rider (sim/horse-ride.ts): over two strides a
+// second at its 16 m/s, as a real gallop. It changes between them at speeds between the ridden gaits' 3, 7 and 16 m/s
 const GAITS: Gaits = {
-  walk: { strideM: 1.6, legs: [0.25, 0.75, 0, 0.5], swing: 0.3, bobM: 0.02, bobsPerStride: 2 },
-  trot: { strideM: 2.6, legs: [0, 0.5, 0.5, 0], swing: 0.45, bobM: 0.05, bobsPerStride: 2 },
-  gallop: { strideM: 4, legs: [0.5, 0.6, 0, 0.1], swing: 0.6, bobM: 0.08, bobsPerStride: 1 },
-  speeds: { trotFromMs: 2.6, gallopFromMs: 6, blendMs: 0.4 },
+  walk: { strideM: 2, legs: [0.25, 0.75, 0, 0.5], swing: 0.3, bobM: 0.02, bobsPerStride: 2 },
+  trot: { strideM: 3.2, legs: [0, 0.5, 0.5, 0], swing: 0.45, bobM: 0.05, bobsPerStride: 2 },
+  gallop: { strideM: 7, legs: [0.5, 0.6, 0, 0.1], swing: 0.6, bobM: 0.08, bobsPerStride: 1 },
+  speeds: { trotFromMs: 4.5, gallopFromMs: 10, blendMs: 0.8 },
 };
 const SPEED_EASE = 4, // its legs catch up with its speed at this rate (per s): only the drawing eases, not where it is
   MOVING_FROM_MS = 0.25; // below this speed its legs ease to standing (m/s)
@@ -40,6 +47,7 @@ const NECK_RAD: Record<HorseState, number> = {
   [HorseState.WALK]: -0.15,
   [HorseState.COME]: -0.05,
   [HorseState.WATCH]: 0.2,
+  [HorseState.RIDDEN]: -0.05, // carried up and forward, as it goes where you steer it
 };
 const NECK_EASE = 1.8, // the neck moves to its pitch at this rate (per s)
   GRAZE_SWAY_RAD = 0.12, // grazing, it moves its head from tuft to tuft, this far either side
@@ -97,6 +105,12 @@ export interface HorseMeshesDeps extends CatMeshMaker {
   groundAt(x: number, z: number): number;
   horses: readonly Horse[];
   now(): number; // the game's time as drawn (s), for the grazing, the tail and the nod
+  /** you, when you ride one: your body, seated on it here each frame, after the loop has drawn the rest of the frame's you */
+  rider: {
+    readonly person: Person;
+    /** sets your arms and legs astride it, leaning forward by `gallop` (0 to 1); gives how far you lean (render/player-pose.ts) */
+    pose(gallop: number): { readonly lean: number };
+  };
 }
 
 /** One horse as drawn: its parts, and how its legs think it moves. */
@@ -127,6 +141,7 @@ export class HorseMeshes {
   private readonly drawn: Drawn[];
   private readonly smoothing = new Smoothing();
   private lastS = 0;
+  private seated = false; // whether your body sat on a horse last frame, so its shadow comes back once you are off
 
   constructor(g: HorseMeshesDeps) {
     this.g = g;
@@ -145,6 +160,7 @@ export class HorseMeshes {
       dt = Math.max(0, t - this.lastS);
     this.lastS = t;
     const ease = Math.min(1, dt * POSE_EASE);
+    let seated = false;
     for (let i = 0; i < horses.length; i++) {
       const k = horses[i]!,
         d = this.drawn[i]!;
@@ -161,14 +177,51 @@ export class HorseMeshes {
       d.neck.rotation.set(d.neckRad + nod, sway, 0);
       d.tail.rotation.set(-TAIL_HANG_RAD, 0, Math.sin((t + d.seed * 2) * TAU * SWISH_HZ) * SWISH_RAD);
       d.legs[3]!.rotation.x += DOZE_HOOF_RAD * d.cock;
+      if (k.state === HorseState.RIDDEN) {
+        this.seat(_at, groundAt(_at.x, _at.z) + lift, d.swing.mix.gallop);
+        seated = true;
+      }
     }
+    // off the horse, your own shadow again; nothing else of yours needs putting back, as the loop poses you each frame
+    if (this.seated && !seated) {
+      const m = this.g.rider.person;
+      m.blob.visible = true;
+      castShadows(m, true);
+    }
+    this.seated = seated;
   };
 
+  // your body in the saddle of the horse drawn at `at`, its back `y` m up, leaning into a gallop by `gallop` (0 to 1)
+  private seat(at: Pose, y: number, gallop: number) {
+    const { person: m, pose } = this.g.rider,
+      { lean } = pose(gallop),
+      s = Math.sin(at.h),
+      c = Math.cos(at.h);
+    // your hips, hipM up your body from its feet, sit on the seat, HORSE_SEAT.z along the horse's own z from its middle;
+    // the body leans about its feet, so they move back under the hips by as much as the lean takes the hips forward
+    const hipM = HIP_M * m.scale.y,
+      lx = HORSE_SEAT.z - hipM * Math.sin(lean), // your feet, along the horse's own z (its nose is −z) from its middle
+      ly = y + HORSE_SEAT.y - hipM * Math.cos(lean);
+    m.position.set(at.x - lx * s, ly, at.z + lx * c);
+    m.rotation.set(lean, -at.h, 0, 'YXZ');
+    m.blob.visible = false; // the horse's covers you
+    // and your sun shadow, which would lie person-shaped metres off a horse that has only its blob (a real one on each
+    // horse costs about 3 draw calls in the shadow pass)
+    castShadows(m, false);
+  }
+
   // swings its legs through its gaits for moving at `ms` (m/s), `dt` s after the last frame; gives how far its steps lift
-  // it (m), lowered at a walk so a hoof stays on the ground
+  // it (m), lowered at a walk so a hoof stays on the ground. Backing, its legs walk backwards: the stride goes by the sign
   private step(d: Drawn, ms: number, dt: number) {
     d.speed += (ms - d.speed) * Math.min(1, dt * SPEED_EASE);
-    const { bob, drop } = swingFourLegs(GAITS, d.legs, d.speed, ramp(d.speed, 0, MOVING_FROM_MS), dt, d.swing);
+    const { bob, drop } = swingFourLegs(
+      GAITS,
+      d.legs,
+      d.speed,
+      ramp(Math.abs(d.speed), 0, MOVING_FROM_MS),
+      dt,
+      d.swing,
+    );
     return bob - drop;
   }
 
@@ -255,4 +308,25 @@ export class HorseMeshes {
     trough.castShadow = true;
     g.scene.add(trough);
   }
+}
+
+// whether your body casts the sun's shadow: it does on foot and in a car (render/models.ts makes you the one person that does)
+// What you wear and cast a shadow of its own (the rocket, worn-items.ts) is switched off with you and back on after; the
+// rest leave theirs to the blob, and stay as they are. Only as you get on or off, not each frame in the saddle.
+function castShadows(m: Person, on: boolean) {
+  if (m.body.castShadow === on) return;
+  m.body.castShadow = on;
+  m.traverse(o => {
+    if (!o.userData[WORN_FLAG]) return;
+    if (!on && o.castShadow) {
+      o.castShadow = false;
+      o.userData[CAST_BEFORE_RIDE] = true;
+    } else if (on && o.userData[CAST_BEFORE_RIDE]) {
+      o.castShadow = true;
+      delete o.userData[CAST_BEFORE_RIDE];
+    }
+  });
+  for (const leg of m.legs) leg.castShadow = on;
+  for (const arm of m.arms ?? []) arm.castShadow = on;
+  for (const forearm of m.forearms ?? []) forearm.castShadow = on;
 }
