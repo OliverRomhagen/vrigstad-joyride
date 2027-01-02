@@ -1587,7 +1587,7 @@ describe('bathers at Slättsjöbadet, on the real lake and jetties (#2602)', () 
       const t = until(w, BACK_S, () => all.every(atSpot));
       expect(t, `from point ${i}`).toBeLessThan(BACK_S);
     }
-  });
+  }, 120_000); // about 23 s alone, so the whole suite's load takes it past the default 30 s
 
   it('get out through the gap going home from anywhere in the water round either jetty, in a bounded time', () => {
     for (let i = 0; i < roundJetties.length; i += 12) {
