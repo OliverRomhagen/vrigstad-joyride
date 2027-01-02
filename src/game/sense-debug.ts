@@ -431,7 +431,9 @@ export class SenseDebug {
   /** You as a `kind` looks at you: the police look lower while you crouch. */
   private seenBy(kind: PickKind): Readonly<SightTarget> {
     if (kind !== PickKind.POLICE) return this.target;
-    return Object.assign(this.policeTarget, this.target, { baseY: this.target.baseY + this.g.policeLiftM });
+    const t = Object.assign(this.policeTarget, this.target);
+    t.baseY += this.g.policeLiftM;
+    return t;
   }
 
   /** `p`'s senses: a person's own attentiveness while the witnesses run, otherwise their kind's */
