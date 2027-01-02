@@ -34,6 +34,7 @@ import {
   TIRED_AFTER,
   TIRED_LOOK_S,
 } from '#game/pedestrians';
+import { PERSON_RADIUS_M } from '#game/sim/car-body';
 import { damageFighter, FIGHTER, newFighter, Team } from '#game/sim/fighter';
 import { GLANCE_BASE_M, GLANCE_RAGGAR_M, RAGGAR_MAX } from '#game/sim/raggar';
 import { SpeakerKind, Speech } from '#game/sim/speech';
@@ -99,7 +100,15 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
     };
   const player = { x: 0, z: 0 },
     // knocks: whether the ragdolls take a car's hit (your car, fast enough, room for one more): they decide, not the crowd
-    drive = { riding: false, outOfReach: false, airborne: false, knocks: false, raggar: 0, emptied: false },
+    drive = {
+      riding: false,
+      rideRadiusM: null as number | null, // riding, what you ride if it isn't a car
+      outOfReach: false,
+      airborne: false,
+      knocks: false,
+      raggar: 0,
+      emptied: false,
+    },
     // how dark it is, and how lit the ground is wherever anyone stands (one value for the whole path)
     sky = { dark: 0, light: 1 },
     clock = { hour: 10 },
@@ -149,6 +158,9 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
     player,
     get riding() {
       return drive.riding;
+    },
+    get rideRadiusM() {
+      return drive.rideRadiusM;
     },
     get outOfReach() {
       return drive.outOfReach;
@@ -222,6 +234,21 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
     run,
   };
 }
+
+describe('people and the horse you ride', () => {
+  it('are kept out of the horse, where in a car they are left to the car', () => {
+    for (const rideRadiusM of [0.9, null]) {
+      const w = crowd();
+      w.drive.riding = true;
+      w.drive.rideRadiusM = rideRadiusM;
+      w.n.x = 0.5; // half a metre east of where you sit
+      w.n.t = w.n.x + 200;
+      w.run(0.05);
+      if (rideRadiusM) expect(w.n.x).toBeGreaterThanOrEqual(rideRadiusM + PERSON_RADIUS_M - 1e-9);
+      else expect(w.n.x).toBeCloseTo(0.5, 1);
+    }
+  });
+});
 
 describe('pedestrians glancing at your car', () => {
   // standing between the range everyone glances from and the range of the loudest car, north-facing, east of the player

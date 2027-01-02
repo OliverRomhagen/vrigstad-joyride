@@ -51,6 +51,7 @@ const CHAT_MIN_S = 1; // and how much longer both must still stand, or the pair 
 const LOST_RUN = 2; // back on their feet off their path, they run back to it at this many times their walking speed
 export const LOST_MAX_S = 8; // and if they're not there after this long (s), a house is in the way: they're put on it
 const PUSHED_LOST_M = 0.05; // a car pushing someone further than this in a step (m) puts them off their path: they run back as after a fall
+const CLEAR_OF_YOU_M = 0.75; // people are kept this far from you on foot, middle to middle (m)
 const PUSH_CAR_MIN_MS = 0.1; // only a car moving this fast (m/s) does: one standing on their spot would have them run into it over and over
 
 // A car coming at someone (the yard dog's test, sim/dodge.ts) makes them jump out of its way: they freeze a moment, then dash
@@ -279,6 +280,8 @@ export interface CrowdDeps {
   readonly hit?: ((n: Npc, car: Point) => boolean) | null;
   readonly player: Point; // angry pedestrians run at it
   readonly riding: boolean;
+  /** what you ride that isn't a car (a horse, lab horses), as round as it is (m): people are kept out of it. Null in a car, which pushes them itself */
+  readonly rideRadiusM?: number | null;
   readonly raggar?: number; // the Raggarpoäng of the car you drive (0 on foot): a loud car draws glances from further off
   /** the player is out of reach (before Start, in a safehouse, or on the Gripen! or Däckad! card, put somewhere else after it): angry pedestrians give up */
   readonly outOfReach: boolean;
@@ -1087,7 +1090,7 @@ export class Crowd {
    * knocks them over instead, and they're angry once up; a fighter is only pushed, as a hit costs a star. True when knocked over.
    */
   private standClear(n: Npc, knocks: boolean): boolean {
-    const { cars, hit, player, riding, sayLater } = this.g;
+    const { cars, hit, player, riding, rideRadiusM, sayLater } = this.g;
     this.lyingShift(n); // a sunbather meets a car where their body lies, not at their feet
     for (const c of cars) {
       const bx = n.x + _lie.x,
@@ -1117,13 +1120,15 @@ export class Crowd {
         if (knocks && n.mad <= 0 && !n.lost && apart - d > PUSHED_LOST_M) n.lost = LOST_MAX_S; // a fighter has no path to go back to
       }
     }
-    if (!riding) {
+    // out of your way on foot, or of the horse you ride, which stands where you sit
+    const clearM = !riding ? CLEAR_OF_YOU_M : rideRadiusM ? rideRadiusM + PERSON_RADIUS_M : 0;
+    if (clearM > 0) {
       const ex = n.x - player.x,
         ez = n.z - player.z,
         d = Math.hypot(ex, ez);
-      if (d < 0.75 && d > 0.01) {
-        n.x += (ex / d) * (0.75 - d);
-        n.z += (ez / d) * (0.75 - d);
+      if (d < clearM && d > 0.01) {
+        n.x += (ex / d) * (clearM - d);
+        n.z += (ez / d) * (clearM - d);
       }
     }
     // from where they stood after their last collide, so whatever moved them since (their own steps, a shove, a step

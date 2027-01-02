@@ -29,7 +29,13 @@ export interface InventoryScreenDeps {
   root: Pick<HTMLElement, 'hidden'>; // #inventory, which the view is mounted into
   behind: Pick<HTMLElement, 'inert'>[]; // the HUD, the menus and the canvas under it: Tab and clicks can't reach them while it's open
   canvas: Pick<HTMLElement, 'focus'>;
-  game: { readonly started: boolean; paused: boolean; readonly ride: Rideable | null; readonly inventory: Inventory };
+  game: {
+    readonly started: boolean;
+    paused: boolean;
+    readonly ride: Rideable | null;
+    readonly inCar: boolean;
+    readonly inventory: Inventory;
+  };
   items: Pick<Items, 'list'>;
   readonly input: Pick<Input, 'releaseKeys' | 'isGameKey'>;
   panels: Pick<Panels, 'register' | 'open' | 'close' | 'screenOpen'>;
@@ -74,7 +80,7 @@ export class InventoryScreen {
         name: def.name,
         count: def.kind === ItemKind.COUNTED ? countOf(inv, def.id) : null,
         isHeld: inv.held === def.id,
-        canHold: !!def.holdable && (!game.ride || !!def.keptInCar),
+        canHold: !!def.holdable && (!game.ride || (game.inCar && !!def.keptInCar)), // on a horse (lab horses), nothing
       }));
   }
 

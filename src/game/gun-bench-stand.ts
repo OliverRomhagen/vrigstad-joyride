@@ -60,6 +60,7 @@ export interface GunBenchStandDeps {
   panels: Pick<Panels, 'register' | 'open' | 'close'>;
   commands: Pick<Commands, 'register' | 'execute'>;
   game: Pick<GameState, 'ride' | 'inventory' | 'titleCardT'>;
+  offFirst(): string; // what to say while you ride: out of the car, or off the horse (Actions.offFirst)
   player: { x: number; z: number };
   /** puts you on foot at (x, z) facing h, stopped, the camera behind you */
   standAt(x: number, z: number, h: number): void;
@@ -197,7 +198,7 @@ export class GunBenchStand {
 
   private open() {
     const { game, player, weapons, commands } = this.g;
-    if (game.ride) return refuse(BenchRefusalCode.IN_CAR, 'Get out of the car first.');
+    if (game.ride) return refuse(BenchRefusalCode.IN_CAR, this.g.offFirst());
     if (this.g.stars() > 0) return refuse(BenchRefusalCode.WANTED, 'Not with the police after you.');
     if (Math.hypot(player.x - GUN_BENCH.x, player.z - GUN_BENCH.z) > BENCH_REACH_M + STAND_ALONG_M)
       return refuse(BenchRefusalCode.NOT_AT_BENCH, 'Go to the gun bench in the range’s pavilion first.');
