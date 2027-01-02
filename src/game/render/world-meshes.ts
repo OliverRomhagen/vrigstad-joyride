@@ -19,6 +19,7 @@ import type { RoadNetwork } from '#world/roads';
 import type { ShoreLayout } from '#world/shore';
 import type { StreetscapeLayout } from '#world/streetscape';
 import { col } from '#world/three-legacy';
+import type { CrownSpan } from '#world/tree-trunks';
 import { GAME_WATER } from '#world/water-palette';
 import type { WaterBodies } from '#world/water-shapes';
 import { type DrawnTree, TREE_SUNK_M } from './drawn-trees';
@@ -282,6 +283,7 @@ export function addTrees(
       crown: mergeGeo([[cone(3.2, 6.5, 1.4)], [cone(2.5, 5.6, 4.6)], [cone(1.7, 4.6, 7.9)]]),
       trunk: new THREE.CylinderGeometry(0.22, 0.3, 2.2, 7, 1, true).translate(0, 1.1, 0),
       trunkR: 0.3, // at the foot, as the cylinder above (m)
+      span: { fromM: 1.4, toM: 12.5, r: 2.2 }, // the crown's cones as one cylinder, about as wide as their middle (m)
       bark: '#5a4632',
       leaf: ['#2f5a36', '#4d7d48'],
     }, // spruce
@@ -293,6 +295,7 @@ export function addTrees(
       ]),
       trunk: new THREE.CylinderGeometry(0.14, 0.2, 6, 6, 1, true).translate(0, 3, 0),
       trunkR: 0.2,
+      span: { fromM: 3.2, toM: 10.5, r: 2.6 }, // the crown's spheres as one cylinder (m)
       bark: '#e9e6dc',
       leaf: ['#5f8f3e', '#93b55a'],
     }, // birch
@@ -310,7 +313,8 @@ export function addTrees(
   const TREE_CELL_M = 400,
     [x0, z0] = bounds,
     cellOf = (v: number, origin: number) => Math.floor((v - origin) / TREE_CELL_M);
-  const trees: DrawnTree[] = new Array(N);
+  const trees: DrawnTree[] = new Array(N),
+    crownSpans: CrownSpan[] = new Array(N); // each tree's crown, for Entrahaken's hook (tree-trunks.ts crownOnSegment)
   KINDS.forEach((kd, ki) => {
     const cells = new Map<string, number[]>();
     for (let i = 0; i < N; i++)
@@ -340,7 +344,9 @@ export function addTrees(
         crown.setMatrixAt(j, m4);
         trunk.setMatrixAt(j, m4);
         crown.setColorAt(j, c.copy(lo).lerp(hiC, hash(x, z, 6)));
+        const sy = sc * (0.85 + hash(x, z, 5) * 0.3); // as the crown's matrix stretches it
         trees[i] = { crown, trunk, slot: j, trunkR: kd.trunkR * sc };
+        crownSpans[i] = { fromM: kd.span.fromM * sy, toM: kd.span.toM * sy, r: kd.span.r * sc };
       });
       for (const m of [crown, trunk]) {
         m.castShadow = true;
@@ -348,5 +354,5 @@ export function addTrees(
       }
     }
   });
-  return { spots, trees };
+  return { spots, trees, crownSpans };
 }

@@ -62,7 +62,17 @@ import {
 } from './sim/gun-feel';
 import { GUN_HEAT, type GunHeat, type GunHeatRule, heatShot, newGunHeat, spunWaitS, stepGunHeat } from './sim/gun-heat';
 import { type HomingSpec, lockHome } from './sim/homing';
-import { HOOK_REACH_M, type Reel, startReel, startTow, stepReel, stepTow, type Tow } from './sim/hook';
+import {
+  HOOK_REACH_M,
+  type HookHold,
+  type Reel,
+  reelTarget,
+  startReel,
+  startTow,
+  stepReel,
+  stepTow,
+  type Tow,
+} from './sim/hook';
 import { countOf, give, hold, type Inventory, type Items, stow, take } from './sim/inventory';
 import {
   changeTo,
@@ -520,6 +530,11 @@ export interface PickadollDeps {
    * a blast hit them (told of by blastWentOff just before), not a gun's shot
    */
   shotPerson?(n: Npc, isCrime: boolean, isBlast: boolean): void;
+  /**
+   * What Entrahaken's hook catches on that shots pass: the roofs (a canopy's underside too) and the trees' crowns. The
+   * nearest point where the line from (x0, y0, z0) to (x1, y1, z1) meets one, written to `out`; false for none
+   */
+  hookCatch?(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, out: HookHold): boolean;
   /** a shot landed at (x, y, z) (m) on a `kind` of surface: the night heist breaks a street lamp it hit (lab heist, #1722) */
   landed?(x: number, y: number, z: number, kind: HitKind): void;
   /** a shot of yours hit `car`: its crew turns on you (lab crews, #2136) */
@@ -632,6 +647,7 @@ export class Pickadoll {
   // where on it (m from its middle; the reel follows the car)
   private hookShot: Shot | null = null;
   private readonly hookFrom = { x: 0, y: 0, z: 0 };
+  private readonly hookHold: HookHold = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0 }; // what hookCatch found
   private reel: Reel | null = null;
   private readonly pulledTo = { x: 0, z: 0 }; // where the reel last put you, to tell when something else moved you
   // where on the car it caught: m ahead of its middle and to its right, which turn with it, and up from the ground
@@ -1930,7 +1946,22 @@ export class Pickadoll {
       if ('hook' in gunAt(s.weapon)) {
         // only the latest hook flies on and catches: a new one, or a let-go line, lets an older one fall away
         const from = this.hookFrom,
-          isLatest = this.hookShot === s;
+          isLatest = this.hookShot === s,
+          hold = this.hookHold;
+        // a roof or a tree on its way this step, short of what the shot met, is what it catches on
+        const to = step === ShotStep.HIT ? this.hit : s;
+        if (isLatest && step !== ShotStep.GONE && this.g.hookCatch?.(x, y, z, to.x, to.y, to.z, hold)) {
+          const h = this.hit;
+          h.kind = HitKind.WALL;
+          h.target = -1;
+          h.x = hold.x;
+          h.y = hold.y;
+          h.z = hold.z;
+          h.nx = hold.nx;
+          h.ny = hold.ny;
+          h.nz = hold.nz;
+          step = ShotStep.HIT;
+        }
         if (
           isLatest &&
           step === ShotStep.FLYING &&
@@ -2383,7 +2414,8 @@ export class Pickadoll {
       ? { car, ahead: dx * sh - dz * ch, right: dx * ch + dz * sh, dy: hit.y - this.g.world.groundAt(car.x, car.z) }
       : null;
     if (!riding) {
-      this.reel = startReel(hit);
+      const { player, world } = this.g;
+      this.reel = startReel(car ? hit : reelTarget(hit, player.x, player.z, world.groundAt(hit.x, hit.z), LINE_TIE_M));
       return;
     }
     if (!car) return;
