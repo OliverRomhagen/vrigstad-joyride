@@ -150,23 +150,17 @@ export class CelBlades {
   private readonly rims: THREE.InstancedMesh;
   private next = 0;
 
-  private readonly round: boolean;
-
   /**
-   * `sides` round each blade: four read as a shard from afar, but close to the eyes its flat faces show as squares. With
-   * `round`, each is a ball `thickM` in radius centred where it is made instead, unlit, so a flat disc from any side:
-   * the hot core of a flash, where its blades meet. `rim` is the colour round each: the fire's dark red, or the ink (INK_COLOR).
+   * `sides` round each blade: four read as a shard from afar, but close to the eyes its flat faces show as squares.
+   * `rim` is the colour round each: the fire's dark red, or the ink (INK_COLOR).
    */
-  constructor(scene: THREE.Object3D, max: number, sides = 4, round = false, rim = col(HOT.RIM)) {
-    this.round = round;
+  constructor(scene: THREE.Object3D, max: number, sides = 4, rim = col(HOT.RIM)) {
     // a spindle along +z, from a point at the root (z 0) to a point at the tip (z 1), thickest a quarter of the way: no
     // flat face anywhere, where a cone's base showed as a polygon in the middle of a flash, at its blades' roots
-    const geo = round
-      ? new THREE.SphereGeometry(1, 16, 12)
-      : new THREE.LatheGeometry(
-          [new THREE.Vector2(0, 0), new THREE.Vector2(1, BLADE_WIDEST), new THREE.Vector2(0, 1)],
-          sides,
-        ).rotateX(Math.PI / 2);
+    const geo = new THREE.LatheGeometry(
+      [new THREE.Vector2(0, 0), new THREE.Vector2(1, BLADE_WIDEST), new THREE.Vector2(0, 1)],
+      sides,
+    ).rotateX(Math.PI / 2);
     this.mesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ toneMapped: false, fog: false }), max);
     this.rims = new THREE.InstancedMesh(
       geo,
@@ -246,15 +240,9 @@ export class CelBlades {
       _at.copy(b.p).addScaledVector(b.v, t);
       if (b.ride) _at.add(_r.set(b.ride.x, b.ride.y, b.ride.z));
       _at.y -= 0.5 * SPARK_GRAVITY_MS2 * t * t * (b.v.lengthSq() > 0 ? 1 : 0);
-      if (this.round) {
-        // a ball: the same margin all round
-        this.mesh.setMatrixAt(k, _m.compose(_at, b.q, _s.setScalar(b.thick)));
-        this.rims.setMatrixAt(k, _m.compose(_at, b.q, _s.setScalar(b.thick + rim)));
-      } else {
-        this.mesh.setMatrixAt(k, _m.compose(_at, b.q, _s.set(b.thick, b.thick, b.len)));
-        _p.set(0, 0, -rim).applyQuaternion(b.q).add(_at); // a little behind the root, so the rim closes its base
-        this.rims.setMatrixAt(k, _m.compose(_p, _q.copy(b.q), _s.set(b.thick + rim, b.thick + rim, b.len + rim * 2.5)));
-      }
+      this.mesh.setMatrixAt(k, _m.compose(_at, b.q, _s.set(b.thick, b.thick, b.len)));
+      _p.set(0, 0, -rim).applyQuaternion(b.q).add(_at); // a little behind the root, so the rim closes its base
+      this.rims.setMatrixAt(k, _m.compose(_p, _q.copy(b.q), _s.set(b.thick + rim, b.thick + rim, b.len + rim * 2.5)));
       this.mesh.setColorAt(k, b.colours[Math.min(age, b.colours.length - 1)]);
       k++;
     }

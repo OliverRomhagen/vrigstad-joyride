@@ -51,7 +51,8 @@ const TRAIL_GAP_M = 0.5, // a ball about this far apart along the way: one a fra
   TRAIL_BRIGHT_K = 0.85, // or larger, on the new line a pea locked onto off a bounce (at 1 the newest dot pokes through the pea),
   TRAIL_BRIGHT_PALE = 0.75; // and paled further, towards white: lighter, whatever its hue
 // the cel-shaded flash and impacts (docs/plans/cel-fx.md), on twos as the drift's sparks are: four blades out of the
-// muzzle for two steps, fanned round the barrel's axis round a core, with a halo; and three small blades off where any
+// muzzle for two steps, fanned round the barrel's axis, with a halo (a round core where they met read as a ball stuck on
+// the barrel, so the blades stand alone); and three small blades off where any
 // round stops, with no glow (sparks only for now: a paint ring out of the splat was tried and didn't read). All inked as
 // the drift's sparks are: the game's thread is paint, so only the boost's fire keeps the dark red rim
 // four blades, white on the first step and the round's paint on the second, read calmer than five in alternating
@@ -60,9 +61,6 @@ const TRAIL_GAP_M = 0.5, // a ball about this far apart along the way: one a fra
 const FLASH_BLADES = 4,
   FLASH_GAP_M = 0.04,
   FLASH_NEAR_SIDES = 8, // round enough, before your eyes, that no blade shows as a square
-  // a hot ball where the blades meet: seen down the barrel, four blades from one point with their rims between read as
-  // a wedged logo, and a round core over that point makes them rays out of a burst
-  FLASH_CORE_M = 0.045,
   FLASH_LEN_M = 0.22,
   FLASH_THICK_M = 0.03,
   FLASH_STEPS = 2,
@@ -255,8 +253,6 @@ export class ShotFx {
   private readonly blades: CelBlades;
   private readonly halos: (CelShown & { halo: THREE.Sprite })[] = [];
   private readonly nearBlades: CelBlades; // your own flash in first person, over the gun drawn before your eyes
-  private readonly cores: CelBlades; // the flash's hot core, and your own in first person
-  private readonly nearCores: CelBlades;
   private readonly flashGate = new FlashGate();
   private readonly flashColours = new Map<string, readonly THREE.Color[]>(); // a flash's steps, by its round's colour
   private readonly calmFlashColours = new Map<string, readonly THREE.Color[]>(); // and with less motion: one colour
@@ -270,15 +266,13 @@ export class ShotFx {
     this.fov = g.camera.fov;
     this.texture = splatTexture(g.rnd);
     const ink = col(INK_COLOR);
-    this.blades = new CelBlades(g.scene, BLADES_MAX, 4, false, ink);
+    this.blades = new CelBlades(g.scene, BLADES_MAX, 4, ink);
     // after the first-person gun, which it is always ahead of (VIEW_ORDER): its own Group, as three sorts by a Group's
     // order before a mesh's
     const nearOrder = new THREE.Group();
     nearOrder.renderOrder = VIEW_ORDER + 1;
     g.scene.add(nearOrder);
-    this.nearBlades = new CelBlades(nearOrder, FLASH_BLADES * 2, FLASH_NEAR_SIDES, false, ink);
-    this.cores = new CelBlades(g.scene, HALOS_MAX, 0, true, ink);
-    this.nearCores = new CelBlades(nearOrder, 2, 0, true, ink);
+    this.nearBlades = new CelBlades(nearOrder, FLASH_BLADES * 2, FLASH_NEAR_SIDES, ink);
     const glowLook = new GlowLook(document);
     for (let i = 0; i < HALOS_MAX; i++) {
       const halo = glowLook.halo(col(HOT.ORANGE));
@@ -515,8 +509,6 @@ export class ShotFx {
       this.celWarmed = true;
       this.blades.warm();
       this.nearBlades.warm();
-      this.cores.warm();
-      this.nearCores.warm();
       for (const { halo } of this.halos) {
         halo.position.copy(WARM_AT);
         halo.material.opacity = 0; // clear: drawn nearer the camera, a halo could reach out of the ground
@@ -526,8 +518,6 @@ export class ShotFx {
     }
     this.blades.update(this.celS, this.g.calmMotion.matches);
     this.nearBlades.update(this.celS);
-    this.cores.update(this.celS);
-    this.nearCores.update(this.celS);
     const step = Math.floor(this.celS / STEP_S);
     const dark = this.g.dark();
     for (const h of this.halos) {
@@ -780,21 +770,6 @@ export class ShotFx {
         ride,
       );
     }
-    (isNear ? this.nearCores : this.cores).add(
-      this.celS,
-      bx,
-      by,
-      bz,
-      dx,
-      dy,
-      dz,
-      FLASH_CORE_M * size,
-      FLASH_CORE_M * size,
-      FLASH_STEPS,
-      steps,
-      0,
-      ride,
-    );
     if (isNear || !this.g.glow()) return;
     const h = this.halos[this.nextHalo];
     this.nextHalo = (this.nextHalo + 1) % HALOS_MAX;

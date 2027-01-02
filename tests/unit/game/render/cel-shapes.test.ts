@@ -101,7 +101,7 @@ describe('CelBlades (render/cel-shapes.ts)', () => {
   it('rims its blades in the colour it is given', () => {
     const scene = new THREE.Scene(),
       ink = new THREE.Color(0.1, 0.1, 0.2);
-    new CelBlades(scene, 8, 4, false, ink);
+    new CelBlades(scene, 8, 4, ink);
     const rims = scene.children.find(
       c => c instanceof THREE.InstancedMesh && c.material.side === THREE.BackSide,
     ) as THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
