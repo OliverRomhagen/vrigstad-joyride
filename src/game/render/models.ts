@@ -21,6 +21,7 @@ import {
   type Paint,
   paintedBoxes,
   partOf,
+  SWIMMER,
 } from './person-body';
 
 /** One part of a model: a geometry and its sRGB colour; the colour attribute is left out when the parts have none. */
@@ -616,6 +617,18 @@ export function personParts(shirt: string, pants: string, hair?: string | null, 
       castsShadow,
     );
   return g;
+}
+
+/** A box person in swimwear (#2602, SWIMMER in person-body.ts): personParts' model, with the swimmer's boxes on its meshes. */
+export function swimmerParts(shirt: string, pants: string, hair: string) {
+  const p = personParts(shirt, pants, hair),
+    paint: Paint = { shirt, pants, hair, skin: SKIN };
+  p.body.geometry = cached('swim:' + shirt + hair, () =>
+    boxGeo(paintedBoxes([partOf(SWIMMER, BodyPartName.BODY), ...armsOf(SWIMMER)], paint, false)),
+  );
+  const leg = cached('swim:' + pants, () => boxGeo(paintedBoxes([partOf(SWIMMER, BodyPartName.LEFT_LEG)], paint)));
+  for (const l of p.legs) l.geometry = leg;
+  return p;
 }
 
 /**

@@ -10,6 +10,7 @@ import { CROUCH_KEY } from '#game/car-keys';
 import { HOME } from '#game/player';
 import { CHURCH_SCAFFOLD } from '#world/church-scaffold';
 import { CHURCH, landmarkPoint } from '#world/landmarks';
+import { CLOSET_FRONT, SALON_FACING_FRONT, salonPoint } from '#world/salon';
 import { A_PLAN, pitchPoint } from '#world/tallasen';
 import { DONUT_RAGGARE } from './donuts';
 import { NoteId } from './notes';
@@ -27,6 +28,7 @@ export const GatewayId = {
   BOSSMAKARN: 'bossmakarn',
   DONUTS: 'donuts',
   TALLASEN: 'tallasen',
+  CLOSET: 'closet',
   PADDOCK: 'paddock',
   VATTENSKOTER: 'vattenskoter',
   PRICKSKYTT: 'prickskytt',
@@ -45,22 +47,23 @@ type GatewayHost = (typeof GatewayHost)[keyof typeof GatewayHost];
 const BENCH_KEPT_M = 8;
 
 /**
- * The kinds of gateway: one that switches you into a mode, and one with no mode, for a lab experiment that adds something
- * to try at a place.
+ * The kinds of gateway: one that switches you into a mode, with a Leave and its plate; one that opens a panel over the
+ * game (the character picker at the salon's closet, #2925), which is all it does: no Leave, no plate, and nothing said but
+ * a toast while its code downloads; and one with no mode, for a lab experiment that adds something to try at a place.
  */
-export const GatewayKind = { MODE: 'mode', TRY: 'try' } as const;
+export const GatewayKind = { MODE: 'mode', PANEL: 'panel', TRY: 'try' } as const;
 type GatewayKind = (typeof GatewayKind)[keyof typeof GatewayKind];
 
 /** What every gateway has: its name, what E offers, and who stands at it. */
 interface GatewayBase {
   readonly kind: GatewayKind;
   readonly id: GatewayId;
-  /** the mode's name, or the experiment's, as the HUD, the menu and the lab notice show it */
+  /** the mode's, the panel's or the experiment's name, as the HUD, the menu and the lab notice show it */
   readonly name: string;
   /** what the E prompt offers on the way in, after the key */
   readonly enter: string;
   readonly host?: GatewayHost;
-  /** the toast while E waits for the mode's code to download, and when that download failed; a plain line by its name without them */
+  /** the toast while E waits for its code to download (a mode's or a panel's), and when that download failed; a plain line by its name without them */
   readonly saysLoading?: string;
   readonly saysFailed?: string;
 }
@@ -68,8 +71,6 @@ interface GatewayBase {
 /** A gateway that switches you into a mode: E there again, or the Play tab's Leave, takes you out. */
 export interface ModeGateway extends GatewayBase {
   readonly kind: typeof GatewayKind.MODE;
-  /** what the E prompt offers while you are in its mode, after the key */
-  readonly leave: string;
   /** console lines run on the way in, as a key press: a showcase macro for a mode (`macro hagabanan`), or its own lines */
   readonly lines: string;
   /**
@@ -79,6 +80,8 @@ export interface ModeGateway extends GatewayBase {
   readonly modes?: readonly string[];
   /** the gateway whose mode this one's is, when both set up the same (Gunnar's notice leads to his arena): one mode, whichever you came in by */
   readonly modeOf?: GatewayId;
+  /** what the E prompt offers while you are in its mode, after the key */
+  readonly leave: string;
   /** the mode ends, with `saysEnded`, once you are further than `radiusM` from (x, z); without it, it holds anywhere */
   readonly keptWithin?: { readonly x: number; readonly z: number; readonly radiusM: number };
   /** console lines that tidy up the mode's own things on the way out (the RC remote put down), before you're put back beside it */
@@ -96,6 +99,15 @@ export interface ModeGateway extends GatewayBase {
   readonly saysAway?: { readonly out: readonly string[]; readonly ended: string };
 }
 
+/** A gateway that opens a panel: its lines open it, and closing the panel is all the way out there is. */
+export interface PanelGateway extends GatewayBase {
+  readonly kind: typeof GatewayKind.PANEL;
+  /** console lines run on the way in, as a key press: they open the panel */
+  readonly lines: string;
+  /** the lab experiment its panel needs (an id in LAB_EXPERIMENTS): a notice first, and a reload when it's off */
+  readonly lab?: string;
+}
+
 /**
  * A try gateway: one with no mode, for a lab experiment that adds something to try at a place rather than a mode to be in (the
  * horses in their paddock, #97): its notice, then a reload with the lab on, and its line once the lab's code is in. It
@@ -110,9 +122,9 @@ export interface TryGateway extends GatewayBase {
 }
 
 /** One gateway: what it offers and what it runs. Where it stands is its site's. */
-export type Gateway = ModeGateway | TryGateway;
+export type Gateway = ModeGateway | PanelGateway | TryGateway;
 
-/** Whether a gateway switches you into a mode, rather than only switching its lab on. */
+/** Whether a gateway switches you into a mode, rather than opening a panel or only switching its lab on. */
 export const hasMode = (g: Gateway): g is ModeGateway => g.kind === GatewayKind.MODE;
 
 /** A gateway where it stands: the spot E is pressed at, and the way it faces (radians: 0 north, π/2 east). */
@@ -123,10 +135,16 @@ export interface GatewaySite {
   readonly h: number;
   /** a note's board is nailed to a tree's trunk here, so it has no post of its own */
   readonly onTree?: boolean;
+  /** how near it E reaches, and how wide its ring is drawn (m): GATEWAY_REACH_M when not given; a room's is smaller */
+  readonly reachM?: number;
 }
 
 /** how near a gateway you press E (m): a step inside its ring, which is drawn this wide */
 export const GATEWAY_REACH_M = 1.6;
+/** a gateway's reach and ring indoors (m): a small room's, which the outdoor ring would draw through its walls */
+export const INDOOR_GATEWAY_REACH_M = 0.7;
+/** How near a site E reaches, and how wide its ring is (m). */
+export const siteReachM = (s: GatewaySite) => s.reachM ?? GATEWAY_REACH_M;
 /** where leaving puts you: this far in front of the gateway, facing it (m) */
 export const GATEWAY_BACK_M = 1.2;
 /** the URL parameter a lab gateway's reload carries, so its way in runs once the page is back and the lab's code is in */
@@ -283,6 +301,15 @@ export const GATEWAYS: readonly Gateway[] = [
     saysIn: ["Tallåsen, Vrigstads IF's ground: the pitch is yours."],
     saysOut: ["You've left Tallåsen's pitch."],
     saysEnded: "You're off Tallåsen's pitch.",
+  },
+  {
+    id: GatewayId.CLOSET,
+    kind: GatewayKind.PANEL,
+    name: 'The character picker',
+    enter: 'Open the closet',
+    lines: 'look characters', // the character builder, on its Characters tab: who you play
+    lab: 'characters',
+    saysLoading: 'Fetching the characters…',
   },
   {
     kind: GatewayKind.TRY,
@@ -526,10 +553,10 @@ export function siteInReach(
   shown: (s: GatewaySite) => boolean = () => true,
 ): GatewaySite | null {
   let best: GatewaySite | null = null,
-    bestD = GATEWAY_REACH_M;
+    bestD = Number.POSITIVE_INFINITY;
   for (const s of sites) {
     const d = Math.hypot(s.x - x, s.z - z);
-    if (d < bestD && shown(s)) {
+    if (d < siteReachM(s) && d < bestD && shown(s)) {
       best = s;
       bestD = d;
     }
@@ -553,6 +580,17 @@ export function spotBeside(s: GatewaySite): { x: number; z: number; h: number } 
     h: s.h + Math.PI,
   };
 }
+
+/**
+ * The closet at the back of the salon on Torget (#2925): its ring in front of the closet's doors, inside the room, facing
+ * out into the shop, as the picker turns you to stand (gateways.ts).
+ */
+export const closetSite = (): GatewaySite => ({
+  gateway: gatewayById(GatewayId.CLOSET)!,
+  ...salonPoint(CLOSET_FRONT.u, CLOSET_FRONT.v),
+  h: SALON_FACING_FRONT,
+  reachM: INDOOR_GATEWAY_REACH_M, // the ring stays inside the salon, clear of its side wall
+});
 
 /** The horse paddock's gateway (lab horses): outside its gate, by the track, facing it (sim/paddock.ts). */
 export function paddockSite(): GatewaySite {

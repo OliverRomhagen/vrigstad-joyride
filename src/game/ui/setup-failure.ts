@@ -14,5 +14,6 @@ export function showSetupFailure(err: unknown): boolean {
   $('fail').hidden = false;
   $('ui').hidden = true;
   $('intro').hidden = true;
+  $('intro').inert = true;
   return true;
 }

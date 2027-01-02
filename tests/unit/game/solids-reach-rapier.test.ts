@@ -14,7 +14,7 @@ const SOLIDS_REACH_RAPIER: Record<string, string> = {
   'yard.outlines': 'solids: [...yard.solids', // Skroten's yard, laid out once as outlines and once as Rapier's solids
   petrolStations: 'petrolStations.flatMap(st => st.solids)',
   standingSolids: 'drivenSolids: standingSolids',
-  salonFurniture: '...salonFurniture.map(solidStoodUp)', // the salon's counter, basin, shelf and waiting chairs (#2924)
+  salonFurniture: '...salonFurniture.map(solidStoodUp)', // the salon's counter, basin, shelf, waiting chairs and closet (#2924)
   // the range's pavilion, clubhouse and pit, which rapier-lab.ts builds as boxes of their own
   'rangeSolids()': 'blocks: [...rangeBlocks(g.groundAt), ...groundsBlocks(g.groundAt)]',
 };

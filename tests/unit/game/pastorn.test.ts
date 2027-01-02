@@ -14,7 +14,7 @@ import {
 import { CHURCH, landmarkPoint } from '#world/landmarks';
 import { wrap } from '#world/math';
 
-/** a Pastorn with you standing where `you` is, and what he showed and said */
+/** a Pastorn with you standing where `you` is, and what she showed and said */
 function setup() {
   const you = { x: PASTORN_HOME.x, z: PASTORN_HOME.z - 2 },
     shown: (TalkStep | null)[] = [],
@@ -91,7 +91,7 @@ describe('Pastorn', () => {
 
   it('strolls about the tower’s front for an hour, never into the church nor far off', () => {
     const { p, you } = setup();
-    you.x += 100; // out of his way
+    you.x += 100; // out of her way
     let moved = 0,
       last = { x: p.pose.x, z: p.pose.z };
     for (let i = 0; i < 3600 * 4; i++) {
@@ -106,7 +106,7 @@ describe('Pastorn', () => {
       moved += step;
       last = { x: p.pose.x, z: p.pose.z };
     }
-    expect(moved).toBeGreaterThan(50); // he does stroll
+    expect(moved).toBeGreaterThan(50); // she does stroll
   });
 
   it('offers a talk only on foot within reach, and greets you a stranger', () => {
@@ -173,7 +173,7 @@ describe('Pastorn', () => {
     expect(indoors.p.start()).toMatchObject({ ok: false, text: 'You are inside a house.', code: 'indoors' });
   });
 
-  it('turns to you steadily, never swinging round the far way, and walks on only once he has turned back', () => {
+  it('turns to you steadily, never swinging round the far way, and walks on only once she has turned back', () => {
     const { p, you, close } = setup();
     you.x += 100;
     // to mid-walk
@@ -183,14 +183,14 @@ describe('Pastorn', () => {
       if (Math.hypot(p.pose.x - last.x, p.pose.z - last.z) > 0) break;
       last = { x: p.pose.x, z: p.pose.z };
     }
-    // you come up right behind him
+    // you come up right behind her
     you.x = p.pose.x - Math.sin(p.pose.h) * 1.5;
     you.z = p.pose.z + Math.cos(p.pose.h) * 1.5;
     p.start();
     const held = { x: p.pose.x, z: p.pose.z };
     let h = p.pose.h;
     for (let i = 0; i < 120; i++) {
-      if (i === 30) you.x += 0.4; // and step across his back as he turns
+      if (i === 30) you.x += 0.4; // and step across her back as she turns
       p.update(1 / 60);
       expect(Math.abs(wrap(p.pose.h - h))).toBeLessThanOrEqual(3 / 60 + 1e-9);
       h = p.pose.h;
@@ -203,15 +203,15 @@ describe('Pastorn', () => {
     }
     expect(p.pose.x).toBe(held.x); // still turning back: not walking yet
     for (let i = 0; i < 120; i++) p.update(1 / 60);
-    expect(Math.hypot(p.pose.x - held.x, p.pose.z - held.z)).toBeGreaterThan(0); // turned back, and on his way
+    expect(Math.hypot(p.pose.x - held.x, p.pose.z - held.z)).toBeGreaterThan(0); // turned back, and on her way
   });
 
-  it('is in your way as a wall is, and waits for you to step out of his', () => {
+  it('is in your way as a wall is, and waits for you to step out of her way', () => {
     const { p, you } = setup();
     const o = { x: p.pose.x + 0.1, z: p.pose.z };
     expect(p.collide(o, 0.3)).toBe(true);
     expect(Math.hypot(o.x - p.pose.x, o.z - p.pose.z)).toBeCloseTo(0.3 + PASTORN_BODY_R_M);
-    // stand just ahead of where his walk takes him: he stops
+    // stand just ahead of where her walk takes her: she stops
     you.x += 100;
     let last = { x: p.pose.x, z: p.pose.z };
     for (let i = 0; i < 60 * 120; i++) {

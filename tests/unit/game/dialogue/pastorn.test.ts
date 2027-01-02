@@ -28,7 +28,7 @@ describe("Pastorn's conversation", () => {
     expect(conversationProblems(PASTORN_TALK)).toEqual([]);
   });
 
-  it('greets a stranger, then someone he knows, then someone wanted, then at night', () => {
+  it('greets a stranger, then someone she knows, then someone wanted, then at night', () => {
     const memory = newMemory();
     expect(openTalk(PASTORN_TALK, ctx(false, 0, memory))!.node).toBe('greet.first');
     expect(openTalk(PASTORN_TALK, ctx(false, 0, memory))!.node).toBe('greet.again');
@@ -37,7 +37,7 @@ describe("Pastorn's conversation", () => {
     expect(openTalk(PASTORN_TALK, ctx(true, 0, memory))!.node).toBe('greet.night');
   });
 
-  it('tells about his Bible once, and only that it is still lost after', () => {
+  it('tells about her Bible once, and only that it is still lost after', () => {
     const memory = newMemory();
     const c = ctx(false, 0, memory);
     const bible = say(c, openTalk(PASTORN_TALK, c), 'lost-something');
@@ -49,7 +49,7 @@ describe("Pastorn's conversation", () => {
     expect(again!.answers).toEqual([]);
   });
 
-  it('is too tired to talk about his Bible at night', () => {
+  it('is too tired to talk about her Bible at night', () => {
     const c = ctx(true, 0, newMemory());
     const bible = say(c, openTalk(PASTORN_TALK, c), 'lost-something');
     expect(bible!.said.id).toBe('pastorn.bible.night');
