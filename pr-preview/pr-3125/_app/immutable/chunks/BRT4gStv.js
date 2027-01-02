@@ -1,0 +1,1 @@
+import{I as e,L as t,Y as n,k as r,wt as i}from"./DoC80k1O.js";function a(a,o){var s=t(),c=n(s);r(c,()=>o.children??i),e(a,s)}export{a as t};
