@@ -2454,13 +2454,11 @@ export class Pickadoll {
     this.g.tow?.(0, 0);
   }
 
-  // Entrahaken's reel pulls you along the line, through the air; on the motocross bike a car it caught tows you, and in
-  // any other car the line lets go
+  // Entrahaken's line, each frame: on the motocross bike a car it caught tows you, and in any other car the line lets
+  // go. On foot the reel pulls you in the game's own steps instead (pullOnLine)
   private reelIn(dt: number, car: RenderedCar | null) {
-    const { player, world, game, inside } = this.g;
-    // the line lets go with another weapon or none in hand, under a title card (Gripen!, a respawn) or in a safehouse,
-    // and when something else moved you since its last pull (a respawn, the console's place commands)
-    const moved = Math.hypot(player.x - this.pulledTo.x, player.z - this.pulledTo.z) > TELEPORT_M;
+    const { game, inside } = this.g;
+    // the line lets go with another weapon or none in hand, under a title card (Gripen!, a respawn) or in a safehouse
     if (
       (car && !car.T.twoWheel) ||
       this.holstered ||
@@ -2477,17 +2475,29 @@ export class Pickadoll {
       return;
     }
     if (this.tow) this.letGo(); // you got off the bike
+  }
+
+  /**
+   * One game step of Entrahaken's reel on foot (loop.ts, in place of walking): the line pulls you along it through the
+   * air, or holds you where you hang. It is your whole move for the step, as a climb is: nothing walks you, no gravity
+   * and no wall pushes you off the line, so the two never fight. False when the line doesn't have you, or lets go
+   * this step: then you walk and fall as ever.
+   */
+  pullOnLine(dt: number): boolean {
+    const { player, world, game } = this.g;
     const { reel } = this;
-    if (!reel) return;
+    if (!reel || game.inCar) return false;
+    // the line lets go when something else moved you since its last pull (a respawn, the console's place commands)
+    const moved = Math.hypot(player.x - this.pulledTo.x, player.z - this.pulledTo.z) > TELEPORT_M;
     if (moved && reel.pulledS > 0) {
       this.letGo();
-      return;
+      return false;
     }
     if (this.reelCar) {
       // the car the hook caught has been removed: let go at once, as a tow does, rather than reel to where it was
       if (!this.g.cars.includes(this.reelCar.car)) {
         this.letGo();
-        return;
+        return false;
       }
       this.holdOn(reel.at);
     }
@@ -2500,7 +2510,7 @@ export class Pickadoll {
       player.vy = player.speed = 0;
       this.pulledTo.x = hung.x;
       this.pulledTo.z = hung.z;
-      return;
+      return true;
     }
     // the line is tied at his hands, so a hook lower than that (on the ground, a low prop) is reached at his hands'
     // height: else he never comes within reach of it and hangs over it
@@ -2517,14 +2527,15 @@ export class Pickadoll {
     player.h = Math.atan2(reel.at.x - tie.x, -(reel.at.z - tie.z)); // facing the hook
     this.pulledTo.x = player.x;
     this.pulledTo.z = player.z;
-    if (letGoUpMs === null) return;
+    if (letGoUpMs === null) return true;
     // pulled all the way to a hold high off the ground (a ceiling, a tree): he hangs there from the line
     if (reel.hangs && reachedHold(reel, tie)) {
       reel.hangAt = { x: player.x, y: player.y, z: player.z };
-      return;
+      return true;
     }
     player.vy = letGoUpMs;
     this.letGo();
+    return true;
   }
 
   /**

@@ -136,6 +136,7 @@ export interface GameLoopDeps {
   waterLevelAt(x: number, z: number): number; // the water's surface (m) where it is wet, -Infinity where it is dry
   readonly bodySizeK: number; // the body you play as a share of the box person's (Lillebror's 0.66 on foot): a smaller one swims in shallower water
   collide(o: Point, r: number): unknown;
+  pullOnLine?(dt: number): boolean; // a step of Entrahaken's reel on foot (Pickadoll.pullOnLine): true while the line moves or holds you, in place of walking
   collideOnFoot(p: PlayerState, r: number, from: Point): unknown; // collide from where you stood before the step (BuildingIndex.collide), but walls whose roof is under your feet you pass over (#1526)
   offDeck?(o: Point, x0: number, z0: number, above: number): unknown; // keeps you off a jetty you can't step up onto from (x0, z0) (Decks.keepOff, #2602)
   roofs: RoofsToStandOn;
@@ -700,7 +701,7 @@ export class GameLoop {
       // a car pushes it aside, or throws you off it, before you are put where it ended up
       this.hitWhileRiding(steered);
       if (g.rideControl) ride(player, steered.ride);
-    } else if (!this.climbs(dt, mx, my, jump)) {
+    } else if (!this.climbs(dt, mx, my, jump) && !g.pullOnLine?.(dt)) {
       carry(player, this.hold); // the car you're on moved since last step, and turned (#451)
       const x0 = player.x,
         z0 = player.z,
