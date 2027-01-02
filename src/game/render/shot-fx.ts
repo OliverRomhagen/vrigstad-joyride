@@ -682,7 +682,7 @@ export class ShotFx {
    * 1.4, flashScale; the fan's angle keeps its own). With `ride`, the barrel, moved every frame, it goes where the gun
    * goes rather than hanging where the shot left, and with `turn`, the way the barrel points, also every frame, it turns
    * with the gun as you aim and it kicks. `isNear` is your own in first person: at the gun's scale there (viewScale),
-   * drawn over it. One a step at most for each `shooter` (FlashGate).
+   * drawn over it. One a step at most for each `shooter` (FlashGate), and it takes the place of that shooter's last.
    */
   flash(
     shooter: object,
@@ -699,6 +699,10 @@ export class ShotFx {
     turn: Readonly<{ x: number; y: number; z: number }> | null = null,
   ) {
     if (!this.flashGate.pass(shooter, Math.floor(this.celS / STEP_S))) return;
+    // one flash showing a shooter at a time: a fast gun's last, still in its second step, hung off the barrel's old
+    // place and angle, so it read as trailing behind the gun
+    this.blades.end(shooter);
+    this.nearBlades.end(shooter);
     const size = k * (isNear ? this.g.viewScale() : 1),
       blades = isNear ? this.nearBlades : this.blades,
       steps = this.flashStepsOf(colour),
@@ -736,6 +740,7 @@ export class ShotFx {
         0,
         ride,
         turn,
+        shooter,
       );
     }
   }

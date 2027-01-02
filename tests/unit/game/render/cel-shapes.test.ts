@@ -121,6 +121,20 @@ describe('CelBlades (render/cel-shapes.ts)', () => {
     expect(along.x).toBeCloseTo(1);
   });
 
+  it('takes away only the blades of whoever it is asked to end', () => {
+    const scene = new THREE.Scene(),
+      blades = new CelBlades(scene, 8),
+      drawn = () => (scene.children.find(c => c instanceof THREE.InstancedMesh) as THREE.InstancedMesh).count,
+      you = {},
+      them = {},
+      c = [new THREE.Color()];
+    blades.add(0, 0, 0, 0, 0, 0, 1, 0.25, 0.045, 2, c, 0, null, null, you);
+    blades.add(0, 0, 0, 0, 0, 0, 1, 0.25, 0.045, 2, c, 0, null, null, them);
+    blades.end(you);
+    blades.update(0);
+    expect(drawn()).toBe(1);
+  });
+
   it('rims its blades in the colour it is given', () => {
     const scene = new THREE.Scene(),
       ink = new THREE.Color(0.1, 0.1, 0.2);

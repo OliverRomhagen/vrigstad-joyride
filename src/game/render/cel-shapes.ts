@@ -138,6 +138,7 @@ interface Blade {
   // a direction it turns with every frame (a barrel's, a unit vector), or null: p from the ride and q are then as seen
   // along it, so the blade keeps its place and its angle on the gun as the gun swings
   turn: Readonly<{ x: number; y: number; z: number }> | null;
+  by: object | null; // who made it, for end(), or null
   bornS: number;
   len: number;
   thick: number;
@@ -186,6 +187,7 @@ export class CelBlades {
       v: new THREE.Vector3(),
       ride: null,
       turn: null,
+      by: null,
       bornS: 0,
       len: 0,
       thick: 0,
@@ -197,7 +199,7 @@ export class CelBlades {
    * A blade from (x, y, z) along (dx, dy, dz), a unit vector, `lenM` long and `thickM` thick, for `steps` steps from
    * `timeS`; with `speedMs`, a spark flying that fast along its direction and falling. With `ride`, a point moved every
    * frame (a barrel), it keeps its place from that point, so it goes where the gun goes; with `turn` too, the way that
-   * barrel points, it turns as the gun turns.
+   * barrel points, it turns as the gun turns. `by`, who made it, lets end() take it away early.
    */
   add(
     timeS: number,
@@ -214,6 +216,7 @@ export class CelBlades {
     speedMs = 0,
     ride: Readonly<{ x: number; y: number; z: number }> | null = null,
     turn: Readonly<{ x: number; y: number; z: number }> | null = null,
+    by: object | null = null,
   ) {
     const b = this.blades[this.next];
     this.next = (this.next + 1) % this.blades.length;
@@ -226,6 +229,7 @@ export class CelBlades {
     b.q.setFromUnitVectors(_z, _d.set(dx, dy, dz));
     b.v.copy(_d).multiplyScalar(speedMs);
     b.turn = ride ? turn : null;
+    b.by = by;
     if (b.turn) {
       // as seen along the barrel now, so update can turn it with the barrel
       _turn.setFromUnitVectors(_z, _r.set(b.turn.x, b.turn.y, b.turn.z)).invert();
@@ -236,6 +240,11 @@ export class CelBlades {
     b.len = lenM;
     b.thick = thickM;
     b.colours = colours;
+  }
+
+  /** Takes away the blades `by` made that are still showing, as a gun's next flash takes the place of its last. */
+  end(by: object) {
+    for (const b of this.blades) if (b.on && b.by === by) b.on = false;
   }
 
   /** Draws the blades still in their steps at `timeS`, the effects' own clock (s); with `still`, sparks don't fly. */
