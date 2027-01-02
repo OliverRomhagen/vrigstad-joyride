@@ -152,6 +152,17 @@ const SHAPES: Record<TreeArchetype | GardenShrub | 'shrubs', Shape> = {
 /** A tree's trunk radius at its foot at scale 1, as its models draw it (m): what the tree trunks collide with (tree-trunks.ts). */
 export const trunkFootRadiusM = (archetype: TreeArchetype) => SHAPES[archetype].trunkR;
 
+/**
+ * How high a tree's crown reaches at scale 1, from its lowest lobe's bottom to its top lobe's top (m over the ground):
+ * the band Entrahaken's hook catches it in (tree-trunks.ts crownOnSegment).
+ */
+export function crownSpanM(archetype: TreeArchetype): { fromM: number; toM: number } {
+  const s = SHAPES[archetype],
+    low = s.y[0] - s.r[1] * s.squash,
+    high = s.top ? s.top[0] + s.top[1] * s.squash : s.y[1] + s.r[1] * s.squash;
+  return { fromM: Math.max(s.trunkM, low), toM: high };
+}
+
 /** a trunk sinks this far into the ground (m, at scale 1), and narrows to this share of its foot's radius where the crown starts */
 const TRUNK_SINK_M = 0.3,
   TRUNK_TOP_SHARE = 0.55;

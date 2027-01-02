@@ -63,6 +63,7 @@ import '../fonts/signs';
 import '../fonts/handwriting';
 import { makeRapierDrive, type RapierDrive } from './rapier-drive';
 import { tugCar } from './sim/hook';
+import { makeHookCatch } from './sim/hook-catch';
 import { loadRapier, type RapierLabState, startRapierLab } from './rapier-lab';
 import { characterLabsAsPicker, LabFlags, type LabId, powersLabAsWear, replaceSearch, withLabFlag, withParam } from '#lab/flags';
 import { refuseSavesFromLinks, registerUrlCommand } from './url-commands';
@@ -104,11 +105,11 @@ import { FURNITURE } from '#world/furniture/definitions';
 import { FootSolids } from '#world/furniture/foot-solids';
 import { furnitureExclusions, lampEmitters, placeFurniture, previewFurniture } from '#world/furniture/placement';
 import { StreetFurniture } from '#world/mesh/street-furniture';
-import { detailLevelNamed, trunkAt, trunkFootRadiusM } from '#world/mesh/tree-models';
+import { crownSpanM, detailLevelNamed, trunkAt, trunkFootRadiusM } from '#world/mesh/tree-models';
 import { VegetationQuality, VegetationRenderer } from '#world/mesh/vegetation-renderer';
 import { crownRadiusM, placeVegetation, VegetationContext, VegetationPriority } from '#world/vegetation';
 import { START_STALL } from '#world/torget-ground';
-import { TreeTrunks } from '#world/tree-trunks';
+import { TreeTrunks, type TrunkSpec } from '#world/tree-trunks';
 import { POLICE_SNAP_MAX_R_M, snapTreesAhead } from './sim/tree-snapping';
 import { drawnTreeFall, TreeFalls } from './render/tree-falls';
 import { IMPACT } from './sim/sounds/impacts';
@@ -780,7 +781,7 @@ bridges.fitWalkways(R, (ri, side) => (side < 0 ? street.sides[ri].left : street.
 const bridgeMeshes = addBridges(scene, bridges, heightfield);
 // the forests' trees and the street trees, with a soft shadow under each baked into the ground texture (the minimap shows them too)
 let treeStanding = (_i: number) => true;   // whether tree i of allTreeSpots still stands: the trunks, made below, say once they are
-const { spots: allTreeSpots, trees: drawnTrees } = addTrees(scene, forestSpots, street.layout.trees, heightfield, BOUNDS);   // every tree drawn, [x, z, scale, ...]: the street furniture keeps clear of them too
+const { spots: allTreeSpots, trees: drawnTrees, crownSpans: treeCrowns } = addTrees(scene, forestSpots, street.layout.trees, heightfield, BOUNDS);   // every tree drawn, [x, z, scale, ...]: the street furniture keeps clear of them too
 ground.bakeTreeShadows(allTreeSpots, blobTex());
 
 await step(LoadPartId.VILLAGE);
@@ -1953,7 +1954,7 @@ loop.addFrameUpdate(() => weaponSound.hold(game.paused), PerfSection.AUDIO);   /
 const bodySizeK = () => (lillebrorBody ? (lillebror?.sizeK ?? 1) : 1);   // your body's size beside a grown-up's, for your shots and the arena's bots
 const shootingIsCrime = () => { const o = game.ride ?? player; return offRange(o.x, o.z) && !arena.on; };   // a shot from the range's firing line, or in the arena, isn't a crime: shooting is what they are for
 const pickadoll: Pickadoll = new Pickadoll({ get steeringToy() { return !!rc?.steering; }, get handsBusy() { return !!player.swimming || !!loop.climbing || loop.isDiving; }, get onHandlebar() { return !!crews?.onBox; }, switchOnHandlebar: () => bassBoxSeat.switchMode(), get knockedDown() { return isDown(knockdown) || rider.down; }, recoilBody, get toyGunsInHand() { return !!rc?.gunsInHand; }, toyShotHits: (a, b, ammo) => { const id = net && rcOthers?.planeHit(a, b); if (!id || !net?.toyHit(id, ammo)) return false; rcHitTick?.(ammo, b); return true; }, tow: (ax, az) => { towPull.ax = ax; towPull.az = az; rapierDrive?.pullBy(ax, az); }, ownWeapons: ownRifle ? [ownRifle, { weapon: WeaponId.ENTRAHAKEN, replaces: WeaponId.MINIGUN }] : undefined, gunLook, pictures: weaponIcons, get bodySizeK() { return bodySizeK(); }, input, commands, items, inventory: game.inventory, itemsChanged: id => inventoryChanged(id), canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, holdPicture: s => loop.holdPicture(s), firstPerson, firstPersonMuzzle: (aheadM, out) => gunView.muzzleAt(aheadM, out), eye: camera.position, get god() { return health.god; }, now: () => loop.drawnS, player, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, get feet() { return loop.drawnFeet; }, world: { groundAt, collide }, waterLevelAt, crowd, meshOf: n => npcMeshes.meshOf(n), lyingPartNear: (n, x, y, z, out) => ragdollMeshes.partNear(n, x, y, z, out), cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
-  fx: new ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion, jolt: cameraRig.jolt, viewScale: () => gunView.scale, viewHeightPx: () => canvas.height }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null, blockMesh: h => arenaObstacleMeshes.meshOf(arena.obstacleOfBlock(h)), sounds: weaponSound, noises, shootingIsCrime, shotFired: loud => { if (shootingIsCrime() && !sniper.on) witnessesSee()?.deed(DeedKind.SHOT, loud); }, blastWentOff: (x, z, thrownAgoS) => witnessesSee()?.blast(x, z, thrownAgoS), shotPerson: (n, isCrime, isBlast) => { if (isCrime) witnessesSee()?.victim(n, isBlast); else witnessLab?.shotHit(n); },   // the blast and the hit come with whether the shot was a crime where it was fired or thrown (shootingIsCrime)
+  fx: new ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion, jolt: cameraRig.jolt, viewScale: () => gunView.scale, viewHeightPx: () => canvas.height }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null, blockMesh: h => arenaObstacleMeshes.meshOf(arena.obstacleOfBlock(h)), sounds: weaponSound, noises, shootingIsCrime, shotFired: loud => { if (shootingIsCrime() && !sniper.on) witnessesSee()?.deed(DeedKind.SHOT, loud); }, blastWentOff: (x, z, thrownAgoS) => witnessesSee()?.blast(x, z, thrownAgoS), shotPerson: (n, isCrime, isBlast) => { if (isCrime) witnessesSee()?.victim(n, isBlast); else witnessLab?.shotHit(n); }, hookCatch: makeHookCatch({ physics: () => rapierLab?.world ?? null, trunks: () => treeTrunks, groundAt }),   // Entrahaken catches on roofs and trees too   // the blast and the hit come with whether the shot was a crime where it was fired or thrown (shootingIsCrime)
   landed: (x, y, z, kind) => heist?.shotLanded(x, y, z, kind),   // with ?lab=heist too, a shot at a street lamp's head breaks it
   shotCar: c => { crews?.provoke(c); sniper.carShot(c); }, get melee() { return melee; }, glass, propPlacementId: i => rapierLab?.propPlacementId(i) ?? null,   // with ?lab=crews, a shot at EPA-gänget's car turns them on you
   hitTarget: (i, x, y, z, weaponIndex): boolean => gallery.hit(i, x, y, z, weaponIndex) });
@@ -2236,13 +2237,14 @@ const impactSound = new ImpactSound(sounds, groundAt, () => game.clockS, () => c
 {
   // the forests' and the streets' trees, which snap, then the town and bank trees this quality draws: the big ones stand as landmarks,
   // the young ones snap as a birch does. A phone draws fewer young trees, and only those it draws are there to hit
-  const n = allTreeSpots.length / 3, trunkSpecs = [], keptByTrunk = new Map<number, number>();
-  for (let i = 0; i < n; i++) trunkSpecs.push({ x: allTreeSpots[i * 3], z: allTreeSpots[i * 3 + 1], r: drawnTrees[i].trunkR, canSnap: true });
+  const n = allTreeSpots.length / 3, trunkSpecs: TrunkSpec[] = [], keptByTrunk = new Map<number, number>();
+  for (let i = 0; i < n; i++) trunkSpecs.push({ x: allTreeSpots[i * 3], z: allTreeSpots[i * 3 + 1], r: drawnTrees[i].trunkR, canSnap: true, crown: treeCrowns[i] });
   vegetation.draw.kept.forEach((p, k) => {
     if (!p.archetype) return;
     const young = p.priority === VegetationPriority.YOUNG;
     if (young) keptByTrunk.set(trunkSpecs.length, k);
-    trunkSpecs.push({ x: p.x, z: p.z, r: trunkFootRadiusM(p.archetype) * p.scale, canSnap: young });
+    const span = crownSpanM(p.archetype);   // the crown Entrahaken's hook catches on
+    trunkSpecs.push({ x: p.x, z: p.z, r: trunkFootRadiusM(p.archetype) * p.scale, canSnap: young, crown: { fromM: span.fromM * p.scale, toM: span.toM * p.scale, r: crownRadiusM(p) } });
   });
   const trunks = new TreeTrunks(trunkSpecs), falls = new TreeFalls(i => {
     if (i < n) return drawnTreeFall(drawnTrees[i]);

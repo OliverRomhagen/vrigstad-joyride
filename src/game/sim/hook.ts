@@ -22,6 +22,34 @@ export interface Reel {
   pulledS: number;
 }
 
+/** Where the hook caught, and the way the surface faces there: (nx, ny, nz), a unit vector. */
+export interface HookHold extends Point3 {
+  nx: number;
+  ny: number;
+  nz: number;
+}
+
+const STAND_ON_NY = 0.5, // a surface facing up at least this much (a roof's pitch, a flat roof) is one to land on
+  STAND_ON_HIGH_M = 1, // when it is this far over the ground under it, or more: not the ground you walk on
+  LAND_CLEAR_M = 0.8; // his feet come in this far over it, so the hop he lets go with lands him on it
+
+/**
+ * Where the reel pulls his hands (tied `tieM` over his feet) for a hook that held at `hold`, from (fromX, fromZ), with
+ * `groundY` the ground under the hold: the hold itself, or on a roof, over it and on past the reel's stop, so he lets go
+ * above where it caught and lands on it, rather than hanging short of the eave and dropping down the wall.
+ */
+export function reelTarget(hold: HookHold, fromX: number, fromZ: number, groundY: number, tieM: number): Point3 {
+  if (hold.ny < STAND_ON_NY || hold.y - groundY < STAND_ON_HIGH_M) return { x: hold.x, y: hold.y, z: hold.z };
+  const dx = hold.x - fromX,
+    dz = hold.z - fromZ,
+    d = Math.hypot(dx, dz) || 1;
+  return {
+    x: hold.x + (dx / d) * ARRIVE_M,
+    y: hold.y + tieM + LAND_CLEAR_M,
+    z: hold.z + (dz / d) * ARRIVE_M,
+  };
+}
+
 /** A reel towards where the hook caught. */
 export function startReel(at: Point3): Reel {
   return { at: { ...at }, pulledS: 0 };

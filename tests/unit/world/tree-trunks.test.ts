@@ -39,4 +39,45 @@ describe('tree trunks', () => {
     expect(buildings.collide(o, 0.5)).toBe(true);
     expect(o.x).toBeCloseTo(50.8);
   });
+
+  describe('crowns, for Entrahaken’s hook', () => {
+    // a crown from 2 to 10 m up, 2 m wide, round a trunk at (10, 0) on ground 1 m up
+    const crown = () => new TreeTrunks([{ x: 10, z: 0, r: 0.3, canSnap: true, crown: { fromM: 2, toM: 10, r: 2 } }]),
+      groundAt = () => 1,
+      out = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0 };
+
+    it('meet a line through the crown at its side, facing out', () => {
+      expect(crown().crownOnSegment(0, 6, 0, 20, 6, 0, groundAt, out)).toBe(true);
+      expect(out).toMatchObject({ y: 6, z: 0, nx: -1, ny: 0 });
+      expect(out.x).toBeCloseTo(8);
+    });
+
+    it('meet a line from under the tree at the crown’s bottom, and one from above at its top', () => {
+      expect(crown().crownOnSegment(10.5, 2, 0, 10.5, 20, 0, groundAt, out)).toBe(true);
+      expect(out).toMatchObject({ x: 10.5, y: 3, ny: -1 }); // 2 m over the ground, 1 m up
+      expect(crown().crownOnSegment(10, 20, 0, 10, 0, 0, groundAt, out)).toBe(true);
+      expect(out).toMatchObject({ y: 11, ny: 1 });
+    });
+
+    it('miss a line that passes beside, under or over it, one from inside it, and a snapped tree', () => {
+      expect(crown().crownOnSegment(0, 6, 3, 20, 6, 3, groundAt, out)).toBe(false);
+      expect(crown().crownOnSegment(0, 2.5, 0, 20, 2.5, 0, groundAt, out)).toBe(false); // under its bottom
+      expect(crown().crownOnSegment(0, 12, 0, 20, 12, 0, groundAt, out)).toBe(false);
+      expect(crown().crownOnSegment(10, 6, 0, 20, 6, 0, groundAt, out)).toBe(false); // from inside it
+      expect(crown().crownOnSegment(0, 6, 0, 7, 6, 0, groundAt, out)).toBe(false); // short of it
+      const snapped = crown();
+      snapped.snap(0);
+      expect(snapped.crownOnSegment(0, 6, 0, 20, 6, 0, groundAt, out)).toBe(false);
+    });
+
+    it('meet the nearest of two crowns in a row, and none on a trunk without one', () => {
+      const trunks = new TreeTrunks([
+        { x: 30, z: 0, r: 0.3, canSnap: true, crown: { fromM: 2, toM: 10, r: 2 } },
+        { x: 10, z: 0, r: 0.3, canSnap: true, crown: { fromM: 2, toM: 10, r: 2 } },
+        { x: 5, z: 0, r: 0.3, canSnap: true },
+      ]);
+      expect(trunks.crownOnSegment(0, 6, 0, 40, 6, 0, groundAt, out)).toBe(true);
+      expect(out.x).toBeCloseTo(8);
+    });
+  });
 });
