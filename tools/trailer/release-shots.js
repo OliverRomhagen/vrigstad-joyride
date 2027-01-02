@@ -60,8 +60,8 @@ const NEW = [
       cam.position.set(x, G.hAt(x, z) + 1.7, z); cam.lookAt(n.x, G.hAt(n.x, n.z) + 1.45, n.z); });
     __step(4);
     window.__frame = (i, n2) => { X.k = i / (n2 - 1); X.hideToast(); X.fade(1 - X.ss(i / 18));
-      if (i === 14) { const roll = G.crowd.lineRnd; G.crowd.lineRnd = () => (${LINE_AT.torget} + 0.5) / 20; G.crowd.talkTo(n); G.crowd.lineRnd = roll; X.mark('talk', i); }
-      if (i >= 26) X.say('En Vrigstadbo', ${JSON.stringify(LINE.torget[0])}, ${JSON.stringify(LINE.torget[1])}, X.io(i, 26, n2 - 3, 6)); };`) },
+      if (i === 15) { const roll = G.crowd.lineRnd; G.crowd.lineRnd = () => (${LINE_AT.torget} + 0.5) / 20; G.crowd.talkTo(n); G.crowd.lineRnd = roll; X.mark('talk', i); }
+      if (i >= 30) X.say('En Vrigstadbo', ${JSON.stringify(LINE.torget[0])}, ${JSON.stringify(LINE.torget[1])}, X.io(i, 30, n2 - 3, 6)); };`) },
 
   // the version slams in on black, on the beat after the line
   { name: 'v02_version', n: 60, ...src(`const X = __X; X.mode('cine'); X.fade(1);
@@ -81,8 +81,9 @@ const NEW = [
       ${tag('New', 'Slättsjöbadet', 6, 'n - 2')}
       if (i >= 50) X.say('En badgäst', ${JSON.stringify(LINE.lake[0])}, ${JSON.stringify(LINE.lake[1])}, X.io(i, 50, n - 4, 6)); };`) },
 
-  // the diving tower: up the ladder off camera, then a run off its open end. Slow motion from the moment you leave the
-  // platform, back to full speed for the splash. The camera stands on the water, beside the drop, looking up
+  // the diving tower (#3061): up the ladder off camera, then a scored dive off its open end, W held from the take-off to
+  // the water for one clean somersault. Slow motion from the moment you leave the platform, back to full speed for the
+  // splash, and the score the game gives it as the tag. The camera stands on the water, beside the drop, looking up
   { name: 'v04_dive', n: 120, ...src(`const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
     for (const line of ['time noon', 'time hold', 'god on', 'go hopptornet']) G.commands.run(line, 'script');
     __step(10); X.hideToast();
@@ -95,13 +96,18 @@ const NEW = [
     const ex = p.x + fx * 2.5, ez = p.z + fz * 2.5;   // where you go over the edge, about
     const cx = ex + fx * 3 + rx * 9, cz = ez + fz * 3 + rz * 9;
     X.setCam(cam => { X.lens(cam, 42); cam.position.set(cx, y0 + 0.8 + X.k * 0.6, cz); cam.lookAt(X.lerp(ex, p.x, 0.5), X.lerp(top + 0.6, p.y + 0.6, 0.6), X.lerp(ez, p.z, 0.5)); });
-    let slow = -1;
+    let slow = -1, score = -1;
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast();
-      if (i === 18) G.keys.up = true;
+      if (i === 15) G.keys.up = true;
       if (i === 30) { X.key('Space', true); X.key('Space', false); }
       if (slow < 0 && i > 18 && p.y < top - 0.25 && !p.swimming) { slow = i; X.slow(0.25); X.mark('leap', i); }
       if (slow >= 0 && (p.swimming || i - slow > 54) && window.__speed < 1) { X.slow(1); X.mark('splash', i); G.keys.up = false; }
-      ${tag('New', 'The diving tower', 8, 'n - 2')} };`) },
+      const d = window.__joyride.state().dive;
+      if (i === 31 && !d.active) throw new Error('v04_dive: Space on the platform took no dive');
+      if (d.last && score < 0) { score = i; X.mark('score', i); X.hideToast(); }
+      X.hideToast();
+      if (score < 0) ${tag('New', 'The diving tower', 8, 'n - 2')}
+      else X.tag(d.last.kind === 'magplask' ? 'Magplask!' : 'Dive ' + d.last.score + ' of 10', 'Somersault, twist, get a score', X.io(i, score, n - 2, 4)); };`) },
 
   // swimming (#2799) until your strength runs out (#2812): the trailer's one silence, the swimmer seen low over the water, and
   // the game's own Drunknad! card. Stamina is set nearly empty so it runs out within the shot
@@ -123,7 +129,7 @@ const NEW = [
 
   // out of that silence, the jetski (#2801) bursts past at water level, the groove back with it: a lap of Slättsjön, the hire
   // from the camping. Filmed alongside, low
-  { name: 'v06_jetski', n: 180, query: '&wind=250,6', ...src(`const G = __G, X = __X; X.start(); X.mode('cine');
+  { name: 'v06_jetski', n: 120, query: '&wind=250,6', ...src(`const G = __G, X = __X; X.start(); X.mode('cine');
     for (const line of ['time noon', 'time hold', 'macro vattenskoter']) G.commands.run(line, 'script');
     const ski = G.game.pcar; if (!ski || ski.type !== 'jetski') throw new Error('v06_jetski: not on the jetski');
     const pts = [[-469, -675], [-469, -720], [-465, -800], [-430, -870], [-390, -920], [-420, -970], [-475, -960], [-490, -870], [-480, -760]];
@@ -188,16 +194,17 @@ const NEW = [
       cam.position.set(x, G.hAt(x, z) + 1.3, z); cam.lookAt(mx + Math.sin(a) * 2.2, G.hAt(mx, mz) + 0.7, mz - Math.cos(a) * 2.2); });
     let slow = -1;
     window.__frame = (i, n2) => { X.k = i / (n2 - 1); X.hideToast();
-      if (i === 14) X.key('KeyC', true); if (i === 16) X.key('KeyC', false);
+      if (i === 15) X.key('KeyC', true); if (i === 17) X.key('KeyC', false);
       if (slow < 0 && n.down) { slow = i; X.slow(0.3); X.mark('down', i); }
       if (slow >= 0 && i - slow === 30) X.slow(1);
-      if (i === 70) { G.commands.run('stars 0', 'script'); G.commands.run('drop money 500', 'script'); X.mark('drop', i); }
+      if (i === 75) { G.commands.run('stars 0', 'script'); G.commands.run('drop money 500', 'script'); X.mark('drop', i); }
+      if (i > 75) G.commands.run('stars 0', 'script');   // a witness (#2904) may call the kick in: the police stay out of the notes
       if (i === 118) G.keys.up = true;   // over to the notes, which you take by walking over them
       if (i === 150) G.keys.up = false;
       X.hideToast();
       if (slow >= 0) X.say('Den du sparka', 'Aj! Va gör du?!', 'Ow! What are you doing?!', X.io(i, slow + 2, slow + 44, 4));
-      ${tag('New', 'Melee, for everyone', 6, 66)}
-      if (i > 72) X.tag('New', 'Money in real Swedish notes', X.io(i, 73, n2 - 2, 5)); };`) },
+      ${tag('New', 'Melee, for everyone', 6, 71)}
+      if (i > 77) X.tag('New', 'Money in real Swedish notes', X.io(i, 78, n2 - 2, 5)); };`) },
 
   // the notes up close: a fan of them on the cobbles, glowing in the colour of the biggest, the camera turning round them low
   { name: 'v11_notes', n: 60, ...src(`const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
@@ -212,7 +219,7 @@ const NEW = [
       ${tag('New', 'Money in real Swedish notes', 4, 56)} };`) },
 
   // ---------- act three, the drive: on Tallåsen's pitch at dusk, the Volvo slides a circle on the player's car's new physics,
-  // Rapier for everyone (#2551), and lets go. Once the drift's sparks and boost fire (PR 2792) merge, render it again and tag those
+  // Rapier for everyone (#2551), the sparks turning as the turbo charges, and lets go in the boost's fire (#2792)
   { name: 'v12_drift', n: 180, query: '&clouds=clear&lights=on', startMs: DEC_DUSK, ...src(`const G = __G, X = __X; X.start(); X.mode('cine');
     for (const line of ['time hold', 'go tallasen', 'car volvo240', 'enter', 'go tallasen']) G.commands.run(line, 'script');
     const car = G.game.pcar; if (!car) throw new Error('v12_drift: no car on the pitch');
@@ -222,10 +229,11 @@ const NEW = [
     X.setCam(cam => { X.lens(cam, 40); cam.position.set(cx, G.hAt(cx, cz) + 1.1, cz); cam.lookAt(car.x, G.hAt(car.x, car.z) + 0.7, car.z); });
     G.joy.y = 1; __step(12);   // rolling, straight: the shot takes it up to speed
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); G.joy.y = 1;
-      if (i === 34) { G.keys.brake = true; X.mark('slide', i); }
-      if (i >= 34 && i < 114) G.joy.x = -0.85;
-      if (i === 114) { G.keys.brake = false; G.joy.x = 0; X.mark('boost', i); }
-      ${tag('New', 'A car that drives on real physics', 10, 'n - 2')} };`) },
+      if (i === 30) { G.keys.brake = true; X.mark('slide', i); }
+      if (i >= 30 && i < 120) G.joy.x = -0.85;
+      if (i === 120) { G.keys.brake = false; G.joy.x = 0; X.mark('boost', i); }
+      if (i < 117) ${tag('New', 'A car that drives on real physics', 10, 116)}
+      else X.tag('New', 'Drift for sparks, let go for fire', X.io(i, 121, n - 2, 5)); };`) },
 
   // three stars, and the police block the road ahead (#2814): the camera waits behind the roadblock, the Volvo comes at it
   { name: 'v13_roadblock', n: 180, ...src(`const G = __G, X = __X; X.start(); X.mode('cine');
@@ -259,11 +267,11 @@ const NEW = [
     const wall = X.makeCar('volvo', '#7a2530', bike.x + fx * 30, bike.z + fz * 30, bike.h + Math.PI / 2);
     const cx = wall.x - fx * 4 + rx * 9, cz = wall.z - fz * 4 + rz * 9, lx = wall.x - fx * 3, lz = wall.z - fz * 3;
     X.setCam(cam => { X.lens(cam, 40); cam.position.set(cx, G.hAt(cx, cz) + 1.1, cz); cam.lookAt(lx, G.hAt(lx, lz) + 1.2, lz); });
-    let off = -1;
+    let off = -1, freeze = -1;
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); G.keys.up = true; G.joy.y = 1;
       if (i === 2) bike.v = Math.max(bike.v, 17);
       if (off < 0 && !G.game.inCar) { off = i; X.slow(0.25); X.mark('thrown', i); }
-      if (off >= 0 && i - off === 30) { X.slow(0); X.mark('freeze', i); }
+      if (off >= 0 && freeze < 0 && i - off >= 24 && i % 15 === 0) { freeze = i; X.slow(0); X.mark('freeze', i); }
       if (off >= 0) X.say('Du', 'Hoppsan. Dä där va inte meningen.', 'Oops. That was not the plan.', X.io(i, off + 6, n - 2, 4));
       ${tag('New', 'Crash hard, fly far', 6, 'n - 2')} };`) },
 
@@ -291,12 +299,13 @@ const NEW = [
       X.lens(cam, 42); cam.position.set(x, y + 1.6, z); cam.lookAt(car.x - fx * 0.5, y + 1.0, car.z - fz * 0.5); });
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); ${tag('New', 'Cats ride in the flakmoped', 4, 'n - 2')} };`) },
 
-  // a hug for your cat (PR 2713)
-  { name: 'm3_hug', pr: 2713, n: 120, ...src(`const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
+  // a hug for your cat (#2713)
+  { name: 'm3_hug', n: 120, ...src(`const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
     for (const line of ['go torget', 'time 15', 'time hold', 'adopt cat']) G.commands.run(line, 'script');
     __step(90); X.hideToast(); X.keepClear(p, 6);
     const cat = G.colony.owned || G.colony.cats.find(k => k.owned); if (!cat) throw new Error('m3_hug: no cat');
-    G.colony.pet(cat); if (G.colony.petting) G.colony.petting.move = 'hug';
+    cat.x = p.x + Math.sin(p.h) * 0.9; cat.z = p.z - Math.cos(p.h) * 0.9; __step(1);
+    G.colony.pet(cat); if (!G.colony.petting) throw new Error('m3_hug: the cat was out of reach'); G.colony.petting.move = 'hug';
     __step(22); X.hideToast();   // the cat on its way in: the shot opens as you take it up
     X.setCam(cam => { const fx = Math.sin(p.h), fz = -Math.cos(p.h), x = p.x + fx * 3.3 - fz * 1.2, z = p.z + fz * 3.3 + fx * 1.2; X.lens(cam, 36);
       cam.position.set(x, G.hAt(p.x, p.z) + 1.3, z); cam.lookAt(p.x, G.hAt(p.x, p.z) + 1.05, p.z); });
@@ -375,6 +384,46 @@ const NEW = [
     Object.assign(document.querySelector('#tx .tag').style, { top: 'auto', bottom: 'calc(9.5% + 26px)' });
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); if (i === 24) X.key('KeyQ', true); X.tag('New', 'Every gun, its own picture', X.io(i, 2, n - 2, 5)); }; } },
 
+  // Pastorn at the church (#3021): he turns from his stroll as you come up and greets a new face, losing the verse halfway.
+  // Over your shoulder, pushing in, as the cold open is; his plate of answers and his bubble hidden, as the subtitle says it
+  { name: 'v19_pastorn', n: 180, ...src(`const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
+    for (const line of ['time 16', 'time hold', 'go pastorn']) G.commands.run(line, 'script');
+    __step(10); X.hideToast(); X.keepClear(p, 12);
+    document.getElementById('speech-bubbles')?.style.setProperty('display', 'none');
+    const kmenu = document.getElementById('kmenu'); if (kmenu) kmenu.style.visibility = 'hidden';
+    // go pastorn stands you 2.2 m from him, facing a little past him (GO_PASTORN_SIDE_RAD / 2 in main.ts): he is there
+    const a = p.h + 0.3, px = p.x + Math.sin(a) * 2.2, pz = p.z - Math.cos(a) * 2.2, ux = Math.sin(a), uz = -Math.cos(a);
+    X.setCam(cam => { const k = X.ss(X.k), back = X.lerp(2.2, 1.3, k), side = X.lerp(1.6, 1.1, k);
+      const x = p.x - ux * back + uz * side, z = p.z - uz * back - ux * side; X.lens(cam, X.lerp(38, 30, k));
+      cam.position.set(x, G.hAt(x, z) + 1.7, z); cam.lookAt(px, G.hAt(px, pz) + 1.45, pz); });
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); if (kmenu) kmenu.style.visibility = 'hidden';
+      if (i === 15) { G.action(); X.mark('talk', i); }   // E: he stops and turns to you
+      if (i >= 30) X.say('Pastorn', 'Nämen, ett nytt ansikte! Som dä står skrivet: välkommen, främling. Ungefär så.', 'Well, a new face! As it is written: welcome, stranger. Something like that.', X.io(i, 30, n - 3, 6));
+      ${tag('New', 'Pastorn at the church', 6, 'n - 2')} };`) },
+
+  // the hair salon on Torget (#2950), one of the new rooms you walk into (#2949): sat in the barber chair, the game's own
+  // camera on your face in the mirror, a haircut tried a beat at a time
+  { name: 'm10_salon', n: 120, ...src(`const G = __G, X = __X; X.start();
+    for (const line of ['time 15', 'time hold', 'go frisor', 'barber-chair']) G.commands.run(line, 'script');
+    __step(20); X.hideToast();
+    if (!document.querySelector('[data-act^="pick:"], [data-act^="part:"]')) throw new Error('m10_salon: the barber chair opened no builder');
+    ${TAG_LOW}
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast();
+      if (i >= 15 && i % 15 === 0 && i <= 90) { const d = 'Digit' + (1 + (i / 15) % 6); X.key(d, true); X.key(d, false); X.mark('cut' + i / 15, i); }
+      ${tag('New', 'A haircut at Permanenten', 4, 'n - 2')} };`) },
+
+  // Prickskytt (#2914): up the church tower's scaffold with the Älgstudsare, the scope on the party at the inn below.
+  // The game's own camera, from your own eyes, the view drifting across the party; no shot, as the aim isn't staged
+  { name: 'm11_sniper', n: 120, ...src(`const G = __G, X = __X; X.start();
+    for (const line of ['time 17', 'time hold', 'prickskytt again']) G.commands.run(line, 'script');
+    __step(30); X.hideToast();
+    if (!window.__joyride.state().sniper) throw new Error('m11_sniper: prickskytt did not start');
+    X.key('KeyC', true); __step(15); X.hideToast(); ${TAG_LOW}
+    const yaw0 = G.view.camYaw;
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast();
+      G.view.camYaw = yaw0 + X.lerp(-0.05, 0.05, X.ss(X.k));
+      ${tag('New', 'Prickskytt from the church tower', 4, 'n - 2')} };`) },
+
   // and the fixes, when there are enough to name, over black
   { name: 'v15_fixes', n: 60, ...src(`const X = __X; X.mode('cine'); X.fade(1);
     window.__frame = (i, n) => X.card('<p>And</p><h2>${FIXES} fixes</h2>', X.io(i, 1, n - 2, 3));`) },
@@ -414,18 +463,19 @@ const NEW = [
       cam.position.set(x, G.hAt(p.x, p.z) + 1.62, z); cam.lookAt(n.x, G.hAt(n.x, n.z) + 1.55, n.z); });
     window.__frame = (i, n2) => { X.k = i / (n2 - 1); X.hideToast();
       X.fade(i < 24 ? 1 : i < 36 ? X.lerp(1, 0, (i - 24) / 12) : i < n2 - 14 ? 0 : X.lerp(0, 1, (i - (n2 - 14)) / 10));
-      if (i === 40) { const roll = G.crowd.lineRnd; G.crowd.lineRnd = () => (${LINE_AT.everyone} + 0.5) / 20; G.crowd.talkTo(n); G.crowd.lineRnd = roll; X.mark('talk', i); }
-      if (i >= 54) X.say('En Vrigstadbo', ${JSON.stringify(LINE.everyone[0])}, ${JSON.stringify(LINE.everyone[1])}, X.io(i, 54, n2 - 20, 6)); };`) },
+      if (i === 45) { const roll = G.crowd.lineRnd; G.crowd.lineRnd = () => (${LINE_AT.everyone} + 0.5) / 20; G.crowd.talkTo(n); G.crowd.lineRnd = roll; X.mark('talk', i); }
+      if (i >= 60) X.say('En Vrigstadbo', ${JSON.stringify(LINE.everyone[0])}, ${JSON.stringify(LINE.everyone[1])}, X.io(i, 60, n2 - 20, 6)); };`) },
 ];
 
 // The cut, in the order the shots play: the day goes down through it. The fixes card plays only when there are ten or more.
-// Only what is on main: the horses (a lab) and the hug (PR 2713) are spares until theirs merge, Lillebror's laps (m4_rc, #2876)
-// merged after this cut was rendered and go back in at the next render (#2937), and the shotgun's kick (m9_kick) is a spare
-// too, as its stagger is too slight to hold four seconds
+// The horses (v07_horses) stay out while they are a lab experiment; Lillebror's laps (m4_rc) are out as two RC shots in a
+// row say the same thing, and the plane is the one lent to everyone; the shotgun's kick (m9_kick) is too slight to hold
+// four seconds, and the weapon wheel (m7_weapons), a still screen, gave its place to Prickskytt
 const CUT = [
   'v01_cold', 'v02_version',                                                          // noon on Torget
   'v03_beach', 'v04_dive', 'v05_drown', 'v06_jetski',                                 // act one: noon at the lake
-  'v10_melee', 'm2_catbed', 'm8_plane', 'm7_weapons',                                 // act two: the afternoon in the village
+  'v10_melee', 'v19_pastorn',                                                         // act two: the afternoon in the village, spoken
+  'm10_salon', 'm2_catbed', 'm3_hug', 'm8_plane', 'm11_sniper',                       // and the small things, on the beat
   'v13_roadblock', 'v14_crash', 'v12_drift',                                          // act three: the evening on the road, into dusk
   ...(FIXES >= 10 ? ['v15_fixes'] : []), 'v16_title', 'v17_discord', 'v18_stinger']; // night
 module.exports = CUT.map(name => { const s = NEW.find(o => o.name === name); if (!s) throw new Error('no shot ' + name); return { ...s, head: 0, len: s.n }; });
@@ -433,4 +483,4 @@ module.exports.spare = NEW.filter(s => !CUT.includes(s.name));
 module.exports.version = VERSION;
 module.exports.out = 'release-' + VERSION;
 module.exports.still = false;
-module.exports.gif = [['v04_dive', 0.8, 3.6], ['v06_jetski', 0.3, 3], ['v10_melee', 0.3, 2.8], ['m8_plane', 0.3, 3], ['v12_drift', 2.4, 5.2], ['v13_roadblock', 2.5, 5.2], ['v14_crash', 0.8, 3]];
+module.exports.gif = [['v04_dive', 0.8, 3.6], ['v06_jetski', 0.3, 3], ['v10_melee', 0.3, 2.8], ['m3_hug', 0.5, 3.5], ['m8_plane', 0.3, 3], ['v12_drift', 2.4, 5.2], ['v13_roadblock', 2.5, 5.2], ['v14_crash', 0.8, 3]];
